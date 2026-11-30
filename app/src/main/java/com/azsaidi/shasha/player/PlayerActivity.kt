@@ -324,7 +324,30 @@ class PlayerActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && Store.autoPip && player?.isPlaying == true) enterPip()
     }
 
+    /** The OK press that only brought the controls up: its release mustn't click anything. */
+    private var swallowOkUp = false
+
+    private fun isOk(keyCode: Int) =
+        keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_UP && isOk(event.keyCode) && swallowOkUp) {
+            swallowOkUp = false
+            return true
+        }
+        // OK with nothing on screen only brings the controls up. The remote's focus can still sit
+        // on a hidden button (Next, after an episode moved on by itself), and OK then pressed it
+        // and skipped an episode. Only the "next episode" card's buttons, once moved onto, take it.
+        if (event.action == KeyEvent.ACTION_DOWN && isOk(event.keyCode) && player != null && !inPip &&
+            !playerView.isControllerFullyVisible && upNextCard.findFocus() == null
+        ) {
+            if (event.repeatCount == 0) {
+                playerView.showController()
+                playerView.findViewById<View>(androidx.media3.ui.R.id.exo_play_pause)?.requestFocus()
+            }
+            swallowOkUp = true
+            return true
+        }
         val p = player
         if (p != null && event.action == KeyEvent.ACTION_DOWN) {
             val controlsShown = playerView.isControllerFullyVisible
