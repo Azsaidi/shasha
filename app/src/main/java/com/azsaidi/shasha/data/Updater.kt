@@ -66,8 +66,10 @@ object Updater {
     // ------------------------------------------------------------ automatic updates
 
     private const val TAG = "ShashaUpdate"
-    /** How often the app looks for a new version on its own. */
+    /** While the app stays open, how often it looks again (it always looks when it starts). */
     private const val CHECK_EVERY = 6 * 60 * 60 * 1000L
+    /** When this run of the app last looked (not saved: every start looks). */
+    private var lastAutoCheck = 0L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var autoJob: Job? = null
@@ -92,9 +94,15 @@ object Updater {
             install(context, file)
             return
         }
-        if (!Store.autoCheckUpdates || autoJob?.isActive == true) return
+        if (!Store.autoCheckUpdates) {
+            Log.i(TAG, "automatic check is off")
+            return
+        }
+        if (autoJob?.isActive == true) return
         if (state !is State.Idle && state !is State.UpToDate && state !is State.Failed) return
-        if (System.currentTimeMillis() - Store.lastUpdateCheck < CHECK_EVERY) return
+        if (lastAutoCheck != 0L && System.currentTimeMillis() - lastAutoCheck < CHECK_EVERY) return
+        lastAutoCheck = System.currentTimeMillis()
+        Log.i(TAG, "checking for a new version (have $currentVersion)")
         val app = context.applicationContext
         autoJob = scope.launch { autoCheck(app) }
     }
@@ -120,7 +128,6 @@ object Updater {
             Log.w(TAG, "check failed: ${e.message}")
             return
         }
-        Store.lastUpdateCheck = System.currentTimeMillis()
         if (!isNewer(release.version, currentVersion)) {
             Log.i(TAG, "up to date ($currentVersion)")
             return
@@ -138,6 +145,7 @@ object Updater {
             return
         }
         pending = file
+        Log.i(TAG, "downloaded ${release.version}; installs when the app is left${if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) " (asks next time it opens)" else ""}")
         if (!inForeground) onBackground(context) else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) askToInstall = true
     }
 

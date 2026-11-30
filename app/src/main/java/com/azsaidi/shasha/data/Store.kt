@@ -94,10 +94,6 @@ object Store {
         get() = prefs.getBoolean("auto_install_updates", true)
         set(value) = prefs.edit().putBoolean("auto_install_updates", value).apply()
 
-    var lastUpdateCheck: Long
-        get() = prefs.getLong("last_update_check", 0L)
-        set(value) = prefs.edit().putLong("last_update_check", value).apply()
-
     /**
      * "Clearer sound" level for a series, film or channel: 0 normal, 1 clearer, 2 much clearer.
      * Kept per title because only some (badly mastered) ones need it.
