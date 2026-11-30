@@ -452,7 +452,7 @@ class PlayerActivity : ComponentActivity() {
             resizeIndex = (resizeIndex + 1) % resizeModes.size
             playerView.resizeMode = resizeModes[resizeIndex].first
             setRoundLabel(resizeView, resizeModes[resizeIndex].second, active = resizeIndex != 0)
-            Toast.makeText(this, resizeModes[resizeIndex].second, Toast.LENGTH_SHORT).show()
+            hint(resizeModes[resizeIndex].second)
         }
         sleepView = roundButton(R.drawable.ic_player_sleep, getString(R.string.sleep)) { cycleSleepTimer() }
         clarityView = roundButton(R.drawable.ic_player_sound, getString(R.string.clarity_0)) { showSoundPanel() }
@@ -939,17 +939,28 @@ class PlayerActivity : ComponentActivity() {
             .show()
     }
 
+    private var lastHint: Toast? = null
+
+    /**
+     * A short message for a button press. Replaces the previous one straight away: Android queues
+     * messages, so pressing Sleep or Fit a few times in a row waited for each one to fade first.
+     */
+    private fun hint(text: String) {
+        lastHint?.cancel()
+        lastHint = Toast.makeText(this, text, Toast.LENGTH_SHORT).also { it.show() }
+    }
+
     private fun cycleSleepTimer() {
         sleepIndex = (sleepIndex + 1) % sleepOptions.size
         val minutes = sleepOptions[sleepIndex]
         handler.removeCallbacks(sleepRunnable)
         if (minutes == 0) {
             setRoundLabel(sleepView, getString(R.string.sleep), active = false)
-            Toast.makeText(this, getString(R.string.sleep_off), Toast.LENGTH_SHORT).show()
+            hint(getString(R.string.sleep_off))
         } else {
             handler.postDelayed(sleepRunnable, minutes * 60_000L)
             setRoundLabel(sleepView, getString(R.string.sleep_n, minutes), active = true)
-            Toast.makeText(this, getString(R.string.sleep_set, minutes), Toast.LENGTH_SHORT).show()
+            hint(getString(R.string.sleep_set, minutes))
         }
     }
 
