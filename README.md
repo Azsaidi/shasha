@@ -21,3 +21,10 @@ Requires JDK 17 and the Android SDK (platform 34).
 ```
 gradle assembleRelease
 ```
+
+## Updates (Android)
+
+The app looks for a new release every time it starts (and every 6 hours while open). With
+"Install updates automatically" on, it downloads the APK and installs it when you leave the app:
+silently on Android 12+ once Shasha installed the current version, otherwise Android asks the
+next time the app opens. Both switches are in Settings > Updates.
