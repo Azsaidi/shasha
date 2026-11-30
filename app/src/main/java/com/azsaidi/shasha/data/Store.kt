@@ -84,6 +84,20 @@ object Store {
         get() = prefs.getBoolean("auto_pip", true)
         set(value) = prefs.edit().putBoolean("auto_pip", value).apply()
 
+    /** Look for a new version when the app opens (at most every few hours). */
+    var autoCheckUpdates: Boolean
+        get() = prefs.getBoolean("auto_check_updates", true)
+        set(value) = prefs.edit().putBoolean("auto_check_updates", value).apply()
+
+    /** Download new versions by itself and install them when you leave the app. */
+    var autoInstallUpdates: Boolean
+        get() = prefs.getBoolean("auto_install_updates", true)
+        set(value) = prefs.edit().putBoolean("auto_install_updates", value).apply()
+
+    var lastUpdateCheck: Long
+        get() = prefs.getLong("last_update_check", 0L)
+        set(value) = prefs.edit().putLong("last_update_check", value).apply()
+
     /**
      * "Clearer sound" level for a series, film or channel: 0 normal, 1 clearer, 2 much clearer.
      * Kept per title because only some (badly mastered) ones need it.

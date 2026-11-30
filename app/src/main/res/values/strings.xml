@@ -319,4 +319,12 @@
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
     <string name="reset_order">Reset order</string>
+    <string name="settings_account">Account</string>
+    <string name="settings_playback">Playback</string>
+    <string name="settings_library">Channels, films &amp; series</string>
+    <string name="settings_updates">Updates</string>
+    <string name="auto_check_updates">Check for updates automatically</string>
+    <string name="auto_check_updates_desc">Looks for a new version when you open Shasha, every few hours at most.</string>
+    <string name="auto_install_updates">Install updates automatically</string>
+    <string name="auto_install_updates_desc">Downloads new versions by itself and installs them when you leave the app, so nothing is interrupted. Android may ask you to confirm.</string>
 </resources>

@@ -1,10 +1,13 @@
 package com.azsaidi.shasha
 
+import android.app.Activity
 import android.app.Application
+import android.os.Bundle
 import com.azsaidi.shasha.data.CatalogCache
 import com.azsaidi.shasha.data.Connectivity
 import com.azsaidi.shasha.data.Downloads
 import com.azsaidi.shasha.data.Store
+import com.azsaidi.shasha.data.Updater
 import com.azsaidi.shasha.data.WatchNext
 
 class App : Application() {
@@ -15,5 +18,25 @@ class App : Application() {
         Downloads.init(this)
         Connectivity.init(this)
         WatchNext.init(this)
+        // Whether any screen is on show: a downloaded update installs once the app is left.
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            private var started = 0
+            override fun onActivityStarted(activity: Activity) {
+                started++
+                Updater.inForeground = true
+            }
+            override fun onActivityStopped(activity: Activity) {
+                started = (started - 1).coerceAtLeast(0)
+                if (started == 0 && !activity.isChangingConfigurations) {
+                    Updater.inForeground = false
+                    Updater.onBackground(this@App)
+                }
+            }
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
     }
 }

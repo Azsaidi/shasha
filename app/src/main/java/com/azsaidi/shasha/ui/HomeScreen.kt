@@ -1332,6 +1332,17 @@ private fun HomeRowsDialog(onDismiss: () -> Unit) {
 }
 
 @Composable
+internal fun SettingsHeader(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 12.dp),
+    )
+}
+
+@Composable
 internal fun SectionTitle(text: String) {
     Text(
         text,
@@ -1363,6 +1374,8 @@ private fun SettingsTab(
     var autoRefresh by remember { mutableIntStateOf(Store.autoRefreshDays) }
     var confirmClearSearches by remember { mutableStateOf(false) }
     var arrangeRows by remember { mutableStateOf(false) }
+    var autoCheckUpdates by remember { mutableStateOf(Store.autoCheckUpdates) }
+    var autoInstallUpdates by remember { mutableStateOf(Store.autoInstallUpdates) }
 
     Column(
         Modifier
@@ -1371,12 +1384,19 @@ private fun SettingsTab(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // Account
+        SettingsHeader(stringResource(R.string.settings_account))
         OutlinedButton(onClick = { onEditAccount(account.id) }, modifier = Modifier.fillMaxWidth().pageTop().focusRing(ButtonShape)) {
             Icon(Icons.Filled.Edit, contentDescription = null)
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.edit_playlist))
         }
 
+        OutlinedButton(onClick = onSwitchAccount, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) {
+            Icon(Icons.Filled.SwapHoriz, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.switch_account))
+        }
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
             modifier = Modifier.fillMaxWidth(),
@@ -1423,63 +1443,9 @@ private fun SettingsTab(
             }
         }
 
-        Text(stringResource(R.string.language), style = MaterialTheme.typography.titleSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(
-                Language.SYSTEM to R.string.lang_system,
-                Language.ENGLISH to R.string.lang_en,
-                Language.ARABIC to R.string.lang_ar,
-            ).forEach { (value, label) ->
-                FilterChip(
-                    selected = language == value,
-                    onClick = {
-                        if (language != value) {
-                            Language.set(context, value)
-                            context.findActivity()?.recreate()
-                        }
-                    },
-                    label = { Text(stringResource(label)) },
-                    modifier = Modifier.focusRing(RoundedCornerShape(8.dp)),
-                )
-            }
-        }
 
-        SettingSwitch(
-            title = stringResource(R.string.hide_adult),
-            description = stringResource(R.string.hide_adult_desc),
-            checked = Session.hideAdult,
-            onChange = { Session.updateHideAdult(it) },
-        )
-        SettingSwitch(
-            title = stringResource(R.string.auto_pip),
-            description = stringResource(R.string.auto_pip_desc),
-            checked = autoPip,
-            onChange = {
-                autoPip = it
-                Store.autoPip = it
-            },
-        )
-
-        Text(stringResource(R.string.auto_refresh), style = MaterialTheme.typography.titleSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(0 to R.string.refresh_off, 3 to R.string.refresh_3_days, 7 to R.string.refresh_week).forEach { (days, label) ->
-                FilterChip(
-                    selected = autoRefresh == days,
-                    onClick = {
-                        autoRefresh = days
-                        Store.autoRefreshDays = days
-                    },
-                    label = { Text(stringResource(label)) },
-                    modifier = Modifier.focusRing(RoundedCornerShape(8.dp)),
-                )
-            }
-        }
-        Text(
-            stringResource(R.string.auto_refresh_desc),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
+        // Playback
+        SettingsHeader(stringResource(R.string.settings_playback))
         Text(stringResource(R.string.live_format), style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("auto" to stringResource(R.string.format_auto), "ts" to "TS", "m3u8" to "HLS").forEach { (value, label) ->
@@ -1500,7 +1466,53 @@ private fun SettingsTab(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        Text(stringResource(R.string.home_rows), style = MaterialTheme.typography.titleSmall)
+        SettingSwitch(
+            title = stringResource(R.string.auto_pip),
+            description = stringResource(R.string.auto_pip_desc),
+            checked = autoPip,
+            onChange = {
+                autoPip = it
+                Store.autoPip = it
+            },
+        )
+
+
+        // Channels, films and series
+        SettingsHeader(stringResource(R.string.settings_library))
+        SettingSwitch(
+            title = stringResource(R.string.hide_adult),
+            description = stringResource(R.string.hide_adult_desc),
+            checked = Session.hideAdult,
+            onChange = { Session.updateHideAdult(it) },
+        )
+        Text(stringResource(R.string.auto_refresh), style = MaterialTheme.typography.titleSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(0 to R.string.refresh_off, 3 to R.string.refresh_3_days, 7 to R.string.refresh_week).forEach { (days, label) ->
+                FilterChip(
+                    selected = autoRefresh == days,
+                    onClick = {
+                        autoRefresh = days
+                        Store.autoRefreshDays = days
+                    },
+                    label = { Text(stringResource(label)) },
+                    modifier = Modifier.focusRing(RoundedCornerShape(8.dp)),
+                )
+            }
+        }
+        Text(
+            stringResource(R.string.auto_refresh_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        OutlinedButton(onClick = { refreshContent() }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) {
+            Icon(Icons.Filled.Refresh, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.refresh_all))
+        }
+
+        // Home screen
+        SettingsHeader(stringResource(R.string.home_rows))
         OutlinedButton(onClick = { arrangeRows = true }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) {
             Icon(Icons.Filled.ViewAgenda, contentDescription = null)
             Spacer(Modifier.width(8.dp))
@@ -1512,7 +1524,32 @@ private fun SettingsTab(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        Text(stringResource(R.string.history_section), style = MaterialTheme.typography.titleSmall)
+
+        // Language
+        SettingsHeader(stringResource(R.string.language))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                Language.SYSTEM to R.string.lang_system,
+                Language.ENGLISH to R.string.lang_en,
+                Language.ARABIC to R.string.lang_ar,
+            ).forEach { (value, label) ->
+                FilterChip(
+                    selected = language == value,
+                    onClick = {
+                        if (language != value) {
+                            Language.set(context, value)
+                            context.findActivity()?.recreate()
+                        }
+                    },
+                    label = { Text(stringResource(label)) },
+                    modifier = Modifier.focusRing(RoundedCornerShape(8.dp)),
+                )
+            }
+        }
+
+
+        // History
+        SettingsHeader(stringResource(R.string.history_section))
         OutlinedButton(onClick = { confirmClearHistory = true }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) {
             Icon(Icons.Filled.History, contentDescription = null)
             Spacer(Modifier.width(8.dp))
@@ -1524,17 +1561,37 @@ private fun SettingsTab(
             Text(stringResource(R.string.clear_search_history))
         }
 
-        Spacer(Modifier.size(4.dp))
-        OutlinedButton(onClick = { refreshContent() }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) {
-            Icon(Icons.Filled.Refresh, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.refresh_all))
-        }
-        OutlinedButton(onClick = onSwitchAccount, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) {
-            Icon(Icons.Filled.SwapHoriz, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.switch_account))
-        }
+
+        // Updates
+        SettingsHeader(stringResource(R.string.settings_updates))
+        SettingSwitch(
+            title = stringResource(R.string.auto_check_updates),
+            description = stringResource(R.string.auto_check_updates_desc),
+            checked = autoCheckUpdates,
+            onChange = {
+                autoCheckUpdates = it
+                Store.autoCheckUpdates = it
+            },
+        )
+        SettingSwitch(
+            title = stringResource(R.string.auto_install_updates),
+            description = stringResource(R.string.auto_install_updates_desc),
+            checked = autoInstallUpdates,
+            onChange = {
+                autoInstallUpdates = it
+                Store.autoInstallUpdates = it
+            },
+        )
+        UpdateSection()
+        Text(
+            stringResource(R.string.version_line, BuildConfig.VERSION_NAME),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        )
+
+        // Last, away from everything else.
+        Spacer(Modifier.size(8.dp))
         TextButton(
             onClick = { confirmRemove = true },
             colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
@@ -1544,13 +1601,6 @@ private fun SettingsTab(
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.remove_account))
         }
-        UpdateSection()
-        Text(
-            stringResource(R.string.version_line, BuildConfig.VERSION_NAME),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.align(Alignment.CenterHorizontally),
-        )
     }
 
     if (arrangeRows) HomeRowsDialog { arrangeRows = false }
@@ -1657,9 +1707,7 @@ private fun InfoLine(label: String, value: String) {
 /** "Check for updates": looks at the latest GitHub release and installs it over this app (data is kept). */
 @Composable
 private fun UpdateSection() {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val state = Updater.state
 
     OutlinedButton(
@@ -1667,7 +1715,7 @@ private fun UpdateSection() {
         // the side menu. Presses while it is busy are ignored instead.
         onClick = {
             if (state !is Updater.State.Checking && state !is Updater.State.Downloading) {
-                job = scope.launch { Updater.check() }
+                scope.launch { Updater.check() }
             }
         },
         modifier = Modifier.fillMaxWidth().focusRing(ButtonShape),
@@ -1693,6 +1741,15 @@ private fun UpdateSection() {
         )
         else -> Unit
     }
+}
+
+/** "Update available", the download and the install permission, over whichever screen is open. */
+@Composable
+fun UpdateDialogs() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val state = Updater.state
 
     when (state) {
         is Updater.State.Available -> AlertDialog(

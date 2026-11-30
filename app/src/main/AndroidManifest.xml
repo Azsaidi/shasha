@@ -17,6 +17,8 @@
 
     <!-- Installing app updates downloaded from GitHub releases. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Android 12+: Shasha can update itself without asking (when it installed the current version). -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <application
         android:name=".App"
@@ -59,6 +61,10 @@
             android:screenOrientation="sensorLandscape"
             android:supportsPictureInPicture="true"
             android:theme="@style/Theme.Shasha.Player" />
+
+        <receiver
+            android:name=".data.UpdateReceiver"
+            android:exported="false" />
 
         <service
             android:name=".data.DownloadService"

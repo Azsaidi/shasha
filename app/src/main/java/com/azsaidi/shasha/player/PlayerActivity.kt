@@ -92,9 +92,9 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var topBar: LinearLayout
     private lateinit var titleView: TextView
     private lateinit var infoView: TextView
-    private lateinit var resizeView: TextView
-    private lateinit var sleepView: TextView
-    private lateinit var clarityView: TextView
+    private lateinit var resizeView: ImageButton
+    private lateinit var sleepView: ImageButton
+    private lateinit var clarityView: ImageButton
     /** Rebuilds the top end of dull, muffled soundtracks ("Clearer sound"). */
     private var clarity: ClarityProcessor? = null
     private lateinit var curtain: View
@@ -343,6 +343,14 @@ class PlayerActivity : ComponentActivity() {
                     return bar.onKeyDown(event.keyCode, event)
                 }
             }
+            // The "next episode" card doesn't take focus when it appears (OK then skipped to the
+            // next episode); Right or Down moves onto its buttons.
+            if (upNextCard.visibility == View.VISIBLE && !controlsShown && upNextCard.findFocus() == null &&
+                (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN)
+            ) {
+                upNextPlay.requestFocus()
+                return true
+            }
             when (event.keyCode) {
                 KeyEvent.KEYCODE_CHANNEL_UP -> if (zappable) { changeItem(+1); return true }
                 KeyEvent.KEYCODE_CHANNEL_DOWN -> if (zappable) { changeItem(-1); return true }
@@ -415,28 +423,30 @@ class PlayerActivity : ComponentActivity() {
         texts.addView(titleView)
         texts.addView(infoView)
 
-        resizeView = pill(resizeModes[resizeIndex].second) {
+        // Round icon buttons; the name shows as a tooltip / is read out, and a lit button means
+        // the setting is on (Clearer sound, a sleep timer, a zoom other than Fit).
+        resizeView = roundButton(R.drawable.ic_player_fit, resizeModes[resizeIndex].second) {
             resizeIndex = (resizeIndex + 1) % resizeModes.size
             playerView.resizeMode = resizeModes[resizeIndex].first
-            resizeView.text = resizeModes[resizeIndex].second
+            setRoundLabel(resizeView, resizeModes[resizeIndex].second, active = resizeIndex != 0)
+            Toast.makeText(this, resizeModes[resizeIndex].second, Toast.LENGTH_SHORT).show()
         }
-        sleepView = pill(getString(R.string.sleep)) { cycleSleepTimer() }
-        clarityView = pill(getString(R.string.clarity_0)) { showSoundPanel() }
+        sleepView = roundButton(R.drawable.ic_player_sleep, getString(R.string.sleep)) { cycleSleepTimer() }
+        clarityView = roundButton(R.drawable.ic_player_sound, getString(R.string.clarity_0)) { showSoundPanel() }
 
         topBar.addView(back, LinearLayout.LayoutParams(dp(44), dp(44)))
         topBar.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        topBar.addView(clarityView, pillParams())
-        topBar.addView(sleepView, pillParams())
-        topBar.addView(resizeView, pillParams())
-        // Adds what's playing to split screen, to watch it alongside other streams.
+        topBar.addView(clarityView, roundParams())
+        topBar.addView(sleepView, roundParams())
+        topBar.addView(resizeView, roundParams())
         // Split: keep this stream and go straight to picking a second one.
-        topBar.addView(pill(getString(R.string.split_short)) {
+        topBar.addView(roundButton(R.drawable.ic_player_split, getString(R.string.split_short)) {
             val current = player?.let { items.getOrNull(it.currentMediaItemIndex) }
             if (current != null && MultiView.items.none { it.key == current.key }) MultiView.add(this, current)
             MultiViewActivity.open(this, pick = MultiView.items.size < MultiView.MAX)
             finish()
-        }, pillParams())
-        if (pipSupported()) topBar.addView(pill(getString(R.string.pip)) { enterPip() }, pillParams())
+        }, roundParams())
+        if (pipSupported()) topBar.addView(roundButton(R.drawable.ic_player_pip, getString(R.string.pip)) { enterPip() }, roundParams())
 
         playerView = PlayerView(this).apply {
             setBackgroundColor(Color.BLACK)
@@ -736,6 +746,24 @@ class PlayerActivity : ComponentActivity() {
             marginStart = dp(8)
         }
 
+    private fun roundParams() = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(10) }
+
+    /** A round icon button for the top bar. */
+    private fun roundButton(icon: Int, label: String, onClick: () -> Unit): ImageButton = ImageButton(this).apply {
+        setImageResource(icon)
+        scaleType = android.widget.ImageView.ScaleType.CENTER
+        isFocusable = true
+        setRoundLabel(this, label, active = false)
+        setOnClickListener { onClick() }
+    }
+
+    /** Name (tooltip, read out) and whether the setting is on (the button is lit). */
+    private fun setRoundLabel(button: ImageButton, label: String, active: Boolean) {
+        button.contentDescription = label
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) button.tooltipText = label
+        button.background = buttonBackground(if (active) 0x9938BDF8.toInt() else 0x33FFFFFF, dp(22).toFloat())
+    }
+
     private fun pill(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
         text = label
         setTextColor(Color.WHITE)
@@ -791,7 +819,7 @@ class PlayerActivity : ComponentActivity() {
 
     /** Changes the sound straight away (the processor retunes without a click). */
     private fun applyClarity(s: ClaritySettings?) {
-        if (::clarityView.isInitialized) clarityView.text = clarityLabel(s)
+        if (::clarityView.isInitialized) setRoundLabel(clarityView, clarityLabel(s), active = s != null)
         clarity?.settings = s
     }
 
@@ -893,11 +921,11 @@ class PlayerActivity : ComponentActivity() {
         val minutes = sleepOptions[sleepIndex]
         handler.removeCallbacks(sleepRunnable)
         if (minutes == 0) {
-            sleepView.text = getString(R.string.sleep)
+            setRoundLabel(sleepView, getString(R.string.sleep), active = false)
             Toast.makeText(this, getString(R.string.sleep_off), Toast.LENGTH_SHORT).show()
         } else {
             handler.postDelayed(sleepRunnable, minutes * 60_000L)
-            sleepView.text = getString(R.string.sleep_n, minutes)
+            setRoundLabel(sleepView, getString(R.string.sleep_n, minutes), active = true)
             Toast.makeText(this, getString(R.string.sleep_set, minutes), Toast.LENGTH_SHORT).show()
         }
     }
@@ -935,7 +963,6 @@ class PlayerActivity : ComponentActivity() {
                 translationY = dp(40).toFloat()
                 animate().alpha(1f).translationY(0f).setDuration(350).start()
             }
-            if (isTv) upNextPlay.requestFocus()
         }
         upNextCountdown.text = getString(R.string.next_episode_in, ceil(remaining / 1000.0).toInt().coerceAtLeast(1))
         upNextProgress.progress = (1000 * (1 - remaining.toFloat() / UP_NEXT_MS)).toInt().coerceIn(0, 1000)

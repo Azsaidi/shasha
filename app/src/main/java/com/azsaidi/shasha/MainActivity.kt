@@ -25,6 +25,8 @@ import androidx.lifecycle.lifecycleScope
 import com.azsaidi.shasha.data.Session
 import com.azsaidi.shasha.data.Store
 import com.azsaidi.shasha.data.WatchNext
+import com.azsaidi.shasha.data.Updater
+import com.azsaidi.shasha.ui.UpdateDialogs
 import com.azsaidi.shasha.data.ContentType
 import com.azsaidi.shasha.data.sortedFavourites
 import com.azsaidi.shasha.ui.playSeries
@@ -66,6 +68,8 @@ class MainActivity : ComponentActivity() {
                     Box {
                         ShashaNav()
                         OpeningOverlay()
+                        // "Update available" and its follow-ups, from any screen.
+                        UpdateDialogs()
                     }
                 }
             }
@@ -76,6 +80,12 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         WatchNext.syncNow()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Look for a new version (or ask about one that's ready) while on the main screen.
+        Updater.onHomeShown(this)
     }
 
     override fun onStop() {

@@ -99,10 +99,10 @@ private fun DetailScaffold(title: String, onBack: () -> Unit, content: @Composab
 }
 
 @Composable
-private fun FavoriteButton(item: StreamItem?) {
+private fun FavoriteButton(item: StreamItem?, modifier: Modifier = Modifier) {
     if (item == null) return
     val favorite = Session.isFavorite(item)
-    OutlinedButton(onClick = { Session.toggleFavorite(item) }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) {
+    OutlinedButton(onClick = { Session.toggleFavorite(item) }, modifier = modifier.fillMaxWidth().focusRing(ButtonShape)) {
         Icon(
             if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
             contentDescription = null,
@@ -122,14 +122,14 @@ private fun MetaText(parts: List<String?>) {
 }
 
 @Composable
-private fun ExpandableText(text: String) {
+private fun ExpandableText(text: String, modifier: Modifier = Modifier) {
     var expanded by remember { mutableStateOf(false) }
     Text(
         text,
         style = MaterialTheme.typography.bodyMedium,
         maxLines = if (expanded) Int.MAX_VALUE else 4,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier
+        modifier = modifier
             .focusRing(RoundedCornerShape(6.dp))
             .clickable { expanded = !expanded },
     )
@@ -294,6 +294,11 @@ fun SeriesScreen(id: String, onBack: () -> Unit) {
     val isTv = rememberIsTv()
     val playFocus = remember { FocusRequester() }
     val memory = rememberFocusMemory("series-$id")
+    // Up/Down past the Season chips: the remote skipped them (only Left/Right reached them).
+    // These link the chips to the controls above and below them.
+    val seasonFocus = remember { FocusRequester() }
+    val aboveSeasons = remember { FocusRequester() }
+    val belowSeasons = remember { FocusRequester() }
 
     LaunchedEffect(id, retry) {
         state = Load.Loading
@@ -345,8 +350,12 @@ fun SeriesScreen(id: String, onBack: () -> Unit) {
                                     playSeason(action.season, action.index, action.fromStart)
                                 }
                             }
-                            FavoriteButton(item)
-                            info.plot?.let { ExpandableText(it) }
+                            val plot = info.plot
+                            val chips = isTv && seasons.size > 1
+                            // Down from the last control here goes to the Season chips.
+                            val toChips = if (chips) Modifier.focusProperties { down = seasonFocus } else Modifier
+                            FavoriteButton(item, if (plot == null) Modifier.focusRequester(aboveSeasons).then(toChips) else Modifier)
+                            plot?.let { ExpandableText(it, Modifier.focusRequester(aboveSeasons).then(toChips)) }
                         }
                     }
                     if (seasons.isEmpty()) {
@@ -363,7 +372,21 @@ fun SeriesScreen(id: String, onBack: () -> Unit) {
                                             selected = number == season,
                                             onClick = { selectedSeason = number },
                                             label = { Text(stringResource(R.string.season_n, number)) },
-                                            modifier = Modifier.focusRing(RoundedCornerShape(8.dp)),
+                                            modifier = Modifier
+                                                // Coming from above or below lands on the season shown.
+                                                .then(if (number == season) Modifier.focusRequester(seasonFocus) else Modifier)
+                                                .then(
+                                                    if (isTv) {
+                                                        Modifier.focusProperties {
+                                                            // Nothing above to link to without a plot or favourite button.
+                                                            up = if (info.plot != null || item != null) aboveSeasons else FocusRequester.Default
+                                                            down = belowSeasons
+                                                        }
+                                                    } else {
+                                                        Modifier
+                                                    },
+                                                )
+                                                .focusRing(RoundedCornerShape(8.dp)),
                                         )
                                     }
                                 }
@@ -384,6 +407,8 @@ fun SeriesScreen(id: String, onBack: () -> Unit) {
                                 modifier = Modifier
                                     .padding(horizontal = 16.dp, vertical = 8.dp)
                                     .fillMaxWidth()
+                                    .focusRequester(belowSeasons)
+                                    .then(if (isTv && seasons.size > 1) Modifier.focusProperties { up = seasonFocus } else Modifier)
                                     .focusRing(ButtonShape),
                             ) {
                                 Icon(Icons.Filled.Download, contentDescription = null)

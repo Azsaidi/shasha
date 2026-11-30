@@ -320,4 +320,12 @@
     <string name="move_up">نقل لأعلى</string>
     <string name="move_down">نقل لأسفل</string>
     <string name="reset_order">إعادة الترتيب الافتراضي</string>
+    <string name="settings_account">الحساب</string>
+    <string name="settings_playback">التشغيل</string>
+    <string name="settings_library">القنوات والأفلام والمسلسلات</string>
+    <string name="settings_updates">التحديثات</string>
+    <string name="auto_check_updates">البحث عن التحديثات تلقائيًا</string>
+    <string name="auto_check_updates_desc">يبحث عن إصدار جديد عند فتح شاشة، مرة كل بضع ساعات على الأكثر.</string>
+    <string name="auto_install_updates">تثبيت التحديثات تلقائيًا</string>
+    <string name="auto_install_updates_desc">ينزّل الإصدارات الجديدة بنفسه ويثبّتها عند الخروج من التطبيق حتى لا يُقاطع شيء. قد يطلب Android التأكيد.</string>
 </resources>
