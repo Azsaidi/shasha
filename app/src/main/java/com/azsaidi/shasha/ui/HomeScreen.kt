@@ -1518,11 +1518,6 @@ private fun SettingsTab(
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.arrange_home_rows))
         }
-        Text(
-            HomeLayout.rows.joinToString(" · ") { context.getString(it.title) },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
 
 
         // Language

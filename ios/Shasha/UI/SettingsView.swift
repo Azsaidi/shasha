@@ -128,8 +128,6 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text(L("home_rows"))
-                } footer: {
-                    Text(HomeLayout.shared.rows.map { L($0.titleKey) }.joined(separator: " · "))
                 }
 
                 Section(L("history_section")) {
