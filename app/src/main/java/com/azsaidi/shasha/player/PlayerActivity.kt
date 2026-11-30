@@ -330,7 +330,23 @@ class PlayerActivity : ComponentActivity() {
     private fun isOk(keyCode: Int) =
         keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
 
+    /**
+     * Any press or move while the controls are up starts their hide countdown again. The player
+     * only did that for its own buttons, so the top bar (sound, sleep, fit…) and moving between
+     * buttons let the controls vanish mid-use. With the hide animation off, showController()
+     * just restarts the countdown (it keeps "stay up while paused" too).
+     */
+    private fun keepControlsUp() {
+        if (!inPip && player != null && playerView.isControllerFullyVisible) playerView.showController()
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_UP) keepControlsUp()
+        return super.dispatchTouchEvent(event)
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) keepControlsUp()
         if (event.action == KeyEvent.ACTION_UP && isOk(event.keyCode) && swallowOkUp) {
             swallowOkUp = false
             return true
