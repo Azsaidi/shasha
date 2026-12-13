@@ -43,6 +43,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CollectionsBookmark
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.CloudOff
@@ -79,19 +80,21 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -129,7 +132,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -162,7 +164,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.exp
 
-private enum class HomeTab(@StringRes val label: Int, val icon: ImageVector) {
+internal enum class HomeTab(@StringRes val label: Int, val icon: ImageVector) {
     HOME(R.string.tab_home, Icons.Filled.Home),
     LIVE(R.string.tab_live, Icons.Filled.LiveTv),
     MOVIES(R.string.tab_movies, Icons.Filled.Movie),
@@ -170,6 +172,15 @@ private enum class HomeTab(@StringRes val label: Int, val icon: ImageVector) {
     FAVOURITES(R.string.tab_favourites, Icons.Filled.Favorite),
     DOWNLOADS(R.string.tab_downloads, Icons.Filled.Download),
     SETTINGS(R.string.tab_settings, Icons.Filled.Settings),
+    LIBRARY(R.string.library, Icons.Filled.CollectionsBookmark);
+
+    companion object {
+        /** The side menu on TVs. */
+        val tv = listOf(HOME, LIVE, MOVIES, SERIES, FAVOURITES, DOWNLOADS, SETTINGS)
+
+        /** The floating bar on phones: favourites and downloads together, Settings at the top right. */
+        val phone = listOf(HOME, LIVE, MOVIES, SERIES, LIBRARY)
+    }
 }
 
 enum class SortOrder(@StringRes val label: Int) {
@@ -212,6 +223,7 @@ fun HomeScreen(
     onSwitchAccount: () -> Unit,
     onEditAccount: (String) -> Unit,
     onAccountRemoved: () -> Unit,
+    onCloud: (signUp: Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(HomeTab.HOME) }
@@ -229,10 +241,9 @@ fun HomeScreen(
     }
 
     val isTv = rememberIsTv()
-    // Side tabs on TV and on wide screens held sideways; held upright (phones, foldables, tablets
-    // in portrait) the tabs go along the bottom.
-    val configuration = LocalConfiguration.current
-    val wide = isTv || (configuration.screenWidthDp >= 600 && configuration.screenWidthDp > configuration.screenHeightDp)
+    // Phones and tablets.
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var libraryDownloads by rememberSaveable { mutableStateOf(false) }
     val railFocus = remember { FocusRequester() }
     var railFocused by remember { mutableStateOf(false) }
     // TV: if the focused item goes away (removed, lists reloaded), focus goes back into the page
@@ -244,7 +255,7 @@ fun HomeScreen(
 
     // TV: Back from a page goes to the side menu, then to Home, and only then leaves the app
     // (it used to leave the app straight away from anywhere).
-    if (isTv && wide) {
+    if (isTv) {
         BackHandler(enabled = !(railFocused && tab == HomeTab.HOME)) {
             if (railFocused) {
                 tab = HomeTab.HOME
@@ -283,7 +294,10 @@ fun HomeScreen(
                     },
                 )
         ) {
-            OfflineBanner(showButton = tab != HomeTab.DOWNLOADS) { tab = HomeTab.DOWNLOADS }
+            OfflineBanner(showButton = tab != HomeTab.DOWNLOADS && !(tab == HomeTab.LIBRARY && libraryDownloads)) {
+                libraryDownloads = true
+                tab = if (isTv) HomeTab.DOWNLOADS else HomeTab.LIBRARY
+            }
             RefreshBanner()
             SplitScreenBanner()
             Box(
@@ -300,7 +314,8 @@ fun HomeScreen(
                         HomeTab.SERIES -> ContentTab(ContentType.SERIES, open)
                         HomeTab.FAVOURITES -> FavouritesTab(open)
                         HomeTab.DOWNLOADS -> DownloadsTab()
-                        HomeTab.SETTINGS -> SettingsTab(onSwitchAccount, onEditAccount, onAccountRemoved)
+                        HomeTab.SETTINGS -> SettingsTab(onSwitchAccount, onEditAccount, onAccountRemoved, onCloud)
+                        HomeTab.LIBRARY -> LibraryTab(libraryDownloads, { libraryDownloads = it }) { FavouritesTab(open) }
                     }
                     }
                 }
@@ -308,22 +323,32 @@ fun HomeScreen(
         }
     }
 
-    if (wide) {
-        // TV and tablets: side rail, reached with the remote's left button. Tabs change on OK,
+    if (!isTv) {
+        PhoneHome(
+            tab = tab,
+            onTab = { tab = it },
+            settingsOpen = showSettings,
+            onSettings = { showSettings = it },
+            settings = { SettingsTab(onSwitchAccount, onEditAccount, onAccountRemoved, onCloud) },
+            page = content,
+        )
+    } else {
+        // TV: side rail, reached with the remote's left button. Tabs change on OK,
         // not on focus, so coming back from the player never jumps to another tab.
         Scaffold { padding ->
             Row(
                 Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(horizontal = if (isTv) 12.dp else 0.dp)
+                    .padding(horizontal = 12.dp)
             ) {
                 NavigationRail(
                     modifier = Modifier
                         .onFocusChanged { railFocused = it.hasFocus }
                         // Left from the page lands on the current tab (it went to whatever
                         // button was level, e.g. Home from the top of Settings).
-                        .then(if (isTv) Modifier.focusProperties { enter = { railFocus } }.focusGroup() else Modifier),
+                        .focusProperties { enter = { railFocus } }
+                        .focusGroup(),
                     header = {
                         Image(
                             painter = painterResource(R.drawable.ic_logo),
@@ -333,7 +358,7 @@ fun HomeScreen(
                     },
                 ) {
                     Spacer(Modifier.weight(1f))
-                    HomeTab.entries.forEach { t ->
+                    HomeTab.tv.forEach { t ->
                         NavigationRailItem(
                             selected = tab == t,
                             onClick = { tab = t },
@@ -342,7 +367,7 @@ fun HomeScreen(
                             modifier = Modifier
                                 .then(if (t == tab) Modifier.focusRequester(railFocus) else Modifier)
                                 // Into the page (towards the content, on either side in Arabic).
-                                .focusProperties { if (isTv) end = contentFocus }
+                                .focusProperties { end = contentFocus }
                                 .focusRing(RoundedCornerShape(16.dp)),
                         )
                     }
@@ -355,32 +380,8 @@ fun HomeScreen(
                 ) { content() }
             }
         }
-        if (isTv) {
-            LaunchedEffect(Unit) {
-                if (!FocusMemory.hasPending()) runCatching { railFocus.requestFocus() }
-            }
-        }
-    } else {
-        Scaffold(
-            bottomBar = {
-                NavigationBar {
-                    HomeTab.entries.forEach { t ->
-                        NavigationBarItem(
-                            selected = tab == t,
-                            onClick = { tab = t },
-                            icon = { Icon(t.icon, contentDescription = null) },
-                            label = { Text(stringResource(t.label), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            alwaysShowLabel = false,
-                        )
-                    }
-                }
-            },
-        ) { padding ->
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-            ) { content() }
+        LaunchedEffect(Unit) {
+            if (!FocusMemory.hasPending()) runCatching { railFocus.requestFocus() }
         }
     }
 }
@@ -554,7 +555,7 @@ internal fun PhoneSearchField(
 ) {
     var focused by remember { mutableStateOf(false) }
     Column(modifier) {
-        OutlinedTextField(
+        TextField(
             value = query,
             onValueChange = onQueryChange,
             placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -567,7 +568,13 @@ internal fun PhoneSearchField(
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(28.dp),
+            shape = CircleShape,
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+            ),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { Session.rememberSearch(query) }),
             modifier = Modifier
@@ -627,6 +634,15 @@ private fun Browser(
         SortOrder.entries.toList()
     }
     var showSort by remember { mutableStateOf(false) }
+    // On phones the Sort button is at the top of the screen, outside this page.
+    val phoneTop = LocalPhoneTop.current
+    if (phoneTop != null) {
+        DisposableEffect(phoneTop) {
+            phoneTop.canSort = true
+            onDispose { phoneTop.canSort = false }
+        }
+        SideEffect { phoneTop.sorted = sort != SortOrder.DEFAULT }
+    }
 
     val counts = remember(items) { items.groupingBy { it.categoryId ?: "" }.eachCount() }
     val categoryList = remember(categories, counts) {
@@ -657,33 +673,34 @@ private fun Browser(
                 query = query,
                 hint = stringResource(R.string.search_x, noun),
                 onQueryChange = { query = it; scrollTop() },
-                modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp),
+                modifier = Modifier.padding(horizontal = 16.dp),
             )
-        }
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = if (isTv) 8.dp else 4.dp),
+            CategoryChips(categoryList.map { it.first }, stringResource(R.string.all_x, noun), categoryId, onAll = { showCategories = true }) {
+                categoryId = it
+                scrollTop()
+            }
+        } else LazyRow(
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (isTv) {
-                // A text field would pop the TV keyboard every time focus passed over it,
-                // so on TV search opens in a dialog instead.
+            // A text field would pop the TV keyboard every time focus passed over it,
+            // so on TV search opens in a dialog instead.
+            item {
+                FilterChip(
+                    selected = query.isNotEmpty(),
+                    onClick = { showSearch = true },
+                    label = { Text(query.ifEmpty { stringResource(R.string.search) }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier
+                        .focusRequester(searchFocus)
+                        .focusRing(RoundedCornerShape(8.dp)),
+                )
+            }
+            if (query.isNotEmpty()) {
                 item {
-                    FilterChip(
-                        selected = query.isNotEmpty(),
-                        onClick = { showSearch = true },
-                        label = { Text(query.ifEmpty { stringResource(R.string.search) }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                        modifier = Modifier
-                            .focusRequester(searchFocus)
-                            .focusRing(RoundedCornerShape(8.dp)),
-                    )
-                }
-                if (query.isNotEmpty()) {
-                    item {
-                        IconButton(onClick = { query = ""; scrollTop() }, modifier = Modifier.focusRing(CircleShape)) {
-                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.clear_search))
-                        }
+                    IconButton(onClick = { query = ""; scrollTop() }, modifier = Modifier.focusRing(CircleShape)) {
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.clear_search))
                     }
                 }
             }
@@ -728,14 +745,18 @@ private fun Browser(
                 if (items.isEmpty()) null else stringResource(R.string.try_different),
             )
         } else if (type == ContentType.LIVE) {
-            LazyColumn(state = listState, modifier = Modifier.fillMaxSize().upExitTo(if (isTv) searchFocus else null).pageTop()) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize().upExitTo(if (isTv) searchFocus else null).pageTop(),
+                contentPadding = PaddingValues(bottom = LocalTabBarRoom.current),
+            ) {
                 items(filtered) { item -> LiveRow(item, memory) { openItem(item) } }
             }
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(112.dp),
                 state = gridState,
-                contentPadding = PaddingValues(12.dp),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = if (isTv) 12.dp else 2.dp, bottom = 12.dp + LocalTabBarRoom.current),
                 // Room around each poster so the focused one can grow without covering others.
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -749,16 +770,20 @@ private fun Browser(
         }
     }
 
-    if (showSort) {
+    if (showSort || phoneTop?.showSort == true) {
+        val close: () -> Unit = {
+            showSort = false
+            phoneTop?.showSort = false
+        }
         SortDialog(
             options = sortOptions,
             selected = sort,
             onSelect = {
                 sort = it
-                showSort = false
+                close()
                 scrollTop()
             },
-            onDismiss = { showSort = false },
+            onDismiss = close,
         )
     }
 
@@ -789,6 +814,27 @@ private fun Browser(
             },
             onDismiss = { showCategories = false },
         )
+    }
+}
+
+/** Phones: every category one tap away, and Categories for the whole list with a search in it. */
+@Composable
+private fun CategoryChips(categories: List<Category>, allLabel: String, selected: String, onAll: () -> Unit, onSelect: (String) -> Unit) {
+    val state = rememberLazyListState()
+    // A category picked from the full list scrolls into view here.
+    LaunchedEffect(selected) {
+        if (selected.isEmpty()) return@LaunchedEffect
+        val index = categories.indexOfFirst { it.id == selected } + 2
+        if (index >= 2 && state.layoutInfo.visibleItemsInfo.none { it.index == index }) state.animateScrollToItem(index)
+    }
+    LazyRow(
+        state = state,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item { PhoneChip(stringResource(R.string.categories), selected = false, icon = Icons.Filled.FilterList, onClick = onAll) }
+        item { PhoneChip(allLabel, selected = selected.isEmpty()) { onSelect("") } }
+        items(categories) { c -> PhoneChip(c.name, selected = c.id == selected) { onSelect(c.id) } }
     }
 }
 
@@ -1221,7 +1267,7 @@ private fun FavouritesTab(onOpen: (StreamItem, List<StreamItem>) -> Unit) {
         }
         LazyColumn(
             Modifier.fillMaxSize().upExitTo(if (isTv) sortFocus else null).pageTop(),
-            contentPadding = PaddingValues(bottom = 24.dp),
+            contentPadding = PaddingValues(bottom = 24.dp + LocalTabBarRoom.current),
         ) {
             if (movies.isNotEmpty()) {
                 val keys = movies.map { "${it.type.name}-${it.id}" }
@@ -1417,6 +1463,7 @@ private fun SettingsTab(
     onSwitchAccount: () -> Unit,
     onEditAccount: (String) -> Unit,
     onAccountRemoved: () -> Unit,
+    onCloud: (signUp: Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val account = Session.account
@@ -1442,7 +1489,8 @@ private fun SettingsTab(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(16.dp)
+            .padding(bottom = LocalTabBarRoom.current),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // Account
@@ -1504,6 +1552,8 @@ private fun SettingsTab(
             }
         }
 
+
+        CloudSettings(onCloud)
 
         // Playback
         SettingsHeader(stringResource(R.string.settings_playback))
@@ -1699,7 +1749,7 @@ private fun SettingsTab(
         AlertDialog(
             onDismissRequest = { confirmRemove = false },
             title = { Text(stringResource(R.string.remove_account_title, account.name)) },
-            text = { Text(stringResource(R.string.remove_account_body)) },
+            text = { Text(stringResource(removeAccountBody())) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmRemove = false

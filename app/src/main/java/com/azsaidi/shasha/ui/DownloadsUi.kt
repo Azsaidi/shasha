@@ -205,7 +205,7 @@ fun DownloadsTab() {
         .map { list -> list.sortedWith(compareBy({ it.season }, { it.episode })) }
         .sortedByDescending { list -> list.maxOf { it.addedAt } }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp + LocalTabBarRoom.current)) {
         item(key = "storage") {
             Text(
                 stringResource(R.string.storage_line, formatBytes(used), formatBytes(free)),

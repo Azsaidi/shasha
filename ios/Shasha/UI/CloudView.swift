@@ -1,0 +1,283 @@
+import SwiftUI
+
+/// Sign in to a Shasha account, create one, or choose a new password.
+struct CloudView: View {
+    private enum Mode { case signIn, signUp, forgot, code }
+    private enum Field: Hashable { case email, code, password }
+
+    @State private var mode: Mode
+    @State private var email: String
+    @State private var password = ""
+    @State private var code = ""
+    @State private var showPassword = false
+    @State private var note: String?
+    @State private var error: String?
+    @State private var busy = false
+    @FocusState private var focus: Field?
+    @Environment(\.dismiss) private var dismiss
+
+    init(signUp: Bool) {
+        _mode = State(initialValue: signUp ? .signUp : .signIn)
+        _email = State(initialValue: Cloud.shared.email ?? "")
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                VStack(alignment: .leading, spacing: 10) {
+                    Image(systemName: "icloud.fill")
+                        .font(.system(size: 40))
+                        .foregroundStyle(Theme.accent)
+                    Text(L("cloud_account")).font(.largeTitle.bold())
+                    Text(note ?? L(mode == .forgot ? "cloud_forgot_body" : "cloud_intro"))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 8)
+                .listRowBackground(Color.clear)
+            }
+            Section {
+                TextField(L("cloud_email"), text: $email)
+                    .keyboardType(.emailAddress)
+                    .textContentType(.username)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .environment(\.layoutDirection, .leftToRight)
+                    .focused($focus, equals: .email)
+                    .submitLabel(mode == .forgot ? .go : .next)
+                    .onSubmit { if mode == .forgot { submit() } else { focus = .password } }
+                    .disabled(mode == .code)
+                    .foregroundStyle(mode == .code ? .secondary : .primary)
+                if mode == .code {
+                    TextField(L("cloud_code"), text: $code)
+                        .keyboardType(.numberPad)
+                        .textContentType(.oneTimeCode)
+                        .focused($focus, equals: .code)
+                }
+                if mode != .forgot { passwordField }
+            } footer: {
+                if mode == .signUp { Text(L("cloud_privacy")) }
+            }
+            if let error {
+                Section {
+                    Label(error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                }
+            }
+            Section {
+                Button { submit() } label: {
+                    HStack {
+                        Spacer()
+                        if busy { ProgressView().padding(.trailing, 6) }
+                        Text(L(buttonKey)).bold()
+                        Spacer()
+                    }
+                }
+                .disabled(busy)
+            }
+            Section {
+                if mode == .signIn {
+                    Button(L("cloud_sign_up")) { show(.signUp) }
+                    Button(L("cloud_forgot")) { show(.forgot) }
+                } else {
+                    Button(L("cloud_have_account")) { show(.signIn) }
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .scrollDismissesKeyboard(.interactively)
+        .screenBackground()
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                if focus != nil { Button(L("done")) { focus = nil }.bold() }
+            }
+        }
+    }
+
+    private var buttonKey: String {
+        switch mode {
+        case .signIn: return "cloud_sign_in"
+        case .signUp: return "cloud_sign_up"
+        case .forgot: return "cloud_send_code"
+        case .code: return "cloud_set_password"
+        }
+    }
+
+    private var passwordField: some View {
+        let label = L(mode == .signIn ? "password" : "cloud_new_password")
+        return HStack {
+            Group {
+                if showPassword { TextField(label, text: $password) } else { SecureField(label, text: $password) }
+            }
+            .textContentType(mode == .signIn ? .password : .newPassword)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .focused($focus, equals: .password)
+            .submitLabel(.go)
+            .onSubmit { submit() }
+            Button { showPassword.toggle() } label: {
+                Image(systemName: showPassword ? "eye.slash" : "eye").foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(showPassword ? L("hide_password") : L("show_password"))
+        }
+    }
+
+    private func show(_ next: Mode, _ message: String? = nil) {
+        mode = next
+        note = message
+        error = nil
+    }
+
+    /// What's wrong with the form, if anything.
+    private func problem(_ address: String) -> String? {
+        if !address.contains("@") { return L(mode == .forgot ? "cloud_err_email" : "cloud_err_fill") }
+        if mode == .forgot { return nil }
+        if mode == .code && code.trimmingCharacters(in: .whitespaces).isEmpty { return L("cloud_err_code") }
+        if password.isEmpty { return L("cloud_err_fill") }
+        if mode != .signIn && password.count < 8 { return L("cloud_err_weak") }
+        return nil
+    }
+
+    private func submit() {
+        guard !busy else { return }
+        focus = nil
+        let address = email.trimmingCharacters(in: .whitespaces)
+        error = problem(address)
+        guard error == nil else { return }
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                switch mode {
+                case .signIn:
+                    try await Cloud.shared.signIn(email: address, password: password)
+                case .signUp:
+                    if try await !Cloud.shared.signUp(email: address, password: password) {
+                        show(.signIn, L("cloud_confirm_mail"))
+                        return
+                    }
+                case .forgot:
+                    try await Cloud.shared.sendResetCode(email: address)
+                    password = ""
+                    show(.code, L("cloud_code_sent", address))
+                    return
+                case .code:
+                    try await Cloud.shared.resetPassword(
+                        email: address, code: code.trimmingCharacters(in: .whitespaces), password: password)
+                }
+                Toast.shared.show(L("cloud_signed_in"))
+                dismiss()
+            } catch {
+                self.error = Cloud.friendly(error)
+            }
+        }
+    }
+}
+
+/// The two ways into an account, as rows of a form.
+private struct CloudSignInRows: View {
+    var body: some View {
+        NavigationLink { CloudView(signUp: false) } label: { Label(L("cloud_sign_in"), systemImage: "person.crop.circle") }
+        NavigationLink { CloudView(signUp: true) } label: { Label(L("cloud_sign_up"), systemImage: "person.crop.circle.badge.plus") }
+    }
+}
+
+/// Offers the optional account where there's no playlist open; its playlists open by themselves.
+struct CloudIntroSection: View {
+    @ObservedObject private var cloud = Cloud.shared
+
+    var body: some View {
+        Section {
+            if let email = cloud.email, cloud.status != .ended {
+                Label(email, systemImage: "checkmark.icloud")
+            } else {
+                CloudSignInRows()
+            }
+        } header: {
+            Text(L("cloud_account"))
+        } footer: {
+            if cloud.email == nil { Text(L("cloud_intro")) }
+        }
+    }
+}
+
+/// The Shasha account section in Settings.
+struct CloudSettingsSection: View {
+    @ObservedObject private var cloud = Cloud.shared
+    @ObservedObject private var l10n = L10n.shared
+    @State private var signingOut = false
+    @State private var deleting = false
+
+    var body: some View {
+        Section {
+            if let email = cloud.email {
+                Label(email, systemImage: "person.crop.circle")
+                if cloud.status == .ended {
+                    CloudSignInRows()
+                } else {
+                    Button {
+                        Task {
+                            do { try await cloud.syncNow() } catch { Toast.shared.show(Cloud.friendly(error)) }
+                        }
+                    } label: {
+                        Label(L("cloud_sync_now"), systemImage: "arrow.triangle.2.circlepath")
+                    }
+                }
+                Button { signingOut = true } label: {
+                    Label(L("cloud_sign_out"), systemImage: "rectangle.portrait.and.arrow.right")
+                }
+                .confirmationDialog(L("cloud_sign_out"), isPresented: $signingOut, titleVisibility: .visible) {
+                    Button(L("cloud_keep_here")) { Task { await cloud.signOut(removeData: false) } }
+                    Button(L("cloud_remove_here"), role: .destructive) { Task { await cloud.signOut(removeData: true) } }
+                } message: {
+                    Text(L("cloud_sign_out_body"))
+                }
+                if cloud.status != .ended {
+                    Button(role: .destructive) { deleting = true } label: {
+                        Label(L("cloud_delete"), systemImage: "trash")
+                    }
+                    .confirmationDialog(L("cloud_delete"), isPresented: $deleting, titleVisibility: .visible) {
+                        Button(L("cloud_delete"), role: .destructive) { deleteAccount() }
+                    } message: {
+                        Text(L("cloud_delete_body"))
+                    }
+                }
+            } else {
+                CloudSignInRows()
+            }
+        } header: {
+            Text(L("cloud_account"))
+        } footer: {
+            Text(line)
+        }
+    }
+
+    private var line: String {
+        switch cloud.status {
+        case .signedOut: return L("cloud_intro")
+        case .ended: return L("cloud_ended")
+        case .syncing: return L("cloud_syncing")
+        case .offline: return L("cloud_offline")
+        case .ok:
+            return cloud.lastSync.map { L("cloud_synced", $0.formatted(.dateTime.day().month().hour().minute().locale(l10n.locale))) } ?? ""
+        }
+    }
+
+    private func deleteAccount() {
+        Task {
+            do {
+                try await cloud.deleteAccount()
+                Toast.shared.show(L("cloud_deleted"))
+            } catch {
+                Toast.shared.show(Cloud.friendly(error))
+            }
+        }
+    }
+}
+
+/// With a Shasha account, removing a playlist removes it on every device.
+@MainActor
+func removeAccountBody() -> String {
+    L(Cloud.shared.email != nil ? "cloud_remove_everywhere" : "remove_account_body")
+}

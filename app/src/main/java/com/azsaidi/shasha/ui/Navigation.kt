@@ -7,6 +7,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.azsaidi.shasha.data.Cloud
 import com.azsaidi.shasha.data.Session
 import com.azsaidi.shasha.data.Store
 
@@ -37,7 +38,34 @@ fun ShashaNav() {
         }
     }
 
+    // The Shasha account brought a playlist to a device without one, or took away the open one.
+    val shown = remember { intArrayOf(Cloud.playlistsVersion) }
+    LaunchedEffect(Cloud.playlistsVersion) {
+        if (shown[0] == Cloud.playlistsVersion) return@LaunchedEffect
+        shown[0] = Cloud.playlistsVersion
+        val route = nav.currentDestination?.route ?: return@LaunchedEffect
+        val choosing = route == "login" || route == "accounts"
+        when {
+            Session.account == null && (!choosing || Store.accounts().isEmpty() != (route == "login")) ->
+                if (!route.startsWith("cloud")) resetTo(if (Store.accounts().isEmpty()) "login" else "accounts")
+            Session.account != null && choosing && nav.previousBackStackEntry == null -> resetTo("home")
+        }
+    }
+
     NavHost(navController = nav, startDestination = start) {
+        composable("cloud/{signUp}") { entry ->
+            CloudScreen(
+                signUp = entry.arguments?.getString("signUp") == "true",
+                onBack = { nav.popBackStack() },
+                onDone = {
+                    when {
+                        Session.account != null && nav.previousBackStackEntry?.destination?.route == "home" -> nav.popBackStack()
+                        Session.account != null -> resetTo("home")
+                        else -> resetTo(if (Store.accounts().isEmpty()) "login" else "accounts")
+                    }
+                },
+            )
+        }
         composable("accounts") {
             AccountsScreen(
                 onOpen = { account ->
@@ -47,6 +75,7 @@ fun ShashaNav() {
                 onAdd = { nav.navigate("login") },
                 onEdit = { account -> nav.navigate("edit/${account.id}") },
                 onEmpty = { resetTo("login") },
+                onCloud = { signUp -> nav.navigate("cloud/$signUp") },
             )
         }
         composable("login") {
@@ -59,6 +88,7 @@ fun ShashaNav() {
                     Session.refreshAll()
                     resetTo("home")
                 },
+                onCloud = { signUp -> nav.navigate("cloud/$signUp") },
             )
         }
         composable("edit/{id}") { entry ->
@@ -85,6 +115,7 @@ fun ShashaNav() {
                 onOpenSeries = { id -> nav.navigate("series/$id") },
                 onSwitchAccount = { nav.navigate("accounts") },
                 onEditAccount = { id -> nav.navigate("edit/$id") },
+                onCloud = { signUp -> nav.navigate("cloud/$signUp") },
                 onAccountRemoved = { resetTo(if (Store.accounts().isEmpty()) "login" else "accounts") },
             )
         }

@@ -40,8 +40,13 @@ struct RootView: View {
             PlayerScreen(model: model)
         }
         .onChange(of: scenePhase) { phase in
-            if phase == .active { Downloads.shared.kick() }
+            if phase == .active {
+                Downloads.shared.kick()
+                Cloud.shared.appShown()
+            }
+            if phase == .background { Cloud.shared.appHidden() }
         }
+        .onAppear { if scenePhase == .active { Cloud.shared.appShown() } }
     }
 }
 
@@ -76,6 +81,7 @@ struct MainTabs: View {
 
 struct AccountsFlow: View {
     @State private var accounts = Store.shared.accounts
+    @ObservedObject private var cloud = Cloud.shared
 
     var body: some View {
         NavigationStack {
@@ -85,6 +91,8 @@ struct AccountsFlow: View {
                 AccountsView(accounts: $accounts)
             }
         }
+        // The Shasha account brought or took away playlists.
+        .onChange(of: cloud.playlistsVersion) { _ in accounts = Store.shared.accounts }
     }
 }
 
@@ -134,6 +142,7 @@ struct AccountsView: View {
                     Label(L("add_account"), systemImage: "plus.circle.fill")
                 }
             }
+            CloudIntroSection()
         }
         .navigationTitle(L("accounts"))
         .navigationDestination(isPresented: $adding) {
@@ -160,7 +169,7 @@ struct AccountsView: View {
                 removing = nil
             }
         } message: {
-            Text(L("remove_account_body"))
+            Text(removeAccountBody())
         }
     }
 }
@@ -271,6 +280,8 @@ struct LoginView: View {
                 }
                 .disabled(busy)
             }
+            // (The list of playlists has its own.)
+            if existing == nil && Store.shared.accounts.isEmpty { CloudIntroSection() }
         }
         .scrollContentBackground(.hidden)
         // Drag the form down to put the keyboard away.

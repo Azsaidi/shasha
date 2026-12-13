@@ -42,7 +42,11 @@ public sealed class AccountData
 /// <summary>Everything saved on disk, under %LOCALAPPDATA%\Shasha.</summary>
 public static class Store
 {
-    public static readonly string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Shasha");
+    public static readonly string Root =
+#if DEBUG
+        Environment.GetEnvironmentVariable("SHASHA_DATA") ??
+#endif
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Shasha");
     static readonly string SettingsFile = Path.Combine(Root, "settings.json");
     static readonly string AccountsFile = Path.Combine(Root, "accounts.json");
     static readonly string AccountsDir = Path.Combine(Root, "accounts");
@@ -88,7 +92,27 @@ public static class Store
         catch { /* Saving is best-effort. */ }
     }
 
-    public static void SaveSettings() => Write(SettingsFile, Settings);
+    /// <summary>Something that may sync was saved.</summary>
+    public static event Action? Saved;
+
+    public static void SaveSettings()
+    {
+        Write(SettingsFile, Settings);
+        Saved?.Invoke();
+    }
+
+    static readonly string CloudFile = Path.Combine(Root, "cloud.json");
+
+    /// <summary>The Shasha account signed in here and what has synced; null without one.</summary>
+    public static CloudData? Cloud
+    {
+        get => Read<CloudData>(CloudFile);
+        set
+        {
+            if (value != null) Write(CloudFile, value);
+            else try { File.Delete(CloudFile); } catch { }
+        }
+    }
 
     public static string DownloadsFolder
     {
@@ -112,7 +136,18 @@ public static class Store
     public static List<Account> Accounts
     {
         get => Read<List<Account>>(AccountsFile) ?? new List<Account>();
-        set => Write(AccountsFile, value);
+        set
+        {
+            Write(AccountsFile, value);
+            Saved?.Invoke();
+        }
+    }
+
+    /// <summary>The playlists, or null when the file is missing or can't be read (syncing mustn't take that for "all deleted").</summary>
+    public static List<Account>? ReadableAccounts(out bool missing)
+    {
+        missing = !File.Exists(AccountsFile);
+        return missing ? null : Read<List<Account>>(AccountsFile);
     }
 
     public static void Upsert(Account account)
@@ -131,16 +166,46 @@ public static class Store
             Settings.CurrentAccountId = null;
             SaveSettings();
         }
-        try { File.Delete(Path.Combine(AccountsDir, account.Id + ".json")); } catch { }
+        lock (WriteLock)
+        {
+            Data.Remove(account.Id);
+            try { File.Delete(DataFile(account.Id)); } catch { }
+        }
         CatalogCache.Clear(account.Id);
     }
 
-    public static AccountData LoadAccountData(string id) => Read<AccountData>(Path.Combine(AccountsDir, id + ".json")) ?? new AccountData();
+    /// <summary>What was last saved, per account: the files are written in the background, so they can be a moment behind.</summary>
+    static readonly Dictionary<string, AccountData> Data = new();
+
+    static string DataFile(string id) => Path.Combine(AccountsDir, id + ".json");
+
+    static AccountData Copy(AccountData data) =>
+        new() { Favourites = data.Favourites.ToList(), History = data.History.Select(h => h.Copy()).ToList(), LastRefresh = data.LastRefresh };
+
+    public static AccountData LoadAccountData(string id) => ReadableAccountData(id, out _) ?? new AccountData();
+
+    /// <summary>An account's data, or null when there is none (missing) or it can't be read right now.</summary>
+    public static AccountData? ReadableAccountData(string id, out bool missing)
+    {
+        lock (WriteLock)
+        {
+            missing = false;
+            if (Data.TryGetValue(id, out var saved)) return Copy(saved);
+            missing = !File.Exists(DataFile(id));
+            return missing ? null : Read<AccountData>(DataFile(id));
+        }
+    }
 
     public static void SaveAccountData(string id, AccountData data)
     {
-        var copy = new AccountData { Favourites = data.Favourites.ToList(), History = data.History.Select(h => h.Copy()).ToList(), LastRefresh = data.LastRefresh };
-        Task.Run(() => Write(Path.Combine(AccountsDir, id + ".json"), copy));
+        lock (WriteLock) Data[id] = Copy(data);
+        Task.Run(() =>
+        {
+            // Whatever is newest by now, so writes finishing out of order can't bring back old data.
+            lock (WriteLock)
+                if (Data.TryGetValue(id, out var latest)) Write(DataFile(id), latest);
+        });
+        Saved?.Invoke();
     }
 
     // Settings helpers

@@ -65,13 +65,15 @@ public static class Session
     }
 
     /// <summary>After editing an account: keep favourites and history, reload lists only if the login changed.</summary>
-    public static void AccountEdited(Account updated, AuthInfo auth)
+    public static void AccountEdited(Account updated, AuthInfo? auth)
     {
         if (Account?.Id != updated.Id) return;
         var old = Account;
         Account = updated;
         Api = new XtreamApi(updated);
-        Auth = auth;
+        // (Edited on another device: its details weren't just checked here.)
+        Auth = auth ?? Auth;
+        if (auth == null) RefreshAuth();
         if (old.Server != updated.Server || old.Username != updated.Username || old.Password != updated.Password)
         {
             CatalogCache.Clear(updated.Id);
@@ -260,6 +262,13 @@ public static class Session
         SearchesChanged?.Invoke();
     }
 
+    public static void SetSearches(List<string> list)
+    {
+        Store.Settings.Searches = list;
+        Store.SaveSettings();
+        SearchesChanged?.Invoke();
+    }
+
     public static void ClearSearches()
     {
         Store.Settings.Searches = new();
@@ -345,7 +354,15 @@ public static class Session
         }
     }
 
-    static List<WatchEntry> Trimmed(List<WatchEntry> list)
+    /// <summary>Favourites and history changed on another device.</summary>
+    public static void DataSynced(string accountId, AccountData data)
+    {
+        if (Account?.Id != accountId) return;
+        SetFavourites(data.Favourites);
+        SetHistory(data.History);
+    }
+
+    public static List<WatchEntry> Trimmed(List<WatchEntry> list)
     {
         var live = 0;
         return list.Where(e => e.Kind != WatchKind.Live || ++live <= 30).Take(300).ToList();

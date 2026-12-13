@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import com.azsaidi.shasha.R
 import com.azsaidi.shasha.data.Account
 import com.azsaidi.shasha.data.AuthInfo
+import com.azsaidi.shasha.data.Cloud
 import com.azsaidi.shasha.data.Session
 import com.azsaidi.shasha.data.Store
 import com.azsaidi.shasha.data.XtreamApi
@@ -95,6 +96,7 @@ fun LoginScreen(
     onBack: () -> Unit,
     onLoggedIn: (Account, AuthInfo) -> Unit,
     editing: Account? = null,
+    onCloud: (signUp: Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     var name by rememberSaveable { mutableStateOf(editing?.name.orEmpty()) }
@@ -173,6 +175,9 @@ fun LoginScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
+                if (editing == null && Session.account == null) {
+                    CloudIntroCard(onCloud, Modifier.fillMaxWidth().widthIn(max = 480.dp))
+                }
                 Spacer(Modifier.height(8.dp))
 
                 val fieldModifier = Modifier
@@ -306,6 +311,9 @@ internal suspend fun performLogin(
     }
 }
 
+/** With a Shasha account, removing a playlist removes it on every device. */
+internal fun removeAccountBody(): Int = if (Cloud.email != null) R.string.cloud_remove_everywhere else R.string.remove_account_body
+
 /** Shows a short confirmation after saving an edited playlist. */
 internal fun toastSaved(context: Context) {
     Toast.makeText(context, context.getString(R.string.saved_changes), Toast.LENGTH_SHORT).show()
@@ -318,9 +326,10 @@ fun AccountsScreen(
     onAdd: () -> Unit,
     onEdit: (Account) -> Unit,
     onEmpty: () -> Unit,
+    onCloud: (signUp: Boolean) -> Unit,
 ) {
     val context = LocalContext.current
-    var accounts by remember { mutableStateOf(Store.accounts()) }
+    var accounts by remember(Cloud.playlistsVersion) { mutableStateOf(Store.accounts()) }
     var toDelete by remember { mutableStateOf<Account?>(null) }
 
     Scaffold(
@@ -390,6 +399,9 @@ fun AccountsScreen(
                         ),
                 )
             }
+            if (Cloud.email == null && Session.account == null) {
+                item { CloudIntroCard(onCloud, Modifier.fillMaxWidth().padding(16.dp)) }
+            }
         }
     }
 
@@ -397,7 +409,7 @@ fun AccountsScreen(
         AlertDialog(
             onDismissRequest = { toDelete = null },
             title = { Text(stringResource(R.string.remove_account_title, account.name)) },
-            text = { Text(stringResource(R.string.remove_account_body)) },
+            text = { Text(stringResource(removeAccountBody())) },
             confirmButton = {
                 TextButton(onClick = {
                     Store.removeAccount(account.id)

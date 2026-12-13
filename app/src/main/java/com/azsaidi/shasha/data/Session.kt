@@ -82,12 +82,13 @@ object Session {
     }
 
     /** After editing an account: keep favourites and history, reload lists only if the login changed. */
-    fun accountEdited(updated: Account, newAuth: AuthInfo) {
+    fun accountEdited(updated: Account, newAuth: AuthInfo?) {
         if (account?.id != updated.id) return
         val old = account
         account = updated
         api = XtreamApi(updated)
-        auth = newAuth
+        // (Edited on another device: its details weren't just checked here.)
+        if (newAuth != null) auth = newAuth else refreshAuth()
         if (old == null || old.server != updated.server || old.username != updated.username || old.password != updated.password) {
             categories.clear()
             streams.clear()
@@ -217,6 +218,31 @@ object Session {
     fun findItem(type: ContentType, id: String): StreamItem? =
         streams[type]?.firstOrNull { it.id == id }
             ?: favorites.firstOrNull { it.type == type && it.id == id }
+
+    // ---------------------------------------------------------------- changes from other devices
+
+    fun favoritesSynced(accountId: String, list: List<StreamItem>) {
+        Store.saveFavorites(accountId, list)
+        if (account?.id != accountId) return
+        favorites.clear()
+        favorites.addAll(list)
+        WatchNext.requestSync()
+    }
+
+    fun historySynced(accountId: String, list: List<WatchEntry>) {
+        val kept = list.toMutableList().also(::trim)
+        if (account?.id == accountId) {
+            history.clear()
+            history.addAll(kept)
+        }
+        saveHistory(accountId, kept)
+    }
+
+    fun searchesSynced(list: List<String>) {
+        searches.clear()
+        searches.addAll(list)
+        Store.saveSearches(list)
+    }
 
     // ---------------------------------------------------------------- searches
 

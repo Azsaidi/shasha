@@ -63,7 +63,7 @@ public static class HomeLayout
 
     public static void Reset() => Save(DefaultRows.ToList());
 
-    static void Save(List<HomeRow> list)
+    public static void Save(List<HomeRow> list)
     {
         Store.Settings.HomeRows = list.Select(r => r.ToString()).ToList();
         Store.SaveSettings();

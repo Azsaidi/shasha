@@ -70,12 +70,13 @@ final class Session: ObservableObject {
     }
 
     /// After editing an account: keep favourites and history, reload lists only if the login changed.
-    func accountEdited(_ updated: Account, auth newAuth: AuthInfo) {
+    func accountEdited(_ updated: Account, auth newAuth: AuthInfo?) {
         guard account?.id == updated.id else { return }
         let old = account
         account = updated
         api = XtreamAPI(account: updated)
-        auth = newAuth
+        // (Edited on another device: its details weren't just checked here.)
+        if let newAuth { auth = newAuth } else { refreshAuth() }
         if old?.server != updated.server || old?.username != updated.username || old?.password != updated.password {
             CatalogCache.clear(updated.id)
             resetLists()
@@ -90,6 +91,8 @@ final class Session: ObservableObject {
         favourites = []
         history = []
         Store.shared.currentAccountId = nil
+        // Otherwise Settings would open again with the next playlist.
+        AppNav.shared.showSettings = false
     }
 
     private func resetLists() {
@@ -219,6 +222,25 @@ final class Session: ObservableObject {
 
     func findItem(_ type: ContentType, _ id: String) -> StreamItem? {
         libraries[type]?.items.first { $0.id == id } ?? favourites.first { $0.type == type && $0.id == id }
+    }
+
+    // MARK: - Changes from other devices
+
+    func dataSynced(_ accountId: String, _ change: (inout AccountData) -> Void) {
+        let open = account?.id == accountId
+        var data = open ? AccountData(favourites: favourites, history: history, lastRefresh: lastRefresh) : Store.shared.load(accountId)
+        change(&data)
+        data.history = trimmed(data.history)
+        if open {
+            favourites = data.favourites
+            history = data.history
+        }
+        Store.shared.save(data, for: accountId)
+    }
+
+    func searchesSynced(_ list: [String]) {
+        searches = list
+        UserDefaults.standard.set(searches, forKey: "searches")
     }
 
     // MARK: - Searches (shared by all accounts)

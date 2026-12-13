@@ -15,6 +15,7 @@ public sealed class SettingsPage : Page
         Content = new ScrollViewer { Content = _col, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Session.AccountChanged += Build;
         HomeLayout.Changed += Build;
+        Cloud.Changed += BuildCloud;
         Build();
     }
 
@@ -22,6 +23,7 @@ public sealed class SettingsPage : Page
     {
         Session.AccountChanged -= Build;
         HomeLayout.Changed -= Build;
+        Cloud.Changed -= BuildCloud;
     }
 
     StackPanel Section(string title)
@@ -41,6 +43,12 @@ public sealed class SettingsPage : Page
         var acc = Session.Account;
         if (acc == null) return;
 
+        if (Cloud.Available)
+        {
+            _cloud = Section(L("cloud_account"));
+            BuildCloud();
+        }
+
         // Account
         var a = Section(acc.Name);
         a.Children.Add(Info("\uE774", L("server"), acc.Server));
@@ -54,7 +62,7 @@ public sealed class SettingsPage : Page
         a.Children.Add(Kit.SettingRow("\uE748", L("switch_account"), null, SwitchAccount));
         var remove = Kit.SettingRow("\uE74D", L("remove_account"), null, () =>
         {
-            if (!Kit.Confirm(L("remove_account_title", acc.Name), L("remove_account_body"), L("remove"), danger: true)) return;
+            if (!Kit.Confirm(L("remove_account_title", acc.Name), L(Cloud.Email != null ? "cloud_remove_everywhere" : "remove_account_body"), L("remove"), danger: true)) return;
             Store.Remove(acc);
             var next = Store.Accounts.FirstOrDefault();
             if (next != null) Session.Open(next); else Session.Close();
@@ -129,6 +137,54 @@ public sealed class SettingsPage : Page
         var keys = Kit.Text(L("keyboard_hint"), "Caption", wrap: true);
         keys.Margin = new Thickness(10, 8, 10, 8);
         u.Children.Add(keys);
+    }
+
+    StackPanel? _cloud;
+
+    /// <summary>The Shasha account section; redrawn on its own when syncing starts or ends.</summary>
+    void BuildCloud()
+    {
+        if (_cloud == null) return;
+        _cloud.Children.Clear();
+        if (Cloud.Email is not { } email)
+        {
+            var intro = Kit.Text(L("cloud_intro"), "Caption", wrap: true);
+            intro.Margin = new Thickness(10, 4, 10, 6);
+            _cloud.Children.Add(intro);
+            _cloud.Children.Add(Kit.SettingRow("\uE77B", L("cloud_sign_in"), null, () => MainWindow.Push(new CloudPage(false))));
+            _cloud.Children.Add(Kit.SettingRow("\uE8FA", L("cloud_sign_up"), null, () => MainWindow.Push(new CloudPage(true))));
+            return;
+        }
+        _cloud.Children.Add(Info("\uE77B", L("cloud_email"), email));
+        if (Cloud.Status == CloudStatus.Ended)
+            _cloud.Children.Add(Kit.SettingRow("\uE7BA", L("cloud_sign_in"), L("cloud_ended"), () => MainWindow.Push(new CloudPage(false))));
+        else
+            _cloud.Children.Add(Kit.SettingRow("\uE895", L("cloud_sync_now"), Cloud.Status switch
+            {
+                CloudStatus.Syncing => L("cloud_syncing"),
+                CloudStatus.Offline => L("cloud_offline"),
+                _ => Cloud.LastSync is { } at ? L("cloud_synced", at.ToString("g", L10n.Culture)) : null,
+            }, async () => { try { await Cloud.SyncNow(); } catch (Exception e) { Toast.Show(Cloud.Friendly(e)); } }));
+        _cloud.Children.Add(Kit.SettingRow("\uF3B1", L("cloud_sign_out"), null, () =>
+        {
+            var menu = Kit.Menu(
+                ("\uE73E", L("cloud_keep_here"), () => _ = Cloud.SignOut(false)),
+                ("\uE74D", L("cloud_remove_here"), () => _ = Cloud.SignOut(true)));
+            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+            menu.IsOpen = true;
+        }));
+        var delete = Kit.SettingRow("\uE74D", L("cloud_delete"), null, async () =>
+        {
+            if (!Kit.Confirm(L("cloud_delete"), L("cloud_delete_body"), L("cloud_delete"), danger: true)) return;
+            try
+            {
+                await Cloud.DeleteAccount();
+                Toast.Show(L("cloud_deleted"));
+            }
+            catch (Exception e) { Toast.Show(Cloud.Friendly(e)); }
+        });
+        delete.Foreground = Kit.Brush("Danger");
+        _cloud.Children.Add(delete);
     }
 
     /// <summary>One Home row with Move up / Move down buttons.</summary>

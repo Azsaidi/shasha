@@ -57,6 +57,9 @@ object HomeLayout {
 
     fun reset() = save(DEFAULT_ROWS)
 
+    /** The order chosen on another device. */
+    fun rowsSynced(list: List<HomeRow>) = save((list + DEFAULT_ROWS).distinct())
+
     private fun save(list: List<HomeRow>) {
         rows = list
         Store.homeRows = list.joinToString(",") { it.name }

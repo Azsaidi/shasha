@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @ObservedObject private var session = Session.shared
     @ObservedObject private var l10n = L10n.shared
+    @ObservedObject private var cloud = Cloud.shared
     @Environment(\.dismiss) private var dismiss
 
     @State private var editing = false
@@ -57,6 +58,8 @@ struct SettingsView: View {
                         }
                     }
                 }
+
+                CloudSettingsSection()
 
                 Section {
                     Picker(L("language"), selection: Binding(get: { l10n.language }, set: { l10n.set($0) })) {
@@ -168,6 +171,12 @@ struct SettingsView: View {
             }
             .scrollContentBackground(.hidden)
             .screenBackground()
+            // Changed on another device while this is open.
+            .onChange(of: cloud.lastSync) { _ in
+                autoPip = Store.shared.autoPip
+                downloadWhileWatching = Store.shared.downloadWhileWatching
+                autoRefresh = Store.shared.autoRefreshDays
+            }
             .navigationTitle(L("tab_settings"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -206,7 +215,7 @@ struct SettingsView: View {
                     }
                 }
             } message: {
-                Text(L("remove_account_body"))
+                Text(removeAccountBody())
             }
         }
     }

@@ -28,3 +28,9 @@ The app looks for a new release every time it starts (and every 6 hours while op
 "Install updates automatically" on, it downloads the APK and installs it when you leave the app:
 silently on Android 12+ once Shasha installed the current version, otherwise Android asks the
 next time the app opens. Both switches are in Settings > Updates.
+
+## Shasha accounts
+
+Optional: signing in keeps playlists, favourites, watch history, searches and settings the same on every device.
+They're stored in a [Supabase](https://supabase.com) project (set up once with `supabase/schema.sql`); how the apps
+sync is described in `supabase/SYNC.md`.
