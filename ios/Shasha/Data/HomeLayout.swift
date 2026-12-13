@@ -63,6 +63,12 @@ final class HomeLayout: ObservableObject {
 
     func reset() { save(Self.defaultRows) }
 
+    /// The order chosen on another device.
+    func rowsSynced(_ list: [HomeRow]) {
+        var seen = Set<HomeRow>()
+        save((list + Self.defaultRows).filter { seen.insert($0).inserted })
+    }
+
     private func save(_ list: [HomeRow]) {
         rows = list
         defaults.set(list.map(\.rawValue).joined(separator: ","), forKey: "homeRows")

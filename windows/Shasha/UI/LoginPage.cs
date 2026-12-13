@@ -69,6 +69,9 @@ public sealed class LoginPage : Page
             sub.Margin = new Thickness(0, 0, 0, 20);
             col.Children.Add(sub);
 
+            // The optional Shasha account: brings playlists from other devices.
+            if (Session.Account == null && Cloud.Available) col.Children.Add(CloudCard());
+
             // Saved playlists to go back to.
             var saved = Store.Accounts;
             if (saved.Count > 0 && Session.Account == null)
@@ -88,6 +91,28 @@ public sealed class LoginPage : Page
         col.Children.Add(Kit.Card(form, padding: 24));
         Content = new ScrollViewer { Content = col, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Loaded += (_, _) => (_editing == null ? _server : _name).Focus();
+    }
+
+    /// <summary>First start: sign in to a Shasha account instead of typing a playlist.</summary>
+    Border CloudCard()
+    {
+        var card = new Border { Margin = new Thickness(0, 0, 0, 20) };
+        void Summary()
+        {
+            var body = Kit.Column(10, Kit.Text(L("cloud_account"), "H2"),
+                Kit.Text(Cloud.Email is { } email && Cloud.Status != CloudStatus.Ended ? email : L("cloud_intro"), "Caption", wrap: true));
+            if (Cloud.Email == null || Cloud.Status == CloudStatus.Ended)
+            {
+                var buttons = Kit.Row(10, Kit.Button(L("cloud_sign_in"), () => Form(false), style: "AccentButton"), Kit.Button(L("cloud_sign_up"), () => Form(true)));
+                buttons.Margin = new Thickness(0, 14, 0, 0);
+                body.Children.Add(buttons);
+            }
+            card.Child = Kit.Card(body, padding: 24);
+        }
+        // Once signed in, the playlists from the account are listed (a single one opens by itself).
+        void Form(bool signUp) => card.Child = new CloudForm(signUp, () => MainWindow.Current?.ReloadLogin(), Summary);
+        Summary();
+        return card;
     }
 
     public override string Title => _editing == null ? L("add_account") : L("edit_account");

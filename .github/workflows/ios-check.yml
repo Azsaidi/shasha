@@ -7,12 +7,18 @@ on:
     branches: [main]
     paths: ["ios/**", ".github/workflows/ios-check.yml"]
   workflow_dispatch:
+  workflow_call:
 
 jobs:
   build:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: Test the account sync rules
+        run: |
+          cd ios
+          swiftc -parse-as-library Shasha/Data/Models.swift Shasha/Data/SyncEngine.swift Tests/SyncEngineTest.swift -o /tmp/synctest
+          /tmp/synctest
       - name: Generate project
         run: |
           brew install xcodegen

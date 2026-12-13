@@ -140,6 +140,11 @@ final class PlayerModel: ObservableObject, Identifiable {
         e.gravity = gravity
         e.onState = { [weak self] s in self?.stateChanged(s) }
         e.onPipChange = { [weak self] active in self?.pipActive = active }
+        e.onPipPlayPause = { [weak self] playing in
+            guard let self, self.wantsPlay != playing else { return }
+            self.wantsPlay = playing
+            NowPlaying.shared.update(force: true)
+        }
         engine = e
         engineVersion += 1
         index = i

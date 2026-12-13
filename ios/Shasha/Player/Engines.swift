@@ -47,6 +47,8 @@ protocol PlaybackEngine: AnyObject {
     var canStartPip: Bool { get }
     var pipActive: Bool { get }
     var onPipChange: ((Bool) -> Void)? { get set }
+    /// Played (true) or paused (false) with the picture-in-picture window's own button.
+    var onPipPlayPause: ((Bool) -> Void)? { get set }
 
     func load(_ url: URL, start: Double)
     func play()
@@ -142,13 +144,19 @@ final class AVEngine: NSObject, PlaybackEngine, AVPictureInPictureControllerDele
     private var itemObserver: NSKeyValueObservation?
     private var endObserver: Any?
     private var failObserver: Any?
+    private var jumpObserver: Any?
     private var reported: EngineState?
     private var appObservers: [Any] = []
     private var wasInBackground = false
+    /// Skipping in the picture-in-picture window can leave the video paused: a pause this soon
+    /// around a skip is part of the skip, so it plays on.
+    private var pausedAt = Date.distantPast
+    private var skipUntil = Date.distantPast
 
     var view: UIView { layerView }
     var onState: ((EngineState) -> Void)?
     var onPipChange: ((Bool) -> Void)?
+    var onPipPlayPause: ((Bool) -> Void)?
 
     override init() {
         super.init()
@@ -216,6 +224,16 @@ final class AVEngine: NSObject, PlaybackEngine, AVPictureInPictureControllerDele
     private func reportStatus() {
         if case .failed = reported { return }
         if reported == .ended { return }
+        if pipActive {
+            if player.timeControlStatus == .paused {
+                if Date() < skipUntil {
+                    player.play()
+                    return
+                }
+                pausedAt = Date()
+            }
+            onPipPlayPause?(player.timeControlStatus != .paused)
+        }
         switch player.timeControlStatus {
         case .playing: report(.playing)
         case .paused: report(player.currentItem?.status == .readyToPlay ? .paused : .loading)
@@ -249,6 +267,9 @@ final class AVEngine: NSObject, PlaybackEngine, AVPictureInPictureControllerDele
             let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
             self?.report(.failed(AVEngine.describe(error)))
         }
+        jumpObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.timeJumpedNotification, object: item, queue: .main) { [weak self] _ in
+            self?.jumped()
+        }
         player.replaceCurrentItem(with: item)
         if start > 0 {
             player.seek(to: CMTime(seconds: start, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
@@ -256,8 +277,18 @@ final class AVEngine: NSObject, PlaybackEngine, AVPictureInPictureControllerDele
         player.play()
     }
 
+    private func jumped() {
+        guard pipActive else { return }
+        let paused = player.timeControlStatus == .paused
+        guard !paused || Date().timeIntervalSince(pausedAt) < 0.5 else { return }
+        skipUntil = Date().addingTimeInterval(1)
+        if paused { player.play() }
+    }
+
     private func removeItemObservers() {
         itemObserver = nil
+        if let jumpObserver { NotificationCenter.default.removeObserver(jumpObserver) }
+        jumpObserver = nil
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         if let failObserver { NotificationCenter.default.removeObserver(failObserver) }
         endObserver = nil
@@ -317,7 +348,10 @@ final class AVEngine: NSObject, PlaybackEngine, AVPictureInPictureControllerDele
         player.play()
     }
 
-    func pause() { player.pause() }
+    func pause() {
+        skipUntil = .distantPast
+        player.pause()
+    }
 
     func seek(to seconds: Double) {
         if reported == .ended { reported = nil }
@@ -410,7 +444,7 @@ final class VLCVideoView: UIView, VLCPictureInPictureDrawable {
     weak var engine: VLCEngine?
 
     func mediaController() -> VLCPictureInPictureMediaControlling! {
-        engine
+        engine?.pipControls
     }
 
     func pictureInPictureReady() -> ((VLCPictureInPictureWindowControlling?) -> Void)! {
@@ -454,7 +488,22 @@ final class VLCSurface: UIView {
     }
 }
 
-final class VLCEngine: NSObject, PlaybackEngine, VLCPictureInPictureMediaControlling {
+/// What the picture-in-picture window's buttons do.
+final class VLCPipControls: NSObject, VLCPictureInPictureMediaControlling {
+    weak var engine: VLCEngine?
+
+    func play() { engine?.pipPlay() }
+    func pause() { engine?.pipPause() }
+    func seek(by offset: Int64, completion: @escaping () -> Void) {
+        if let engine { engine.pipSkip(by: offset, completion: completion) } else { completion() }
+    }
+    func mediaLength() -> Int64 { Int64((engine?.duration ?? 0) * 1000) }
+    func mediaTime() -> Int64 { Int64((engine?.position ?? 0) * 1000) }
+    func isMediaSeekable() -> Bool { engine?.seekable ?? false }
+    func isMediaPlaying() -> Bool { engine?.shouldPlay ?? false }
+}
+
+final class VLCEngine: NSObject, PlaybackEngine {
     private let player = VLCMediaPlayer()
     private let surface = VLCSurface()
     private var timer: Timer?
@@ -481,17 +530,27 @@ final class VLCEngine: NSObject, PlaybackEngine, VLCPictureInPictureMediaControl
     /// Our own sound path for "Clearer sound" (VLC's equalizer can't bring back lost treble).
     private var clarityOutput: ClarityOutput?
     private var usedEqualizer = false
-    /// Skipping from the picture-in-picture window: VLC says "not playing" while it buffers the
-    /// new spot, and the window took that as paused and froze. Until then it counts as playing.
-    private var skipPlayingUntil = Date.distantPast
+    /// Whether it's meant to be playing: the last thing asked for. VLC itself lags behind (it says
+    /// "playing" for a moment after a pause, and "not playing" while it buffers after a skip), so
+    /// the picture-in-picture window goes by this.
+    fileprivate private(set) var shouldPlay = false
+    /// Until then, VLC is brought in line with `shouldPlay` (it ignores "play" while still pausing).
+    private var settleUntil = Date.distantPast
+    /// iOS pauses and plays again around a skip in the picture-in-picture window: a pause this
+    /// soon before or after a skip is part of it, not a press of the pause button.
+    private var pipPausedAt = Date.distantPast
+    private var pipSkipUntil = Date.distantPast
+    fileprivate let pipControls = VLCPipControls()
 
     var view: UIView { surface }
     var onState: ((EngineState) -> Void)?
     var onPipChange: ((Bool) -> Void)?
+    var onPipPlayPause: ((Bool) -> Void)?
 
     override init() {
         super.init()
         surface.video.engine = self
+        pipControls.engine = self
         player.drawable = surface.video
         let center = NotificationCenter.default
         // Leaving the app while playing: carry on in picture-in-picture (if turned on in Settings).
@@ -591,6 +650,10 @@ final class VLCEngine: NSObject, PlaybackEngine, VLCPictureInPictureMediaControl
     private func report(_ state: EngineState) {
         guard reported != state else { return }
         reported = state
+        switch state {
+        case .ended, .failed: shouldPlay = false
+        default: break
+        }
         onState?(state)
         pipController?.invalidatePlaybackState()
     }
@@ -613,12 +676,14 @@ final class VLCEngine: NSObject, PlaybackEngine, VLCPictureInPictureMediaControl
         pendingStart = start
         currentURL = url
         player.media = media
+        shouldPlay = true
         player.play()
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] _ in self?.poll() }
     }
 
     private func poll() {
+        settle()
         surface.videoSize = player.videoSize
         if pendingStart > 0, player.isPlaying, player.isSeekable, (player.media?.length.intValue ?? 0) > 0 {
             player.time = VLCTime(int: Int32(pendingStart * 1000))
@@ -699,12 +764,26 @@ final class VLCEngine: NSObject, PlaybackEngine, VLCPictureInPictureMediaControl
         }
         // Paused, left the app and came back: bring the picture back as it resumes.
         if needsVideoRefresh, !pipOn, !inBackground { refreshVideo() }
+        shouldPlay = true
+        settleUntil = Date().addingTimeInterval(5)
         player.play()
     }
 
     func pause() {
-        skipPlayingUntil = .distantPast
+        shouldPlay = false
+        settleUntil = Date().addingTimeInterval(5)
+        pipSkipUntil = .distantPast
         player.pause()
+    }
+
+    /// Shortly after a play, pause or skip: VLC may have missed it while doing something else.
+    private func settle() {
+        guard Date() < settleUntil, !stoppedByUs else { return }
+        if shouldPlay, player.state == .paused {
+            player.play()
+        } else if !shouldPlay, player.state == .playing, player.isPlaying {
+            player.pause()
+        }
     }
 
     func seek(to seconds: Double) {
@@ -714,6 +793,7 @@ final class VLCEngine: NSObject, PlaybackEngine, VLCPictureInPictureMediaControl
 
     func stop() {
         stoppedByUs = true
+        shouldPlay = false
         timer?.invalidate()
         timer = nil
         pipController?.stopPictureInPicture()
@@ -796,31 +876,40 @@ final class VLCEngine: NSObject, PlaybackEngine, VLCPictureInPictureMediaControl
         player.equalizer = eq
     }
 
-    // VLCPictureInPictureMediaControlling: what the picture-in-picture window's buttons do.
+    // The picture-in-picture window's buttons (see VLCPipControls).
 
-    func mediaLength() -> Int64 { Int64(player.media?.length.intValue ?? 0) }
-    func mediaTime() -> Int64 { Int64(player.time.intValue) }
-    func isMediaSeekable() -> Bool { player.isSeekable }
-    func isMediaPlaying() -> Bool { player.isPlaying || Date() < skipPlayingUntil }
+    fileprivate var seekable: Bool { player.isSeekable }
 
-    func seek(by offset: Int64, completion: @escaping () -> Void) {
-        let wasPlaying = player.isPlaying || reported == .playing
-        var target = max(Int64(player.time.intValue) + offset, 0)
-        let length = Int64(player.media?.length.intValue ?? 0)
-        if length > 0 { target = min(target, max(length - 1000, 0)) }
-        if wasPlaying { skipPlayingUntil = Date().addingTimeInterval(4) }
-        player.time = VLCTime(int: Int32(clamping: target))
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
-            completion()
-            self?.pipController?.invalidatePlaybackState()
+    fileprivate func pipPlay() {
+        play()
+        onPipPlayPause?(true)
+    }
+
+    fileprivate func pipPause() {
+        if Date() < pipSkipUntil {
+            // Part of the skip: play on, and tell the window so.
+            DispatchQueue.main.async { [weak self] in self?.pipController?.invalidatePlaybackState() }
+            return
         }
-        guard wasPlaying else { return }
-        // Make sure it carries on playing once the new spot is ready, and tell the window.
-        for delay in [0.6, 1.5, 3.0] {
+        pipPausedAt = Date()
+        pause()
+        onPipPlayPause?(false)
+    }
+
+    fileprivate func pipSkip(by offset: Int64, completion: @escaping () -> Void) {
+        if !shouldPlay, Date().timeIntervalSince(pipPausedAt) < 0.5 { pipPlay() }
+        let target = max(position + Double(offset) / 1000, 0)
+        if shouldPlay {
+            pipSkipUntil = Date().addingTimeInterval(1)
+            settleUntil = Date().addingTimeInterval(5)
+        }
+        seek(to: duration > 0 ? min(target, max(duration - 1, 0)) : target)
+        // VLC needs a moment to get there: then the window reads the new time.
+        for delay in [0.2, 0.6, 1.5, 3.0] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                guard let self, Date() < self.skipPlayingUntil.addingTimeInterval(0.5) else { return }
-                if !self.player.isPlaying, self.player.state == .paused { self.player.play() }
-                self.pipController?.invalidatePlaybackState()
+                if delay == 0.2 { completion() }
+                self?.settle()
+                self?.pipController?.invalidatePlaybackState()
             }
         }
     }

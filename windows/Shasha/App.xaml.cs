@@ -27,6 +27,7 @@ public partial class App : Application
         PlayerWindow.WarmUp();
         Downloads.Start();
         Session.Start();
+        Cloud.Start();
         Playback.Present = (items, index, fromStart) => PlayerWindow.Open(items, index, fromStart);
         var main = new MainWindow();
         MainWindow = main;
@@ -36,6 +37,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         Store.SaveSettings();
+        Cloud.Flush();
         base.OnExit(e);
     }
 

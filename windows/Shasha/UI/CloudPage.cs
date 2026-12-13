@@ -1,0 +1,179 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using Shasha.Core;
+using static Shasha.Core.Loc;
+
+namespace Shasha.UI;
+
+/// <summary>Sign in to a Shasha account, create one, or choose a new password.</summary>
+public sealed class CloudForm : UserControl
+{
+    enum Mode { SignIn, SignUp, Forgot, Code }
+
+    readonly Action _done;
+    readonly Action? _back;
+    readonly TextBox _email = Kit.Field(L("cloud_email"));
+    readonly TextBox _code = Kit.Field(L("cloud_code"));
+    readonly PasswordBox _password = new();
+    readonly TextBlock _error = Kit.Text("", wrap: true, color: Kit.Brush("Danger"));
+    Button? _submit;
+    Mode _mode;
+    bool _busy;
+
+    /// <param name="done">Signed in, and this device's data and the account are together.</param>
+    /// <param name="back">Shown as "Back" when there's no other way back.</param>
+    public CloudForm(bool signUp, Action done, Action? back = null)
+    {
+        _done = done;
+        _back = back;
+        _email.Text = Cloud.Email ?? "";
+        foreach (var box in new Control[] { _email, _code, _password })
+            box.KeyDown += (_, e) => { if (e.Key == Key.Enter) Submit(); };
+        Show(signUp ? Mode.SignUp : Mode.SignIn);
+        Loaded += (_, _) => ((Control)(_email.Text.Length == 0 ? _email : _password)).Focus();
+    }
+
+    static TextBlock Label(string text)
+    {
+        var t = Kit.Text(text, "Caption", size: 13);
+        t.Margin = new Thickness(2, 4, 0, -4);
+        return t;
+    }
+
+    string SubmitText => _mode switch
+    {
+        Mode.SignIn => L("cloud_sign_in"),
+        Mode.SignUp => L("cloud_sign_up"),
+        Mode.Forgot => L("cloud_send_code"),
+        _ => L("cloud_set_password"),
+    };
+
+    void Show(Mode mode, string? message = null)
+    {
+        _mode = mode;
+        // The boxes move to the new form.
+        foreach (var box in new FrameworkElement[] { _email, _code, _password, _error }) (box.Parent as Panel)?.Children.Remove(box);
+        _error.Visibility = Visibility.Collapsed;
+        _email.IsEnabled = mode != Mode.Code;
+
+        var form = Kit.Column(10);
+        void Add(UIElement e) => form.Children.Add(Spaced(e));
+        Add(Kit.Text(mode is Mode.SignIn or Mode.SignUp ? L("cloud_account") : L("cloud_forgot").TrimEnd('?', '؟'), "H2"));
+        Add(Kit.Text(message ?? (mode == Mode.Forgot ? L("cloud_forgot_body") : L("cloud_intro")), "Caption", wrap: true));
+        Add(Label(L("cloud_email")));
+        Add(_email);
+        if (mode == Mode.Code)
+        {
+            Add(Label(L("cloud_code")));
+            Add(_code);
+        }
+        if (mode != Mode.Forgot)
+        {
+            Add(Label(mode == Mode.SignIn ? L("password") : L("cloud_new_password")));
+            Add(_password);
+        }
+        Add(_error);
+        _submit = Kit.Button(SubmitText, Submit, style: "AccentButton");
+        _submit.HorizontalAlignment = HorizontalAlignment.Stretch;
+        Add(_submit);
+
+        var links = new WrapPanel();
+        void Link(string text, Action action)
+        {
+            var b = Kit.Button(text, action);
+            b.Margin = new Thickness(0, 0, 8, 8);
+            links.Children.Add(b);
+        }
+        if (mode == Mode.SignIn)
+        {
+            Link(L("cloud_sign_up"), () => Show(Mode.SignUp));
+            Link(L("cloud_forgot"), () => Show(Mode.Forgot));
+        }
+        else Link(L("cloud_have_account"), () => Show(Mode.SignIn));
+        if (_back != null) Link(L("back"), _back);
+        Add(links);
+        if (mode == Mode.SignUp) Add(Kit.Text(L("cloud_privacy"), "Caption", wrap: true));
+        Content = Kit.Card(form, padding: 24);
+    }
+
+    /// <summary>Same gap as <see cref="Kit.Column"/>, for children added one by one.</summary>
+    static UIElement Spaced(UIElement e)
+    {
+        if (e is FrameworkElement f && f.Margin == default) f.Margin = new Thickness(0, 5, 0, 5);
+        return e;
+    }
+
+    async void Submit()
+    {
+        if (_busy || _submit == null) return;
+        _error.Visibility = Visibility.Collapsed;
+        var email = _email.Text.Trim();
+        var password = _password.Password;
+        var missing = !email.Contains('@') || (_mode != Mode.Forgot && password.Length == 0) || (_mode == Mode.Code && _code.Text.Trim().Length == 0);
+        if (missing) { ShowError(_mode == Mode.Forgot ? L("cloud_err_email") : _mode == Mode.Code ? L("cloud_err_code") : L("cloud_err_fill")); return; }
+        if (_mode is Mode.SignUp or Mode.Code && password.Length < 8) { ShowError(L("cloud_err_weak")); return; }
+
+        _busy = true;
+        _submit.IsEnabled = false;
+        _submit.Content = L("checking");
+        try
+        {
+            switch (_mode)
+            {
+                case Mode.SignIn:
+                    await Cloud.SignIn(email, password);
+                    Finish();
+                    break;
+                case Mode.SignUp:
+                    if (await Cloud.SignUp(email, password)) Finish();
+                    else Show(Mode.SignIn, L("cloud_confirm_mail"));
+                    break;
+                case Mode.Forgot:
+                    await Cloud.SendResetCode(email);
+                    _password.Clear();
+                    Show(Mode.Code, L("cloud_code_sent", email));
+                    break;
+                default:
+                    await Cloud.ResetPassword(email, _code.Text.Trim(), password);
+                    Finish();
+                    break;
+            }
+        }
+        catch (Exception e) { ShowError(Cloud.Friendly(e)); }
+        finally
+        {
+            _busy = false;
+            _submit.IsEnabled = true;
+            _submit.Content = SubmitText;
+        }
+    }
+
+    void Finish()
+    {
+        _password.Clear();
+        Toast.Show(L("cloud_signed_in"));
+        _done();
+    }
+
+    void ShowError(string text)
+    {
+        _error.Text = text;
+        _error.Visibility = Visibility.Visible;
+    }
+}
+
+/// <summary>The account form as a page, opened from Settings.</summary>
+public sealed class CloudPage : Page
+{
+    public CloudPage(bool signUp)
+    {
+        var form = new CloudForm(signUp, () => MainWindow.Current?.Back())
+        {
+            Width = 440, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 40, 0, 40),
+        };
+        Content = new ScrollViewer { Content = form, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    }
+
+    public override string Title => L("cloud_account");
+}

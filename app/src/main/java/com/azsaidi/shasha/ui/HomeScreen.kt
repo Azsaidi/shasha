@@ -212,6 +212,7 @@ fun HomeScreen(
     onSwitchAccount: () -> Unit,
     onEditAccount: (String) -> Unit,
     onAccountRemoved: () -> Unit,
+    onCloud: (signUp: Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(HomeTab.HOME) }
@@ -300,7 +301,7 @@ fun HomeScreen(
                         HomeTab.SERIES -> ContentTab(ContentType.SERIES, open)
                         HomeTab.FAVOURITES -> FavouritesTab(open)
                         HomeTab.DOWNLOADS -> DownloadsTab()
-                        HomeTab.SETTINGS -> SettingsTab(onSwitchAccount, onEditAccount, onAccountRemoved)
+                        HomeTab.SETTINGS -> SettingsTab(onSwitchAccount, onEditAccount, onAccountRemoved, onCloud)
                     }
                     }
                 }
@@ -1417,6 +1418,7 @@ private fun SettingsTab(
     onSwitchAccount: () -> Unit,
     onEditAccount: (String) -> Unit,
     onAccountRemoved: () -> Unit,
+    onCloud: (signUp: Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val account = Session.account
@@ -1504,6 +1506,8 @@ private fun SettingsTab(
             }
         }
 
+
+        CloudSettings(onCloud)
 
         // Playback
         SettingsHeader(stringResource(R.string.settings_playback))
@@ -1699,7 +1703,7 @@ private fun SettingsTab(
         AlertDialog(
             onDismissRequest = { confirmRemove = false },
             title = { Text(stringResource(R.string.remove_account_title, account.name)) },
-            text = { Text(stringResource(R.string.remove_account_body)) },
+            text = { Text(stringResource(removeAccountBody())) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmRemove = false

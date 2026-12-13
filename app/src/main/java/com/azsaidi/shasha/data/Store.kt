@@ -13,8 +13,19 @@ object Store {
         prefs = context.getSharedPreferences("shasha", Context.MODE_PRIVATE)
     }
 
-    fun accounts(): List<Account> = runCatching {
-        val arr = JSONArray(prefs.getString("accounts", null) ?: "[]")
+    /** Tells [listener] (on the main thread) about every saved change. */
+    fun listen(listener: SharedPreferences.OnSharedPreferenceChangeListener) = prefs.registerOnSharedPreferenceChangeListener(listener)
+
+    // For syncing: something missing or unreadable mustn't look like the person deleted it.
+    val hasAccounts: Boolean get() = prefs.contains("accounts")
+    fun hasFavorites(accountId: String): Boolean = prefs.contains("fav:$accountId")
+    fun hasHistory(accountId: String): Boolean = prefs.contains("history:$accountId")
+
+    fun accounts(): List<Account> = readableAccounts() ?: emptyList()
+
+    /** The playlists, or null when there's nothing saved or it can't be read. */
+    fun readableAccounts(): List<Account>? = runCatching {
+        val arr = JSONArray(prefs.getString("accounts", null) ?: return null)
         (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
             Account(
@@ -25,7 +36,7 @@ object Store {
                 password = o.getString("password"),
             )
         }
-    }.getOrDefault(emptyList())
+    }.getOrNull()
 
     private fun saveAccounts(list: List<Account>) {
         val arr = JSONArray()
@@ -42,7 +53,11 @@ object Store {
         prefs.edit().putString("accounts", arr.toString()).apply()
     }
 
-    fun addAccount(account: Account) = saveAccounts(accounts().filter { it.id != account.id } + account)
+    /** Adds an account, or replaces the one with the same id in its place. */
+    fun addAccount(account: Account) {
+        val list = accounts()
+        saveAccounts(if (list.any { it.id == account.id }) list.map { if (it.id == account.id) account else it } else list + account)
+    }
 
     fun removeAccount(id: String) {
         saveAccounts(accounts().filter { it.id != id })
@@ -123,6 +138,10 @@ object Store {
             else -> null
         }
     }
+
+    /** Every title with its own sound choice (null = off). */
+    fun allClarity(): Map<String, com.azsaidi.shasha.player.ClaritySettings?> =
+        prefs.all.keys.filter { it.startsWith("claritySettings:") }.sorted().associate { k -> k.removePrefix("claritySettings:").let { it to clarity(it) } }
 
     fun setClarity(key: String, settings: com.azsaidi.shasha.player.ClaritySettings?) =
         prefs.edit().putString("claritySettings:$key", settings?.toJson() ?: "off").apply()

@@ -11,8 +11,15 @@ struct AccountData: Codable {
 /// Settings and saved data. Settings live in UserDefaults, per-account data in JSON files.
 final class Store {
     static let shared = Store()
+    /// Posted when an account's favourites or history were saved.
+    static let dataChanged = Notification.Name("ShashaDataChanged")
     private let defaults = UserDefaults.standard
     private let dir: URL
+    /// What was last read or saved, so reading never gets an older copy than one still being written.
+    private var memory: [String: AccountData] = [:]
+    /// Accounts whose saved data was there but couldn't be read.
+    private var unreadable = Set<String>()
+    private let writing = DispatchQueue(label: "com.azsaidi.shasha.store", qos: .utility)
 
     private init() {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -23,13 +30,16 @@ final class Store {
     // MARK: Accounts
 
     var accounts: [Account] {
-        get {
-            guard let data = defaults.data(forKey: "accounts"),
-                  let list = try? JSONDecoder().decode([Account].self, from: data) else { return [] }
-            return list
-        }
+        get { readableAccounts ?? [] }
         set { defaults.set(try? JSONEncoder().encode(newValue), forKey: "accounts") }
     }
+
+    /// The playlists, or nil when there's nothing saved or it can't be read.
+    var readableAccounts: [Account]? {
+        defaults.data(forKey: "accounts").flatMap { try? JSONDecoder().decode([Account].self, from: $0) }
+    }
+
+    var hasAccounts: Bool { defaults.object(forKey: "accounts") != nil }
 
     var currentAccountId: String? {
         get { defaults.string(forKey: "currentAccount") }
@@ -45,7 +55,10 @@ final class Store {
     func remove(_ account: Account) {
         accounts = accounts.filter { $0.id != account.id }
         if currentAccountId == account.id { currentAccountId = nil }
-        try? FileManager.default.removeItem(at: file(account.id))
+        memory[account.id] = nil
+        unreadable.remove(account.id)
+        let url = file(account.id)
+        writing.async { try? FileManager.default.removeItem(at: url) }
         CatalogCache.clear(account.id)
     }
 
@@ -54,16 +67,30 @@ final class Store {
     private func file(_ id: String) -> URL { dir.appendingPathComponent("\(id).json") }
 
     func load(_ accountId: String) -> AccountData {
+        if let value = memory[accountId] { return value }
         guard let data = try? Data(contentsOf: file(accountId)),
-              let value = try? JSONDecoder().decode(AccountData.self, from: data) else { return AccountData() }
+              let value = try? JSONDecoder().decode(AccountData.self, from: data) else {
+            if FileManager.default.fileExists(atPath: file(accountId).path) { unreadable.insert(accountId) }
+            return AccountData()
+        }
+        memory[accountId] = value
         return value
     }
 
+    /// For syncing: data that's missing or couldn't be read mustn't look like the person deleted it.
+    func lostData(_ accountId: String) -> Bool {
+        unreadable.contains(accountId)
+            || (memory[accountId] == nil && !FileManager.default.fileExists(atPath: file(accountId).path))
+    }
+
     func save(_ value: AccountData, for accountId: String) {
+        memory[accountId] = value
+        unreadable.remove(accountId)
         let url = file(accountId)
-        DispatchQueue.global(qos: .utility).async {
+        writing.async {
             if let data = try? JSONEncoder().encode(value) { try? data.write(to: url, options: .atomic) }
         }
+        NotificationCenter.default.post(name: Store.dataChanged, object: nil)
     }
 
     // MARK: Settings
@@ -99,6 +126,15 @@ final class Store {
             defaults.set(data, forKey: k)
         } else {
             defaults.set("off", forKey: k)
+        }
+    }
+
+    /// Every title with its own sound choice (nil = off).
+    func allClarity() -> [(key: String, settings: ClaritySettings?)] {
+        let prefix = "claritySettings:"
+        return defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix(prefix) }.sorted().map {
+            let key = String($0.dropFirst(prefix.count))
+            return (key, clarity(key))
         }
     }
 

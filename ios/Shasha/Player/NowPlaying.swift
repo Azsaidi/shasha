@@ -80,7 +80,7 @@ final class NowPlaying {
             MPMediaItemPropertyTitle: item.kind == .episode && parts.count > 1
                 ? parts.dropFirst().joined(separator: " · ") + (item.subtitle.map { " · \($0)" } ?? "")
                 : item.title,
-            MPNowPlayingInfoPropertyPlaybackRate: model.wantsPlay && model.isPlaying ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyPlaybackRate: model.wantsPlay && (model.isPlaying || model.isLoading) ? 1.0 : 0.0,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.video.rawValue,
         ]
         if item.isLive {

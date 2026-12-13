@@ -150,6 +150,7 @@ public sealed class MainWindow : Window
         SplitScreen.Changed += UpdateBanners;
 
         PreviewKeyDown += OnKey;
+        Activated += (_, _) => Cloud.AppActivated();
         MouseUp += (_, e) => { if (e.ChangedButton == MouseButton.XButton1) { Back(); e.Handled = true; } };
         Closing += (_, _) =>
         {
@@ -211,6 +212,12 @@ public sealed class MainWindow : Window
             else _navButtons["home"].IsChecked = true;
         }
         UpdateBanners();
+    }
+
+    /// <summary>Signed in to a Shasha account with no playlist open: show what's there now.</summary>
+    public void ReloadLogin()
+    {
+        if (Session.Account == null) _pageHost.Content = new LoginPage(null);
     }
 
     // MARK: Navigation
