@@ -110,7 +110,7 @@ fun HomePage(onOpen: (StreamItem, List<StreamItem>) -> Unit) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 8.dp, top = 8.dp),
+                .padding(start = 16.dp, end = if (isTv) 8.dp else 16.dp, top = if (isTv) 8.dp else 0.dp),
             verticalAlignment = Alignment.Top,
         ) {
             if (isTv) {
@@ -145,8 +145,11 @@ fun HomePage(onOpen: (StreamItem, List<StreamItem>) -> Unit) {
                     modifier = Modifier.weight(1f),
                 )
             }
-            IconButton(onClick = { refreshContent() }, modifier = Modifier.focusRing(CircleShape)) {
-                Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.refresh_content))
+            // On phones it is at the top left of the screen.
+            if (isTv) {
+                IconButton(onClick = { refreshContent() }, modifier = Modifier.focusRing(CircleShape)) {
+                    Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.refresh_content))
+                }
             }
         }
 
@@ -199,7 +202,7 @@ private fun HomeShelves(
     val newSeries = remember(series) { series.filter { (it.added ?: 0) > 0 }.sortedByDescending { it.added }.take(20) }
     val rows = HomeLayout.rows
 
-    LazyColumn(Modifier.fillMaxSize().upExitTo(upTarget).pageTop(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize().upExitTo(upTarget).pageTop(), contentPadding = PaddingValues(bottom = 24.dp + LocalTabBarRoom.current)) {
         item { ExpiryBanner() }
 
         for (row in rows) when (row) {
@@ -516,7 +519,7 @@ private fun SearchResults(
     }
 
     val channelsTitle = stringResource(R.string.tab_live)
-    LazyColumn(Modifier.fillMaxSize().upExitTo(upTarget).pageTop(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize().upExitTo(upTarget).pageTop(), contentPadding = PaddingValues(bottom = 24.dp + LocalTabBarRoom.current)) {
         if (foundMovies.isNotEmpty()) {
             shelf(R.string.tab_movies) {
                 items(foundMovies) { item ->
