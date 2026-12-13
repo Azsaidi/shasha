@@ -151,24 +151,24 @@ private fun isSmallDevice(context: Context): Boolean {
 }
 
 /**
- * Scrolls only as far as needed to show what the remote moved to. (The normal way on a TV keeps it
- * a third down the screen, which pushed the trailer out of view when going to its buttons.)
+ * Scrolls only when what the remote moved to is near the edge. (The normal way on a TV always moves it to
+ * a third down the screen, which pushed the title and the trailer out of view as soon as a page opened.)
  */
 @OptIn(ExperimentalFoundationApi::class)
-private object ShortestScroll : BringIntoViewSpec {
+private object CalmScroll : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-        val margin = ((containerSize - size) / 2).coerceIn(0f, 48f)
+        val margin = minOf((containerSize - size) / 2, containerSize * 0.2f).coerceAtLeast(0f)
         val above = offset - margin
         val below = offset + size + margin - containerSize
         return if (above < 0) above else if (below > 0) below else 0f
     }
 }
 
-/** For the page around a trailer: the whole trailer stays in view while its buttons are used. */
+/** For a film or series page: on a TV the trailer stays in view while its buttons are used. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TrailerPage(state: TrailerState, content: @Composable () -> Unit) {
-    val spec = if (state.playing) ShortestScroll else LocalBringIntoViewSpec.current
+fun TrailerPage(content: @Composable () -> Unit) {
+    val spec = if (rememberIsTv()) CalmScroll else LocalBringIntoViewSpec.current
     CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = content)
 }
 
