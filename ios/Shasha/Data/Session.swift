@@ -91,6 +91,8 @@ final class Session: ObservableObject {
         favourites = []
         history = []
         Store.shared.currentAccountId = nil
+        // Otherwise Settings would open again with the next playlist.
+        AppNav.shared.showSettings = false
     }
 
     private func resetLists() {
