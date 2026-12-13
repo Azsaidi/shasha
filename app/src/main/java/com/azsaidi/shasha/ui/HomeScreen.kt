@@ -364,7 +364,7 @@ fun HomeScreen(
                         .focusProperties { enter = { railFocus } }
                         .focusGroup(),
                     header = {
-                        AppLogo(Modifier.size(48.dp))
+                        AppLogo(Modifier.padding(top = 12.dp).size(44.dp))
                     },
                 ) {
                     Spacer(Modifier.weight(1f))
