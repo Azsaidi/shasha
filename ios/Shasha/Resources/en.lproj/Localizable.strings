@@ -288,7 +288,7 @@
 "sort_fav_newest" = "Recently favourited";
 "sort_fav_oldest" = "First favourited";
 "home_rows" = "Rows on Home";
-"home_rows_hint" = "Tap a row to show or hide it. Drag to change the order.";
+"home_rows_hint" = "Turn a row off to hide it. Drag to change the order.";
 "arrange_home_rows" = "Choose and arrange rows";
 "reset_order" = "Reset";
 "download_while_watching" = "Download while watching";

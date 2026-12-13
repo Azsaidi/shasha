@@ -261,7 +261,10 @@ struct HomeRowsView: View {
         List {
             Section {
                 ForEach(layout.rows) { row in
-                    rowButton(row, shown: !layout.hidden.contains(row))
+                    Toggle(L(row.titleKey), isOn: Binding(
+                        get: { !layout.hidden.contains(row) },
+                        set: { layout.show(row, $0) }
+                    ))
                 }
                 .onMove { layout.move(from: $0, to: $1) }
             } footer: {
@@ -276,22 +279,6 @@ struct HomeRowsView: View {
         .screenBackground()
         .navigationTitle(L("home_rows"))
         .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private func rowButton(_ row: HomeRow, shown: Bool) -> some View {
-        Button { layout.show(row, !shown) } label: {
-            HStack(spacing: 12) {
-                Image(systemName: shown ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
-                    .foregroundStyle(shown ? Theme.accent : Color.secondary)
-                Text(L(row.titleKey)).foregroundStyle(shown ? Color.primary : Color.secondary)
-                Spacer(minLength: 0)
-            }
-            .contentShape(Rectangle())
-        }
-        // (A normal row button does nothing while the list is being arranged.)
-        .buttonStyle(.borderless)
-        .accessibilityAddTraits(shown ? [.isSelected] : [])
     }
 }
 
