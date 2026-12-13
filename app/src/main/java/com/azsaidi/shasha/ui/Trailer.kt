@@ -55,6 +55,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +64,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -75,6 +77,7 @@ import com.azsaidi.shasha.R
 import com.azsaidi.shasha.data.Store
 import com.azsaidi.shasha.data.Trailers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -92,8 +95,11 @@ class TrailerState {
     internal var seconds = 0
     /** The remote is on one of the buttons under the video. */
     internal var focused = false
+    /** The button the remote was on went away with the video. */
+    internal var lostFocus by mutableStateOf(false)
 
     fun stop() {
+        if (playing && focused) lostFocus = true
         playing = false
         started = false
         muted = true
@@ -125,11 +131,14 @@ fun rememberTrailer(link: String?, next: FocusRequester): TrailerState {
     }
     // A film starting, full screen or another app: it stops, and the Trailer button takes its place.
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { state.stop() }
-    LaunchedEffect(state.playing) {
-        if (!state.playing && state.focused) {
-            state.focused = false
-            runCatching { next.requestFocus() }
-        }
+    val window = LocalWindowInfo.current
+    LaunchedEffect(state.lostFocus) {
+        if (!state.lostFocus) return@LaunchedEffect
+        // Back from full screen: the page has to be in front first, or the Back arrow gets the focus.
+        snapshotFlow { window.isWindowFocused }.first { it }
+        delay(100)
+        runCatching { next.requestFocus() }
+        state.lostFocus = false
     }
     return state
 }

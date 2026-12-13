@@ -297,7 +297,7 @@ class SyncEngine(
 
         /**
          * Goes up when the app learns a new kind of row. Rows an older version had no use for are gone from its
-         * notes, so after an update everything is read once more. 2: "hide:" and "setting:homeHidden".
+         * notes, so after an update everything is read once more. 2: "hide:" and "setting:homeHidden". 3: "setting:autoTrailers".
          */
         private const val FORMAT = 3
 

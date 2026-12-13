@@ -68,7 +68,7 @@ public sealed class SyncEngine
 {
     /// <summary>
     /// Goes up when the app learns a new kind of row. Rows an older version had no use for are gone from its
-    /// notes, so after an update everything is read once more. 2: "hide:" and "setting:homeHidden".
+    /// notes, so after an update everything is read once more. 2: "hide:" and "setting:homeHidden". 3: "setting:autoTrailers".
     /// </summary>
     const int Format = 3;
     const int PageSize = 1000;
