@@ -20,12 +20,15 @@ final class AppSyncLocal: SyncLocal {
                 "name": acc.name, "server": acc.server, "username": acc.username, "password": acc.password,
             ]), firstAt: 1))
             // Lost here but not in the account: fetch it again instead of deleting it there.
-            if store.lostData(acc.id), state.rows.keys.contains(where: { $0.hasPrefix("fav:\(rid):") || $0.hasPrefix("hist:\(rid):") }) {
+            if store.lostData(acc.id), state.rows.keys.contains(where: { id in
+                ["fav", "hist", "hide"].contains { id.hasPrefix("\($0):\(rid):") }
+            }) {
                 SyncEngine.reset(state)
             }
             let open = session.account?.id == acc.id
-            let data = open ? AccountData(favourites: session.favourites, history: session.history) : store.load(acc.id)
+            let data = open ? AccountData(favourites: session.favourites, history: session.history, hidden: session.hidden) : store.load(acc.id)
             for f in data.favourites { items.append(SyncItem(id: favId(rid, f), data: favData(f), firstAt: 0)) }
+            for f in data.hidden ?? [] { items.append(SyncItem(id: hideId(rid, f), data: favData(f), firstAt: 0)) }
             for h in data.history { items.append(SyncItem(id: histId(rid, h), data: histData(h), firstAt: max(2, ms(h.updatedAt)))) }
         }
         for q in session.searches { items.append(SyncItem(id: searchId(q), data: ["text": q], firstAt: 0)) }
@@ -43,11 +46,16 @@ final class AppSyncLocal: SyncLocal {
         let layout = HomeLayout.shared
         setting("favouriteSort", layout.favouriteSort.syncName, normal: FavouriteSort.name.syncName)
         setting("homeRows", rowText(layout.rows), normal: rowText(HomeLayout.defaultRows))
+        setting("homeHidden", rowText(HomeRow.allCases.filter { layout.hidden.contains($0) }), normal: "")
         return items
     }
 
     private func rowText(_ rows: [HomeRow]) -> String { rows.map(\.syncName).joined(separator: ",") }
+    private func rowList(_ value: Any?) -> [HomeRow] {
+        ((value as? String) ?? "").split(separator: ",").compactMap { name in HomeRow.allCases.first { $0.syncName == String(name) } }
+    }
     private func favId(_ rid: String, _ f: StreamItem) -> String { "fav:\(rid):\(f.type.rawValue):\(f.id)" }
+    private func hideId(_ rid: String, _ f: StreamItem) -> String { "hide:\(rid):\(f.type.rawValue):\(f.id)" }
     private func histId(_ rid: String, _ h: WatchEntry) -> String { "hist:\(rid):\(h.kind.rawValue):\(h.streamId)" }
     private func searchId(_ q: String) -> String { "search:" + q.lowercased() }
     private func ms(_ date: Date) -> Int64 { Int64((date.timeIntervalSince1970 * 1000).rounded()) }
@@ -137,11 +145,17 @@ final class AppSyncLocal: SyncLocal {
         }
         let favRows = changed("fav:\(rid):")
         let histRows = changed("hist:\(rid):")
-        if favRows.isEmpty && histRows.isEmpty { return }
+        let hideRows = changed("hide:\(rid):")
+        if favRows.isEmpty && histRows.isEmpty && hideRows.isEmpty { return }
         Session.shared.dataSynced(localId) { data in
             if !favRows.isEmpty {
-                let list = data.favourites.filter { favRows[self.favId(rid, $0)] == nil } + favRows.values.compactMap { self.favourite($0, rid) }
+                let list = data.favourites.filter { favRows[self.favId(rid, $0)] == nil } + favRows.values.compactMap { self.title($0, "fav:\(rid):") }
                 data.favourites = list.sorted { (state.rows[self.favId(rid, $0)]?.at ?? 0) > (state.rows[self.favId(rid, $1)]?.at ?? 0) }
+            }
+            if !hideRows.isEmpty {
+                let kept = (data.hidden ?? []).filter { hideRows[self.hideId(rid, $0)] == nil }
+                let list = kept + hideRows.values.compactMap { self.title($0, "hide:\(rid):") }
+                data.hidden = list.sorted { (state.rows[self.hideId(rid, $0)]?.at ?? 0) > (state.rows[self.hideId(rid, $1)]?.at ?? 0) }
             }
             if !histRows.isEmpty {
                 let list = data.history.filter { histRows[self.histId(rid, $0)] == nil } + histRows.values.compactMap { self.history($0, rid) }
@@ -150,8 +164,9 @@ final class AppSyncLocal: SyncLocal {
         }
     }
 
-    private func favourite(_ r: CloudRow, _ rid: String) -> StreamItem? {
-        guard !r.deleted, let d = r.data, let (kind, id) = split(r.id.dropFirst("fav:\(rid):".count)),
+    /// A favourite or a title hidden from Home.
+    private func title(_ r: CloudRow, _ prefix: String) -> StreamItem? {
+        guard !r.deleted, let d = r.data, let (kind, id) = split(r.id.dropFirst(prefix.count)),
               let type = ContentType(rawValue: kind) else { return nil }
         return StreamItem(
             id: id, name: text(d, "name") ?? "", icon: text(d, "icon"), categoryId: text(d, "categoryId"), type: type,
@@ -217,10 +232,10 @@ final class AppSyncLocal: SyncLocal {
                     HomeLayout.shared.sortFavourites(by: sort)
                 }
             case "setting:homeRows":
-                let order = (text(d, "value") ?? "").split(separator: ",").compactMap { name in
-                    HomeRow.allCases.first { $0.syncName == String(name) }
-                }
+                let order = rowList(d["value"])
                 if !order.isEmpty { HomeLayout.shared.rowsSynced(order) }
+            // (Empty when every row shows again.)
+            case "setting:homeHidden": HomeLayout.shared.hiddenSynced(Set(rowList(d["value"])))
             default: break
             }
         }

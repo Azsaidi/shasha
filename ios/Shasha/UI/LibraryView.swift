@@ -23,7 +23,10 @@ struct LibraryView: View {
         .screenBackground()
         .navigationTitle(L("library"))
         .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) { SettingsButton() }
+            ToolbarItemGroup(placement: .navigationBarTrailing) {
+                SettingsButton()
+                ProfileButton()
+            }
         }
         .navigationDestination(for: StreamItem.self) { item in
             DetailView(item: item)

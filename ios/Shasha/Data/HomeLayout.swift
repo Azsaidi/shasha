@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-/// The rows on the Home tab. The order is chosen in Settings.
+/// The rows on the Home tab. Which ones show, and their order, is chosen in Settings.
 enum HomeRow: String, CaseIterable, Identifiable {
     case continueWatching, favouriteChannels, favouriteVod, recentChannels, newMovies, newSeries
 
@@ -43,6 +43,8 @@ final class HomeLayout: ObservableObject {
     static let defaultRows = HomeRow.allCases
 
     @Published private(set) var rows: [HomeRow]
+    /// Rows the person doesn't want on Home.
+    @Published private(set) var hidden: Set<HomeRow>
     @Published private(set) var favouriteSort: FavouriteSort
 
     private let defaults = UserDefaults.standard
@@ -52,6 +54,7 @@ final class HomeLayout: ObservableObject {
         // Rows added in later versions go to the end of a saved order.
         var seen = Set<HomeRow>()
         rows = (saved + Self.defaultRows).filter { seen.insert($0).inserted }
+        hidden = Set((defaults.string(forKey: "homeHidden") ?? "").split(separator: ",").compactMap { HomeRow(rawValue: String($0)) })
         favouriteSort = FavouriteSort(rawValue: defaults.string(forKey: "favouriteSort") ?? "") ?? .name
     }
 
@@ -61,7 +64,18 @@ final class HomeLayout: ObservableObject {
         save(list)
     }
 
-    func reset() { save(Self.defaultRows) }
+    func show(_ row: HomeRow, _ shown: Bool) { hiddenSynced(shown ? hidden.subtracting([row]) : hidden.union([row])) }
+
+    /// Also for a choice made on another device.
+    func hiddenSynced(_ rows: Set<HomeRow>) {
+        hidden = rows
+        defaults.set(HomeRow.allCases.filter { rows.contains($0) }.map(\.rawValue).joined(separator: ","), forKey: "homeHidden")
+    }
+
+    func reset() {
+        save(Self.defaultRows)
+        hiddenSynced([])
+    }
 
     /// The order chosen on another device.
     func rowsSynced(_ list: [HomeRow]) {

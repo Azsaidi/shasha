@@ -68,7 +68,7 @@ public sealed class SettingsPage : Page
         if (auth?.MaxConnections != null)
             a.Children.Add(Info("\uE8CE", L("connections"), L("connections_in_use", auth.ActiveConnections ?? "0", auth.MaxConnections)));
         a.Children.Add(Kit.SettingRow("\uE70F", L("edit_playlist"), null, () => MainWindow.Push(new LoginPage(acc))));
-        a.Children.Add(Kit.SettingRow("\uE748", L("switch_account"), null, SwitchAccount));
+        a.Children.Add(Kit.SettingRow("\uE8AB", L("switch_account"), null, SwitchAccount));
         var remove = Kit.SettingRow("\uE74D", L("remove_account"), null, () =>
         {
             if (!Kit.Confirm(L("remove_account_title", acc.Name), L(Cloud.Email != null ? "cloud_remove_everywhere" : "remove_account_body"), L("remove"), danger: true)) return;

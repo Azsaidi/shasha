@@ -32,7 +32,7 @@ struct HomeView: View {
                 ExpiryBanner()
 
                 // In the order chosen in Settings (favourites after Continue watching by default).
-                ForEach(layout.rows) { row in
+                ForEach(layout.rows.filter { !layout.hidden.contains($0) }) { row in
                     rowView(row)
                 }
             }
@@ -50,7 +50,10 @@ struct HomeView: View {
                 .disabled(session.refresh != nil && session.refresh?.done == false)
                 .accessibilityLabel(L("refresh_content"))
             }
-            ToolbarItem(placement: .navigationBarTrailing) { SettingsButton() }
+            ToolbarItemGroup(placement: .navigationBarTrailing) {
+                SettingsButton()
+                ProfileButton()
+            }
         }
         .navigationDestination(for: StreamItem.self) { item in
             DetailView(item: item)
@@ -69,7 +72,7 @@ struct HomeView: View {
     private func rowView(_ row: HomeRow) -> some View {
         switch row {
         case .continueWatching:
-            let resume = session.continueWatching
+            let resume = session.continueWatching.filter { !session.isHidden($0) }
             if !resume.isEmpty {
                 shelf(L("continue_watching")) {
                     ForEach(resume) { entry in
@@ -79,12 +82,12 @@ struct HomeView: View {
                                 .frame(width: 220)
                         }
                         .buttonStyle(.plain)
-                        .contextMenu { HistoryMenu(entry: entry, onOpen: { AppNav.shared.homePath.append(page(for: entry)) }) }
+                        .contextMenu { HistoryMenu(entry: entry, onOpen: { AppNav.shared.homePath.append(session.item(of: entry)) }) }
                     }
                 }
             }
         case .recentChannels:
-            let recent = session.recentChannels
+            let recent = session.recentChannels.filter { !session.isHidden($0) }
             if !recent.isEmpty {
                 shelf(L("recent_channels")) {
                     ForEach(Array(recent.enumerated()), id: \.element.id) { i, entry in
@@ -99,7 +102,7 @@ struct HomeView: View {
                 }
             }
         case .favouriteChannels:
-            let channels = session.favourites.filter { $0.type == .live }.sortedFavourites(layout.favouriteSort)
+            let channels = session.favourites.filter { $0.type == .live && !session.isHidden($0) }.sortedFavourites(layout.favouriteSort)
             if !channels.isEmpty {
                 shelf(L("favourite_channels")) {
                     ForEach(channels) { item in
@@ -107,27 +110,29 @@ struct HomeView: View {
                             ChannelCard(title: item.name, image: item.icon).frame(width: 130)
                         }
                         .buttonStyle(.plain)
-                        .contextMenu { StreamItemMenu(item: item, list: channels) }
+                        .contextMenu { StreamItemMenu(item: item, list: channels, onHome: true) }
                     }
                 }
             }
         case .favouriteVod:
-            let vod = session.favourites.filter { $0.type != .live }.sortedFavourites(layout.favouriteSort)
+            let vod = session.favourites.filter { $0.type != .live && !session.isHidden($0) }.sortedFavourites(layout.favouriteSort)
             if !vod.isEmpty {
                 shelf(L("favourite_vod")) {
                     ForEach(vod) { item in posterLink(item) }
                 }
             }
         case .newMovies:
-            if !newMovies.isEmpty {
+            let items = shown(newMovies)
+            if !items.isEmpty {
                 shelf(L("new_movies"), seeAll: { AppNav.shared.tab = .movies }) {
-                    ForEach(newMovies) { item in posterLink(item) }
+                    ForEach(items) { item in posterLink(item) }
                 }
             }
         case .newSeries:
-            if !newSeries.isEmpty {
+            let items = shown(newSeries)
+            if !items.isEmpty {
                 shelf(L("new_series"), seeAll: { AppNav.shared.tab = .series }) {
-                    ForEach(newSeries) { item in posterLink(item) }
+                    ForEach(items) { item in posterLink(item) }
                 }
             }
         }
@@ -141,17 +146,11 @@ struct HomeView: View {
                 .frame(width: 118)
         }
         .buttonStyle(.plain)
-        .contextMenu { StreamItemMenu(item: item) }
+        .contextMenu { StreamItemMenu(item: item, onHome: true) }
     }
 
-    /// The film, or the series an episode belongs to.
-    private func page(for entry: WatchEntry) -> StreamItem {
-        if entry.kind == .episode {
-            return StreamItem(id: entry.seriesId ?? entry.streamId, name: entry.seriesName ?? entry.title, icon: entry.image,
-                              categoryId: nil, type: .series, ext: nil, rating: nil, added: nil, year: nil)
-        }
-        return StreamItem(id: entry.streamId, name: entry.title, icon: entry.image, categoryId: nil, type: .movie,
-                          ext: entry.ext, rating: nil, added: nil, year: nil)
+    private func shown(_ items: [StreamItem]) -> [StreamItem] {
+        Array(items.filter { !session.isHidden($0) }.prefix(20))
     }
 
     private func progress(_ item: StreamItem) -> Double? {
@@ -183,9 +182,11 @@ struct HomeView: View {
     private func recent(_ lib: Library?) async -> [StreamItem] {
         guard let lib else { return [] }
         let hide = session.hideAdult
+        // Enough to fill the row without the hidden ones.
+        let count = 20 + session.hidden.count
         return await Task.detached(priority: .utility) {
             let visible = Session.filterAdult(lib, hide: hide).items
-            return Array(visible.filter { $0.added != nil }.sorted { ($0.added ?? 0) > ($1.added ?? 0) }.prefix(20))
+            return Array(visible.filter { $0.added != nil }.sorted { ($0.added ?? 0) > ($1.added ?? 0) }.prefix(count))
         }.value
     }
 }

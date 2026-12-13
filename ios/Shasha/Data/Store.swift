@@ -6,6 +6,8 @@ struct AccountData: Codable {
     var history: [WatchEntry] = []
     var searches: [String] = []
     var lastRefresh: Date? = nil
+    /// Titles kept off Home. Optional: data saved by older versions doesn't have it.
+    var hidden: [StreamItem]? = nil
 }
 
 /// Settings and saved data. Settings live in UserDefaults, per-account data in JSON files.

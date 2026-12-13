@@ -25,9 +25,7 @@ struct CloudView: View {
         Form {
             Section {
                 VStack(alignment: .leading, spacing: 10) {
-                    Image(systemName: "icloud.fill")
-                        .font(.system(size: 40))
-                        .foregroundStyle(Theme.accent)
+                    AppLogo(size: 72)
                     Text(L("cloud_account")).font(.largeTitle.bold())
                     Text(note ?? L(mode == .forgot ? "cloud_forgot_body" : "cloud_intro"))
                         .font(.subheadline)
@@ -175,6 +173,41 @@ struct CloudView: View {
     }
 }
 
+/// Behind the person button: the account, or signing in to one.
+struct ProfileView: View {
+    /// Decided when it opens, so signing in doesn't swap the page before it closes.
+    @State private var signedIn = Cloud.shared.email != nil
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            if signedIn {
+                Form {
+                    Section {
+                        AppLogo(size: 88)
+                            .frame(maxWidth: .infinity)
+                            .listRowBackground(Color.clear)
+                    }
+                    CloudSettingsSection()
+                }
+                .labelStyle(RowLabelStyle())
+                .scrollContentBackground(.hidden)
+                .screenBackground()
+                .navigationTitle(L("cloud_account"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) { Button(L("done")) { dismiss() } }
+                }
+            } else {
+                CloudView(signUp: false)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button(L("cancel")) { dismiss() } }
+                    }
+            }
+        }
+    }
+}
+
 /// The two ways into an account, as rows of a form.
 private struct CloudSignInRows: View {
     var body: some View {
@@ -225,7 +258,7 @@ struct CloudSettingsSection: View {
                     }
                 }
                 Button { signingOut = true } label: {
-                    Label(L("cloud_sign_out"), systemImage: "rectangle.portrait.and.arrow.right")
+                    Label(L("cloud_sign_out"), systemImage: "arrow.forward.circle")
                 }
                 .confirmationDialog(L("cloud_sign_out"), isPresented: $signingOut, titleVisibility: .visible) {
                     Button(L("cloud_keep_here")) { Task { await cloud.signOut(removeData: false) } }
@@ -235,7 +268,7 @@ struct CloudSettingsSection: View {
                 }
                 if cloud.status != .ended {
                     Button(role: .destructive) { deleting = true } label: {
-                        Label(L("cloud_delete"), systemImage: "trash")
+                        Label(L("cloud_delete"), systemImage: "trash").labelStyle(RowLabelStyle(tint: .red))
                     }
                     .confirmationDialog(L("cloud_delete"), isPresented: $deleting, titleVisibility: .visible) {
                         Button(L("cloud_delete"), role: .destructive) { deleteAccount() }

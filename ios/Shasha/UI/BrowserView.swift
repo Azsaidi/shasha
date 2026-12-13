@@ -121,6 +121,7 @@ struct BrowserView: View {
                 }
                 .accessibilityLabel(L("refresh_content"))
                 SettingsButton()
+                ProfileButton()
             }
         }
         .navigationDestination(for: StreamItem.self) { item in

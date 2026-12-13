@@ -78,6 +78,8 @@ final class Device: SyncLocal, SyncServer {
     let skew: Int64
     var online = true
     var unreadable = false
+    /// An older app has no use for the "unknown" setting.
+    var updated = false
     var accounts: [Account] = []
     var history: [String: [String: JSONObject]] = [:]
     var favourites: [String: [String]] = [:]
@@ -175,7 +177,7 @@ final class Device: SyncLocal, SyncServer {
             if !r.deleted { searches.append(q) }
         }
         searches = Array(searches.sorted { (state.rows["search:\($0)"]?.at ?? 0) > (state.rows["search:\($1)"]?.at ?? 0) }.prefix(10))
-        for r in rows where r.id.hasPrefix("setting:") { settings[String(r.id.dropFirst(8))] = r.data?["value"] as? String }
+        for r in rows where r.id.hasPrefix("setting:") && (updated || r.id != "setting:unknown") { settings[String(r.id.dropFirst(8))] = r.data?["value"] as? String }
     }
 
     func pull(since: String?, limit: Int) async throws -> [CloudRow] {
@@ -321,6 +323,19 @@ func random(_ seed: Int) async {
     same(devices[1].dump(order: false), devices[2].dump(order: false), "seed \(seed) 2=3")
 }
 
+/// Rows an older app didn't know arrive once it's updated.
+@MainActor
+func updatedApp() async {
+    let server = FakeServer()
+    let a = Device(server), b = Device(server)
+    a.updated = true
+    a.add("http://x"); await a.sync(); await b.sync()
+    a.settings["unknown"] = "1"; a.change(); await a.sync(); await b.sync()
+    check(b.settings.isEmpty, "an older app leaves a row it doesn't know")
+    b.updated = true; b.engine.state.format = nil; b.restart(); b.change(); await b.sync(); await a.sync()
+    check(b.settings["unknown"] == "1" && a.settings["unknown"] == "1", "and gets it after updating")
+}
+
 @main
 struct Tests {
     @MainActor
@@ -328,6 +343,7 @@ struct Tests {
         await bothWays()
         await lostData()
         await sameLogin()
+        await updatedApp()
         for seed in 0..<1000 where failures < 5 { await random(seed) }
         check(failures == 0, "1000 random runs on three devices end up the same")
         // The same values are checked in the Android test.

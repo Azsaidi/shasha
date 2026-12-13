@@ -20,16 +20,12 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                if let acc = session.account {
-                    Section {
-                        Button {
-                            editing = true
-                        } label: {
-                            Label(L("edit_playlist"), systemImage: "pencil")
-                        }
-                    }
+                // The same sections, in the same order, as the Android and Windows apps.
+                CloudSettingsSection()
 
-                    Section(acc.name) {
+                if let acc = session.account {
+                    Section(L("settings_playlists")) {
+                        row(L("playlist_name"), acc.name)
                         row(L("server"), acc.server, ltr: true)
                         row(L("username"), acc.username, ltr: true)
                         HStack {
@@ -56,17 +52,40 @@ struct SettingsView: View {
                         } else {
                             row(L("status"), L("checking"))
                         }
+                        Button {
+                            editing = true
+                        } label: {
+                            Label(L("edit_playlist"), systemImage: "pencil")
+                        }
+                        Button {
+                            dismiss()
+                            session.close()
+                        } label: {
+                            Label(L("switch_account"), systemImage: "arrow.left.arrow.right")
+                        }
+                        Button(role: .destructive) { confirmRemove = true } label: {
+                            Label(L("remove_account"), systemImage: "trash").labelStyle(RowLabelStyle(tint: .red))
+                        }
                     }
                 }
 
-                CloudSettingsSection()
-
                 Section {
-                    Picker(L("language"), selection: Binding(get: { l10n.language }, set: { l10n.set($0) })) {
-                        Text(L("lang_system")).tag(L10n.system)
-                        Text(L("lang_en")).tag(L10n.english)
-                        Text(L("lang_ar")).tag(L10n.arabic)
+                    NavigationLink {
+                        HomeRowsView()
+                    } label: {
+                        Label(L("arrange_home_rows"), systemImage: "rectangle.grid.1x2")
                     }
+                    if !session.hidden.isEmpty {
+                        NavigationLink {
+                            HiddenTitlesView()
+                        } label: {
+                            Label(L("hidden_titles"), systemImage: "eye.slash").badge(session.hidden.count)
+                        }
+                    }
+                } header: {
+                    Text(L("settings_home"))
+                } footer: {
+                    Text(L("hide_hint"))
                 }
 
                 Section {
@@ -76,48 +95,6 @@ struct SettingsView: View {
                             Text(L("hide_adult_desc")).font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    Toggle(isOn: $autoPip) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(L("auto_pip"))
-                            Text(L("auto_pip_desc")).font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    .onChange(of: autoPip) { Store.shared.autoPip = $0 }
-                    Toggle(isOn: $downloadWhileWatching) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(L("download_while_watching"))
-                            Text(L("download_while_watching_desc")).font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    .onChange(of: downloadWhileWatching) {
-                        Store.shared.downloadWhileWatching = $0
-                        Downloads.shared.kick()
-                    }
-                }
-
-                Section {
-                    Picker(L("player"), selection: $player) {
-                        ForEach(PlayerChoice.allCases, id: \.self) { choice in
-                            Text(L(choice.labelKey)).tag(choice)
-                        }
-                    }
-                    .onChange(of: player) { Store.shared.player = $0.rawValue }
-                } footer: {
-                    Text(L("player_hint"))
-                }
-
-                Section {
-                    Picker(L("live_format"), selection: $liveFormat) {
-                        Text(L("format_auto")).tag("auto")
-                        Text("HLS (m3u8)").tag("m3u8")
-                        Text("MPEG-TS").tag("ts")
-                    }
-                    .onChange(of: liveFormat) { Store.shared.liveFormat = $0 }
-                } footer: {
-                    Text(L("live_format_hint"))
-                }
-
-                Section {
                     Picker(L("auto_refresh"), selection: $autoRefresh) {
                         Text(L("refresh_off")).tag(0)
                         Text(L("refresh_3_days")).tag(3)
@@ -130,45 +107,78 @@ struct SettingsView: View {
                     } label: {
                         Label(L("refresh_all"), systemImage: "arrow.clockwise")
                     }
+                } header: {
+                    Text(L("settings_library"))
                 } footer: {
                     Text(L("auto_refresh_desc"))
                 }
 
                 Section {
-                    NavigationLink {
-                        HomeRowsView()
-                    } label: {
-                        Label(L("arrange_home_rows"), systemImage: "rectangle.grid.1x2")
+                    Picker(L("player"), selection: $player) {
+                        ForEach(PlayerChoice.allCases, id: \.self) { choice in
+                            Text(L(choice.labelKey)).tag(choice)
+                        }
                     }
+                    .onChange(of: player) { Store.shared.player = $0.rawValue }
                 } header: {
-                    Text(L("home_rows"))
+                    Text(L("settings_playback"))
+                } footer: {
+                    Text(L("player_hint"))
+                }
+
+                Section {
+                    Picker(L("live_format"), selection: $liveFormat) {
+                        Text(L("format_auto")).tag("auto")
+                        Text("HLS (m3u8)").tag("m3u8")
+                        Text("MPEG-TS").tag("ts")
+                    }
+                    .onChange(of: liveFormat) { Store.shared.liveFormat = $0 }
+                    Toggle(isOn: $autoPip) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L("auto_pip"))
+                            Text(L("auto_pip_desc")).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .onChange(of: autoPip) { Store.shared.autoPip = $0 }
+                } footer: {
+                    Text(L("live_format_hint"))
+                }
+
+                Section(L("tab_downloads")) {
+                    Toggle(isOn: $downloadWhileWatching) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L("download_while_watching"))
+                            Text(L("download_while_watching_desc")).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .onChange(of: downloadWhileWatching) {
+                        Store.shared.downloadWhileWatching = $0
+                        Downloads.shared.kick()
+                    }
                 }
 
                 Section(L("history_section")) {
                     Button(role: .destructive) { confirmHistory = true } label: {
-                        Label(L("clear_watch_history"), systemImage: "clock.arrow.circlepath")
+                        Label(L("clear_watch_history"), systemImage: "clock.arrow.circlepath").labelStyle(RowLabelStyle(tint: .red))
                     }
                     Button(role: .destructive) { confirmSearches = true } label: {
-                        Label(L("clear_search_history"), systemImage: "magnifyingglass")
+                        Label(L("clear_search_history"), systemImage: "magnifyingglass").labelStyle(RowLabelStyle(tint: .red))
                     }
                 }
 
-                Section {
-                    Button {
-                        dismiss()
-                        session.close()
-                    } label: {
-                        Label(L("switch_account"), systemImage: "person.2")
+                Section(L("language")) {
+                    Picker(L("language"), selection: Binding(get: { l10n.language }, set: { l10n.set($0) })) {
+                        Text(L("lang_system")).tag(L10n.system)
+                        Text(L("lang_en")).tag(L10n.english)
+                        Text(L("lang_ar")).tag(L10n.arabic)
                     }
-                    Button(role: .destructive) { confirmRemove = true } label: {
-                        Label(L("remove_account"), systemImage: "trash")
-                    }
-                } footer: {
-                    Text(L("version_line", Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""))
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 12)
+                }
+
+                Section(L("settings_about")) {
+                    row(L("app_name"), Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "", ltr: true)
                 }
             }
+            .labelStyle(RowLabelStyle())
             .scrollContentBackground(.hidden)
             .screenBackground()
             // Changed on another device while this is open.
@@ -234,7 +244,7 @@ struct SettingsView: View {
     }
 }
 
-/// Drag the Home rows into the order you want.
+/// Which rows Home shows, and their order.
 struct HomeRowsView: View {
     @ObservedObject private var layout = HomeLayout.shared
 
@@ -242,18 +252,56 @@ struct HomeRowsView: View {
         List {
             Section {
                 ForEach(layout.rows) { row in
-                    Text(L(row.titleKey))
+                    rowButton(row, shown: !layout.hidden.contains(row))
                 }
                 .onMove { layout.move(from: $0, to: $1) }
             } footer: {
                 Text(L("home_rows_hint"))
             }
             Section {
-                Button(L("reset_order")) { layout.reset() }
+                Button(L("reset_order")) { layout.reset() }.buttonStyle(.borderless)
             }
         }
         .environment(\.editMode, .constant(.active))
         .navigationTitle(L("home_rows"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func rowButton(_ row: HomeRow, shown: Bool) -> some View {
+        Button { layout.show(row, !shown) } label: {
+            HStack(spacing: 12) {
+                Image(systemName: shown ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(shown ? Theme.accent : Color.secondary)
+                Text(L(row.titleKey)).foregroundStyle(shown ? Color.primary : Color.secondary)
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        // (A normal row button does nothing while the list is being arranged.)
+        .buttonStyle(.borderless)
+        .accessibilityAddTraits(shown ? [.isSelected] : [])
+    }
+}
+
+/// Titles kept off Home, each with a button that brings it back.
+struct HiddenTitlesView: View {
+    @ObservedObject private var session = Session.shared
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        List(session.hidden, id: \.uid) { item in
+            HStack {
+                Text(item.name).lineLimit(2)
+                Spacer()
+                Button(L("show_on_home")) {
+                    withAnimation { session.setHidden(item, false) }
+                    if session.hidden.isEmpty { dismiss() }
+                }
+                .buttonStyle(.borderless)
+            }
+        }
+        .navigationTitle(L("hidden_titles"))
         .navigationBarTitleDisplayMode(.inline)
     }
 }

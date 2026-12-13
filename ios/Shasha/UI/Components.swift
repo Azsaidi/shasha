@@ -454,6 +454,46 @@ struct SettingsButton: View {
     }
 }
 
+/// The Shasha account, next to the gear. Filled in while signed in.
+struct ProfileButton: View {
+    @ObservedObject private var cloud = Cloud.shared
+
+    var body: some View {
+        Button {
+            AppNav.shared.showProfile = true
+        } label: {
+            Image(systemName: cloud.email != nil && cloud.status != .ended ? "person.crop.circle.fill" : "person.crop.circle")
+        }
+        .accessibilityLabel(L("cloud_account"))
+    }
+}
+
+/// The app's own icon.
+struct AppLogo: View {
+    let size: CGFloat
+
+    var body: some View {
+        Image("Logo")
+            .resizable()
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Rows of a form: every icon is centred in the same width, so the texts line up whatever the icon's shape.
+struct RowLabelStyle: LabelStyle {
+    var tint = Theme.accent
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 12) {
+            configuration.icon
+                .foregroundStyle(tint)
+                .frame(width: 26)
+            configuration.title
+        }
+    }
+}
+
 extension View {
     /// Dark screen background used everywhere.
     func screenBackground() -> some View {

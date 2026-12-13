@@ -74,6 +74,9 @@ struct MainTabs: View {
         .sheet(isPresented: $nav.showSettings) {
             SettingsView()
         }
+        .sheet(isPresented: $nav.showProfile) {
+            ProfileView()
+        }
     }
 }
 
@@ -110,8 +113,9 @@ struct AccountsView: View {
                         Session.shared.open(acc)
                     } label: {
                         HStack(spacing: 14) {
-                            Image(systemName: "person.crop.circle.fill")
-                                .font(.title)
+                            Image(systemName: "play.square.stack")
+                                .font(.title2)
+                                .frame(width: 34)
                                 .foregroundStyle(Theme.accent)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(acc.name).font(.headline).foregroundStyle(.primary)
@@ -144,6 +148,7 @@ struct AccountsView: View {
             }
             CloudIntroSection()
         }
+        .labelStyle(RowLabelStyle())
         .navigationTitle(L("accounts"))
         .navigationDestination(isPresented: $adding) {
             LoginView(existing: nil) { _ in accounts = Store.shared.accounts }
@@ -203,9 +208,7 @@ struct LoginView: View {
         Form {
             Section {
                 VStack(alignment: .leading, spacing: 10) {
-                    Image(systemName: "tv.inset.filled")
-                        .font(.system(size: 40))
-                        .foregroundStyle(Theme.accent)
+                    AppLogo(size: 72)
                     Text(existing == nil ? L("app_name") : L("edit_account")).font(.largeTitle.bold())
                     Text(existing == nil ? L("login_subtitle") : L("edit_tip"))
                         .font(.subheadline)
@@ -283,6 +286,7 @@ struct LoginView: View {
             // (The list of playlists has its own.)
             if existing == nil && Store.shared.accounts.isEmpty { CloudIntroSection() }
         }
+        .labelStyle(RowLabelStyle())
         .scrollContentBackground(.hidden)
         // Drag the form down to put the keyboard away.
         .scrollDismissesKeyboard(.interactively)

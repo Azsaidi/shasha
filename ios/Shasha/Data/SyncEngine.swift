@@ -47,6 +47,8 @@ final class SyncState: Codable {
     var cursor: String?
     /// A playlist was added here: rows of it that were skipped before (it may be one that comes back) are wanted now.
     var readAll = false
+    /// The `SyncEngine.format` of the app that last used this (nil: from before there was one).
+    var format: Int?
 }
 
 /// The device's own data, as the engine needs it.
@@ -74,6 +76,9 @@ protocol SyncServer: AnyObject {
 final class SyncEngine {
     private static let pageSize = 1000
     private static let pushSize = 200
+    /// Goes up when the app learns a new kind of row. Rows an older version had no use for are gone from its
+    /// notes, so after an update everything is read once more. 2: "hide:" and "setting:homeHidden".
+    private static let format = 2
 
     let state: SyncState
     private unowned let local: SyncLocal
@@ -89,6 +94,10 @@ final class SyncEngine {
         self.server = server
         self.now = now
         self.save = save
+        if (state.format ?? 0) < Self.format {
+            state.readAll = true
+            state.format = Self.format
+        }
     }
 
     var hasChanges: Bool { !state.dirty.isEmpty || !state.gone.isEmpty }
@@ -306,7 +315,7 @@ final class SyncEngine {
     /// The playlist part of a row id ("fav:RID:…"), or nil for rows that aren't about a playlist.
     nonisolated static func profile(of id: String) -> String? {
         let parts = id.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
-        guard parts.count >= 2, ["profile", "fav", "hist"].contains(parts[0]) else { return nil }
+        guard parts.count >= 2, ["profile", "fav", "hist", "hide"].contains(parts[0]) else { return nil }
         return String(parts[1])
     }
 

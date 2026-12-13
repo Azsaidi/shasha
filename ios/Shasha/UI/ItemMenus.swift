@@ -74,10 +74,27 @@ enum Actions {
     }
 }
 
+/// "Hide from Home", or "Show on Home" for something hidden.
+struct HideButton: View {
+    let item: StreamItem
+
+    var body: some View {
+        let hidden = Session.shared.isHidden(item)
+        Button {
+            withAnimation { Session.shared.setHidden(item, !hidden) }
+            Toast.shared.show(L(hidden ? "shown_on_home" : "hidden_from_home", item.name))
+        } label: {
+            Label(L(hidden ? "show_on_home" : "hide_from_home"), systemImage: hidden ? "eye" : "eye.slash")
+        }
+    }
+}
+
 /// Options shown when you press and hold a channel or poster.
 struct StreamItemMenu: View {
     let item: StreamItem
     var list: [StreamItem] = []
+    /// On Home, where an item can be hidden.
+    var onHome = false
     // Not observed: menus are rebuilt with their screen, and observing here would redraw every poster.
     private var session: Session { .shared }
     private var downloads: Downloads { .shared }
@@ -120,6 +137,7 @@ struct StreamItemMenu: View {
                 }
             }
         }
+        if onHome || session.isHidden(item) { HideButton(item: item) }
     }
 }
 
@@ -180,6 +198,7 @@ struct HistoryMenu: View {
                 Label(L("remove_from_continue"), systemImage: "clock.arrow.circlepath")
             }
         }
+        HideButton(item: session.item(of: entry))
     }
 }
 

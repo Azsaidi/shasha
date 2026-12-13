@@ -36,6 +36,11 @@ final class Session: ObservableObject {
     @Published private(set) var history: [WatchEntry] = [] {
         didSet { historyIndex = Dictionary(history.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a }) }
     }
+    /// Films, series and channels kept off Home.
+    @Published private(set) var hidden: [StreamItem] = [] {
+        didSet { hiddenIds = Set(hidden.map(\.uid)) }
+    }
+    private var hiddenIds = Set<String>()
     /// Fast lookups for the many posters on screen.
     private var favouriteIds = Set<String>()
     private var historyIndex: [String: WatchEntry] = [:]
@@ -63,6 +68,7 @@ final class Session: ObservableObject {
         let data = Store.shared.load(acc.id)
         favourites = data.favourites
         history = data.history
+        hidden = data.hidden ?? []
         lastRefresh = data.lastRefresh
         Store.shared.currentAccountId = acc.id
         Downloads.shared.maxConnections = Int(knownAuth?.maxConnections ?? "") ?? 1
@@ -90,9 +96,11 @@ final class Session: ObservableObject {
         resetLists()
         favourites = []
         history = []
+        hidden = []
         Store.shared.currentAccountId = nil
         // Otherwise Settings would open again with the next playlist.
         AppNav.shared.showSettings = false
+        AppNav.shared.showProfile = false
     }
 
     private func resetLists() {
@@ -118,7 +126,7 @@ final class Session: ObservableObject {
 
     private func saveData() {
         guard let acc = account else { return }
-        Store.shared.save(AccountData(favourites: favourites, history: history, lastRefresh: lastRefresh), for: acc.id)
+        Store.shared.save(AccountData(favourites: favourites, history: history, lastRefresh: lastRefresh, hidden: hidden), for: acc.id)
     }
 
     // MARK: - Lists
@@ -228,12 +236,13 @@ final class Session: ObservableObject {
 
     func dataSynced(_ accountId: String, _ change: (inout AccountData) -> Void) {
         let open = account?.id == accountId
-        var data = open ? AccountData(favourites: favourites, history: history, lastRefresh: lastRefresh) : Store.shared.load(accountId)
+        var data = open ? AccountData(favourites: favourites, history: history, lastRefresh: lastRefresh, hidden: hidden) : Store.shared.load(accountId)
         change(&data)
         data.history = trimmed(data.history)
         if open {
             favourites = data.favourites
             history = data.history
+            hidden = data.hidden ?? []
         }
         Store.shared.save(data, for: accountId)
     }
@@ -301,6 +310,29 @@ final class Session: ObservableObject {
         } else {
             favourites.insert(item, at: 0)
         }
+        saveData()
+    }
+
+    // MARK: - Hidden from Home
+
+    func isHidden(_ item: StreamItem) -> Bool { hiddenIds.contains(item.uid) }
+
+    /// An episode goes by its series.
+    func isHidden(_ entry: WatchEntry) -> Bool { !hidden.isEmpty && isHidden(item(of: entry)) }
+
+    /// The channel, film or series an entry is about.
+    func item(of entry: WatchEntry) -> StreamItem {
+        if entry.kind == .episode {
+            return StreamItem(id: entry.seriesId ?? entry.streamId, name: entry.seriesName ?? entry.title, icon: entry.image,
+                              categoryId: nil, type: .series, ext: nil, rating: nil, added: nil, year: nil)
+        }
+        return StreamItem(id: entry.streamId, name: entry.title, icon: entry.image, categoryId: nil,
+                          type: entry.kind == .live ? .live : .movie, ext: entry.ext, rating: nil, added: nil, year: nil)
+    }
+
+    func setHidden(_ item: StreamItem, _ hide: Bool) {
+        hidden.removeAll { $0.uid == item.uid }
+        if hide { hidden.insert(item, at: 0) }
         saveData()
     }
 
