@@ -263,6 +263,8 @@ struct HomeRowsView: View {
             }
         }
         .environment(\.editMode, .constant(.active))
+        .scrollContentBackground(.hidden)
+        .screenBackground()
         .navigationTitle(L("home_rows"))
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -301,6 +303,8 @@ struct HiddenTitlesView: View {
                 .buttonStyle(.borderless)
             }
         }
+        .scrollContentBackground(.hidden)
+        .screenBackground()
         .navigationTitle(L("hidden_titles"))
         .navigationBarTitleDisplayMode(.inline)
     }
