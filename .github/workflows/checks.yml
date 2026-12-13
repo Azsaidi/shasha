@@ -22,7 +22,13 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Tests and release build
-        run: gradle testDebugUnitTest assembleRelease --no-daemon
+        # Errors also go to the run's front page, readable without opening the log.
+        run: |
+          set -o pipefail
+          gradle testDebugUnitTest assembleRelease --no-daemon 2>&1 | tee build.log || {
+            grep -E "^e: |FAILED|Error:|went wrong|Exception" -A2 build.log | head -8 | while read -r line; do echo "::error::$line"; done
+            exit 1
+          }
 
   windows:
     runs-on: windows-latest
