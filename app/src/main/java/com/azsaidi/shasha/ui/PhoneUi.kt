@@ -230,6 +230,7 @@ internal fun PhoneHome(
     val top = remember(tab) { PhoneTop() }
     val navigationBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+    val topAndSides = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
     // Each tab starts with its large title showing.
     val scroll = key(tab) { TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState()) }
 
@@ -257,8 +258,9 @@ internal fun PhoneHome(
                     GlassButton(Icons.Filled.Settings, stringResource(R.string.tab_settings)) { onSettings(true) }
                     Spacer(Modifier.width(4.dp))
                 },
-                collapsedHeight = 56.dp,
-                expandedHeight = 112.dp,
+                collapsedHeight = 60.dp,
+                expandedHeight = 114.dp,
+                windowInsets = topAndSides,
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                     scrolledContainerColor = MaterialTheme.colorScheme.background,
@@ -294,6 +296,7 @@ internal fun PhoneHome(
                             GlassButton(Icons.Filled.Close, stringResource(R.string.close)) { onSettings(false) }
                             Spacer(Modifier.width(4.dp))
                         },
+                        windowInsets = topAndSides,
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                     )
                     Box(
