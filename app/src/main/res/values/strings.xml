@@ -35,7 +35,7 @@
     <string name="sort_name">A–Z</string>
     <string name="sort_rating">Top rated</string>
     <string name="refresh_content">Refresh content</string>
-    <string name="no_x_on_account">No %1$s on this account</string>
+    <string name="no_x_on_account">No %1$s in this playlist</string>
     <string name="nothing_matches">Nothing matches</string>
     <string name="try_different">Try a different search or category.</string>
     <string name="add_favourite">Add to favourites</string>
@@ -105,17 +105,17 @@
     <string name="lang_ar">العربية</string>
     <string name="refresh_all">Refresh channels, films and series</string>
     <string name="edit_playlist">Edit playlist details</string>
-    <string name="switch_account">Switch or add account</string>
-    <string name="remove_account">Remove this account</string>
+    <string name="switch_account">Switch or add playlist</string>
+    <string name="remove_account">Remove this playlist</string>
     <string name="remove_account_title">Remove %1$s?</string>
     <string name="remove_account_body">Its login details, favourites and watch history will be deleted from this device.</string>
     <string name="version_line">Shasha %1$s</string>
-    <string name="no_account_open">No account open</string>
-    <string name="choose_account">Choose account</string>
+    <string name="no_account_open">No playlist open</string>
+    <string name="choose_account">Choose a playlist</string>
 
     <!-- Accounts and login -->
-    <string name="accounts">Accounts</string>
-    <string name="add_account">Add account</string>
+    <string name="accounts">Playlists</string>
+    <string name="add_account">Add playlist</string>
     <string name="edit_account">Edit playlist</string>
     <string name="login_subtitle">Sign in with the Xtream Codes details from your IPTV provider.</string>
     <string name="playlist_name">Playlist name</string>
@@ -200,7 +200,7 @@
     <string name="previous">Previous</string>
     <string name="epg_now">Now: %1$s  (%2$s–%3$s)</string>
     <string name="epg_next">Next: %1$s  %2$s</string>
-    <string name="err_stream_refused">The server refused this stream. Your account may be expired or using all its connections.</string>
+    <string name="err_stream_refused">The server refused this stream. Your subscription may be expired or using all its connections.</string>
     <string name="err_stream_network">Couldn’t reach the stream. Check your internet connection.</string>
     <string name="err_stream_format">This stream’s format isn’t supported on this device.</string>
     <string name="err_stream_generic">Can’t play this stream (%1$s).</string>
@@ -213,7 +213,7 @@
     <string name="mark_unwatched">Mark as unwatched</string>
     <string name="open">Open</string>
     <string name="clear_watch_history">Clear watch history</string>
-    <string name="clear_watch_history_body">Continue watching, recently watched channels and saved positions will be removed for this account.</string>
+    <string name="clear_watch_history_body">Continue watching, recently watched channels and saved positions will be removed for this playlist.</string>
     <string name="clear_search_history">Clear search history</string>
     <string name="clear_search_history_body">Your recent searches will be removed.</string>
     <string name="history_cleared">Watch history cleared</string>
@@ -253,7 +253,7 @@
     <string name="split_full">Split screen already has 4 streams</string>
     <string name="split_banner">Split screen: %1$d selected</string>
     <string name="watch">Watch</string>
-    <string name="split_connections">Your account allows %1$s stream(s) at a time, so some windows may not play.</string>
+    <string name="split_connections">Your subscription allows %1$s stream(s) at a time, so some windows may not play.</string>
     <string name="split_hint">OK: full screen · Hold OK: remove</string>
     <string name="split_removed">Removed from split screen</string>
     <string name="split_short">Split</string>
@@ -319,16 +319,14 @@
     <string name="sound_hint">Changes apply as you move them and are saved for this series, film or channel.</string>
     <string name="sort_fav_newest">Recently favourited</string>
     <string name="sort_fav_oldest">First favourited</string>
-    <string name="home_rows">Home screen rows</string>
-    <string name="home_rows_hint">Choose the order of the rows on Home.</string>
-    <string name="arrange_home_rows">Arrange Home rows</string>
+    <string name="home_rows">Rows on Home</string>
+    <string name="home_rows_hint">Choose which rows Home shows, and their order.</string>
+    <string name="arrange_home_rows">Choose and arrange rows</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
-    <string name="reset_order">Reset order</string>
-    <string name="settings_account">Account</string>
+    <string name="reset_order">Reset</string>
     <string name="settings_playback">Playback</string>
     <string name="settings_library">Channels, films &amp; series</string>
-    <string name="settings_updates">Updates</string>
     <string name="auto_check_updates">Check for updates automatically</string>
     <string name="auto_check_updates_desc">Looks for a new version when you open Shasha, every few hours at most.</string>
     <string name="auto_install_updates">Install updates automatically</string>
@@ -374,4 +372,13 @@
     <string name="cloud_err_no_mail">Reset emails can’t be sent to this address yet</string>
     <string name="cloud_err_busy">Too many tries. Wait a little and try again.</string>
     <string name="cloud_err_server">The account server had a problem (code %1$s). Try again later.</string>
+    <string name="settings_playlists">Playlists</string>
+    <string name="settings_home">Home screen</string>
+    <string name="settings_about">About</string>
+    <string name="hide_from_home">Hide from Home</string>
+    <string name="show_on_home">Show on Home</string>
+    <string name="hidden_from_home">%1$s is hidden from Home. Bring it back in Settings.</string>
+    <string name="shown_on_home">%1$s is back on Home</string>
+    <string name="hidden_titles">Hidden from Home</string>
+    <string name="hide_hint">To hide one film, series or channel from Home, press and hold it.</string>
 </resources>

@@ -27,7 +27,10 @@ public static class ItemActions
         }
     }
 
-    public static ContextMenu Menu(StreamItem item, IReadOnlyList<StreamItem>? channelList = null)
+    /// <summary>The same options for a card on Home, where it can be hidden.</summary>
+    public static ContextMenu HomeMenu(StreamItem item, IReadOnlyList<StreamItem>? channelList = null) => Menu(item, channelList, onHome: true);
+
+    public static ContextMenu Menu(StreamItem item, IReadOnlyList<StreamItem>? channelList = null, bool onHome = false)
     {
         var fav = Session.IsFavourite(item);
         var entries = new List<(string, string, Action)?>();
@@ -52,6 +55,8 @@ public static class ItemActions
         }
         entries.Add(null);
         entries.Add((fav ? "\uE735" : "\uE734", fav ? L("remove_favourite") : L("add_favourite"), () => Session.ToggleFavourite(item)));
+        var hidden = Session.IsHidden(item);
+        if (onHome || hidden) entries.Add(HideEntry(item, hidden));
         return Kit.Menu(entries.ToArray());
     }
 
@@ -62,7 +67,11 @@ public static class ItemActions
         _ = Playback.Resume(entry);
     }
 
-    public static ContextMenu Menu(WatchEntry entry)
+    static (string, string, Action) HideEntry(StreamItem item, bool hidden) =>
+        (hidden ? "\uE7B3" : "\uED1A", L(hidden ? "show_on_home" : "hide_from_home"), () => Session.SetHidden(item, !hidden));
+
+    /// <summary>For a Continue watching card or a recent channel on Home.</summary>
+    public static ContextMenu HomeMenu(WatchEntry entry)
     {
         var entries = new List<(string, string, Action)?>
         {
@@ -103,6 +112,7 @@ public static class ItemActions
             entries.Add(null);
             entries.Add(("\uE711", L("remove_from_recent"), () => Session.RemoveFromHistory(entry)));
         }
+        entries.Add(HideEntry(Session.ItemOf(entry), Session.IsHidden(entry)));
         return Kit.Menu(entries.ToArray());
     }
 

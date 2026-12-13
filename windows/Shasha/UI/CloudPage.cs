@@ -29,7 +29,11 @@ public sealed class CloudForm : UserControl
         _back = back;
         _email.Text = Cloud.Email ?? "";
         foreach (var box in new Control[] { _email, _code, _password })
+        {
+            // These read left to right, in Arabic too.
+            box.FlowDirection = FlowDirection.LeftToRight;
             box.KeyDown += (_, e) => { if (e.Key == Key.Enter) Submit(); };
+        }
         Show(signUp ? Mode.SignUp : Mode.SignIn);
         Loaded += (_, _) => ((Control)(_email.Text.Length == 0 ? _email : _password)).Focus();
     }
@@ -59,6 +63,9 @@ public sealed class CloudForm : UserControl
 
         var form = Kit.Column(10);
         void Add(UIElement e) => form.Children.Add(Spaced(e));
+        var logo = Kit.Logo(56);
+        logo.HorizontalAlignment = HorizontalAlignment.Left;
+        Add(logo);
         Add(Kit.Text(mode is Mode.SignIn or Mode.SignUp ? L("cloud_account") : L("cloud_forgot").TrimEnd('?', '؟'), "H2"));
         Add(Kit.Text(message ?? (mode == Mode.Forgot ? L("cloud_forgot_body") : L("cloud_intro")), "Caption", wrap: true));
         Add(Label(L("cloud_email")));
@@ -173,6 +180,84 @@ public sealed class CloudPage : Page
             Width = 440, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 40, 0, 40),
         };
         Content = new ScrollViewer { Content = form, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    }
+
+    public override string Title => L("cloud_account");
+}
+
+/// <summary>The Shasha account: who's signed in, syncing, signing out. In Settings and on its own page.</summary>
+public sealed class CloudPanel : UserControl
+{
+    readonly StackPanel _rows = new();
+
+    public CloudPanel()
+    {
+        Content = Kit.Card(_rows, padding: 10);
+        Loaded += (_, _) => { Cloud.Changed -= Build; Cloud.Changed += Build; Build(); };
+        Unloaded += (_, _) => Cloud.Changed -= Build;
+        Build();
+    }
+
+    void Build()
+    {
+        _rows.Children.Clear();
+        if (Cloud.Email is not { } email)
+        {
+            var intro = Kit.Text(L("cloud_intro"), "Caption", wrap: true);
+            intro.Margin = new Thickness(10, 4, 10, 6);
+            _rows.Children.Add(intro);
+            _rows.Children.Add(Kit.SettingRow("\uE77B", L("cloud_sign_in"), null, () => MainWindow.Push(new CloudPage(false))));
+            _rows.Children.Add(Kit.SettingRow("\uE8FA", L("cloud_sign_up"), null, () => MainWindow.Push(new CloudPage(true))));
+            return;
+        }
+        _rows.Children.Add(SettingsPage.Info("\uE77B", L("cloud_email"), email));
+        if (Cloud.Status == CloudStatus.Ended)
+            _rows.Children.Add(Kit.SettingRow("\uE7BA", L("cloud_sign_in"), L("cloud_ended"), () => MainWindow.Push(new CloudPage(false))));
+        else
+            _rows.Children.Add(Kit.SettingRow("\uE895", L("cloud_sync_now"), Cloud.Status switch
+            {
+                CloudStatus.Syncing => L("cloud_syncing"),
+                CloudStatus.Offline => L("cloud_offline"),
+                _ => Cloud.LastSync is { } at ? L("cloud_synced", at.ToString("g", L10n.Culture)) : null,
+            }, async () => { try { await Cloud.SyncNow(); } catch (Exception e) { Toast.Show(Cloud.Friendly(e)); } }));
+        _rows.Children.Add(Kit.SettingRow("\uF3B1", L("cloud_sign_out"), null, () =>
+        {
+            var menu = Kit.Menu(
+                ("\uE73E", L("cloud_keep_here"), () => _ = Cloud.SignOut(false)),
+                ("\uE74D", L("cloud_remove_here"), () => _ = Cloud.SignOut(true)));
+            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+            menu.IsOpen = true;
+        }));
+        if (Cloud.Status == CloudStatus.Ended) return;
+        var delete = Kit.SettingRow("\uE74D", L("cloud_delete"), null, async () =>
+        {
+            if (!Kit.Confirm(L("cloud_delete"), L("cloud_delete_body"), L("cloud_delete"), danger: true)) return;
+            try
+            {
+                await Cloud.DeleteAccount();
+                Toast.Show(L("cloud_deleted"));
+            }
+            catch (Exception e) { Toast.Show(Cloud.Friendly(e)); }
+        });
+        delete.Foreground = Kit.Brush("Danger");
+        _rows.Children.Add(delete);
+    }
+}
+
+/// <summary>The account page behind the button at the top right.</summary>
+public sealed class ProfilePage : Page
+{
+    public ProfilePage()
+    {
+        var logo = Kit.Logo(72);
+        logo.HorizontalAlignment = HorizontalAlignment.Left;
+        var title = Kit.Text(L("cloud_account"), "H1");
+        title.Margin = new Thickness(0, 14, 0, 18);
+        var col = new StackPanel { MaxWidth = 560, Margin = new Thickness(32, 28, 32, 40) };
+        col.Children.Add(logo);
+        col.Children.Add(title);
+        col.Children.Add(new CloudPanel());
+        Content = new ScrollViewer { Content = col, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
 
     public override string Title => L("cloud_account");

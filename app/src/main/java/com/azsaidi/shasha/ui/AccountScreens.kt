@@ -3,7 +3,6 @@ package com.azsaidi.shasha.ui
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -30,7 +29,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -63,7 +61,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -73,6 +70,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import com.azsaidi.shasha.R
 import com.azsaidi.shasha.data.Account
 import com.azsaidi.shasha.data.AuthInfo
@@ -162,11 +160,7 @@ fun LoginScreen(
             ) {
                 Spacer(Modifier.height(if (canGoBack) 0.dp else 32.dp))
                 if (editing == null) {
-                    Image(
-                        painter = painterResource(R.drawable.ic_logo),
-                        contentDescription = null,
-                        modifier = Modifier.size(120.dp),
-                    )
+                    AppLogo(Modifier.size(88.dp))
                     Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 }
                 Text(
@@ -354,7 +348,7 @@ fun AccountsScreen(
                     supportingContent = {
                         Text("${account.username} · ${account.server}", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     },
-                    leadingContent = { Icon(Icons.Filled.AccountCircle, contentDescription = null) },
+                    leadingContent = { Icon(Icons.AutoMirrored.Filled.PlaylistPlay, contentDescription = null) },
                     trailingContent = {
                         Row {
                             IconButton(

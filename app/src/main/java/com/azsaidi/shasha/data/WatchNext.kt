@@ -76,9 +76,9 @@ object WatchNext {
         pending = scope.launch {
             if (wait > 0) delay(wait)
             val accountId = Session.account?.id
-            val entries = if (accountId == null) emptyList() else Session.continueWatching().take(MAX)
+            val entries = if (accountId == null) emptyList() else Session.continueWatching().filterNot(Session::isHidden).take(MAX)
             // Favourites follow, in the app's order, except ones already in Continue watching.
-            val favourites = if (accountId == null) emptyList() else Session.favorites.toList().sortedFavourites().filter { f ->
+            val favourites = if (accountId == null) emptyList() else Session.favorites.filterNot(Session::isHidden).sortedFavourites().filter { f ->
                 entries.none { e ->
                     (f.type == ContentType.MOVIE && e.kind == WatchKind.MOVIE && e.streamId == f.id) ||
                         (f.type == ContentType.SERIES && e.kind == WatchKind.EPISODE && e.seriesId == f.id)

@@ -7,7 +7,7 @@ import androidx.compose.runtime.setValue
 import com.azsaidi.shasha.R
 import java.text.Collator
 
-/** The rows on the Home tab. The order is chosen in Settings. */
+/** The rows on the Home tab. Which ones show, and their order, is chosen in Settings. */
 enum class HomeRow(@StringRes val title: Int) {
     CONTINUE(R.string.continue_watching),
     FAVOURITE_CHANNELS(R.string.favourite_channels),
@@ -33,13 +33,20 @@ object HomeLayout {
     var rows by mutableStateOf(load())
         private set
 
+    /** Rows the person doesn't want on Home. */
+    var hidden by mutableStateOf(rowsOf(Store.homeHidden).toSet())
+        private set
+
     var favouriteSort by mutableStateOf(
         FavouriteSort.entries.firstOrNull { it.name == Store.favouriteSort } ?: FavouriteSort.NAME,
     )
         private set
 
+    /** "CONTINUE,NEW_MOVIES" → the rows. */
+    fun rowsOf(text: String): List<HomeRow> = text.split(',').mapNotNull { name -> HomeRow.entries.firstOrNull { it.name == name } }
+
     private fun load(): List<HomeRow> {
-        val saved = Store.homeRows?.split(',')?.mapNotNull { name -> HomeRow.entries.firstOrNull { it.name == name } }.orEmpty()
+        val saved = rowsOf(Store.homeRows.orEmpty())
         // Rows added in later versions go to the end of a saved order.
         return (saved + DEFAULT_ROWS).distinct()
     }
@@ -55,7 +62,20 @@ object HomeLayout {
         save(list)
     }
 
-    fun reset() = save(DEFAULT_ROWS)
+    fun show(row: HomeRow, shown: Boolean) = hiddenSynced(if (shown) hidden - row else hidden + row)
+
+    /** Also for a choice made on another device. */
+    fun hiddenSynced(rows: Set<HomeRow>) {
+        hidden = rows
+        Store.homeHidden = hiddenText
+    }
+
+    val hiddenText: String get() = HomeRow.entries.filter { it in hidden }.joinToString(",") { it.name }
+
+    fun reset() {
+        save(DEFAULT_ROWS)
+        hiddenSynced(emptySet())
+    }
 
     /** The order chosen on another device. */
     fun rowsSynced(list: List<HomeRow>) = save((list + DEFAULT_ROWS).distinct())

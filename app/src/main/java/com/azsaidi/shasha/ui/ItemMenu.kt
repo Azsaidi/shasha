@@ -41,6 +41,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import com.azsaidi.shasha.R
 import com.azsaidi.shasha.data.ContentType
 import com.azsaidi.shasha.data.Episode
@@ -145,11 +147,31 @@ private fun favouriteAction(context: Context, item: StreamItem, onRemoved: (() -
     }
 }
 
+/** "Hide from Home", or "Show on Home" for something hidden. [onHidden] runs just before it leaves the row. */
+private fun hideAction(context: Context, item: StreamItem, onHidden: (() -> Unit)? = null): MenuAction {
+    val hidden = Session.isHidden(item)
+    return MenuAction(
+        context.getString(if (hidden) R.string.show_on_home else R.string.hide_from_home),
+        if (hidden) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+    ) {
+        if (!hidden) onHidden?.invoke()
+        Session.setHidden(item, !hidden)
+        toast(context, context.getString(if (hidden) R.string.shown_on_home else R.string.hidden_from_home, item.name))
+    }
+}
+
 /**
  * Options for a channel, film or series from any list. [onUnfavourite] runs when it's taken out of
- * favourites (a favourites list moves the remote's focus to the neighbour).
+ * favourites (a favourites list moves the remote's focus to the neighbour). [onHidden] is for lists on
+ * Home, where an item can be hidden: it runs just before that.
  */
-fun showStreamItemMenu(context: Context, item: StreamItem, onOpen: (() -> Unit)?, onUnfavourite: (() -> Unit)? = null) {
+fun showStreamItemMenu(
+    context: Context,
+    item: StreamItem,
+    onOpen: (() -> Unit)?,
+    onUnfavourite: (() -> Unit)? = null,
+    onHidden: (() -> Unit)? = null,
+) {
     val actions = ArrayList<MenuAction>()
     when (item.type) {
         ContentType.LIVE -> if (onOpen != null) {
@@ -203,6 +225,7 @@ fun showStreamItemMenu(context: Context, item: StreamItem, onOpen: (() -> Unit)?
             }
         }
     }
+    if (onHidden != null || Session.isHidden(item)) actions.add(hideAction(context, item, onHidden))
     ItemMenu.show(item.name, actions)
 }
 
@@ -325,6 +348,7 @@ fun showHistoryMenu(
             })
         }
     }
+    actions.add(hideAction(context, Session.itemOf(entry), removed))
     ItemMenu.show(entry.title, actions)
 }
 

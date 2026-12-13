@@ -150,6 +150,7 @@ fun HomePage(onOpen: (StreamItem, List<StreamItem>) -> Unit) {
                 IconButton(onClick = { refreshContent() }, modifier = Modifier.focusRing(CircleShape)) {
                     Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.refresh_content))
                 }
+                ProfileButton()
             }
         }
 
@@ -192,15 +193,16 @@ private fun HomeShelves(
 
     // Reading the state lists here makes the page update as soon as something is watched.
     val history = Session.history.toList()
-    val continueWatching = remember(history) { Session.continueWatching() }
-    val recentChannels = remember(history) { Session.recentChannels() }
+    val hidden = Session.hidden.toList()
+    val continueWatching = remember(history, hidden) { Session.continueWatching().filterNot(Session::isHidden) }
+    val recentChannels = remember(history, hidden) { Session.recentChannels().filterNot(Session::isHidden) }
     val sort = HomeLayout.favouriteSort
-    val favorites = Session.favorites.toList().sortedFavourites(sort)
+    val favorites = Session.favorites.filterNot(Session::isHidden).sortedFavourites(sort)
     val favoriteChannels = favorites.filter { it.type == ContentType.LIVE }
     val favoriteVod = favorites.filter { it.type != ContentType.LIVE }
-    val newMovies = remember(movies) { movies.filter { (it.added ?: 0) > 0 }.sortedByDescending { it.added }.take(20) }
-    val newSeries = remember(series) { series.filter { (it.added ?: 0) > 0 }.sortedByDescending { it.added }.take(20) }
-    val rows = HomeLayout.rows
+    val newMovies = remember(movies, hidden) { movies.filter { (it.added ?: 0) > 0 && !Session.isHidden(it) }.sortedByDescending { it.added }.take(20) }
+    val newSeries = remember(series, hidden) { series.filter { (it.added ?: 0) > 0 && !Session.isHidden(it) }.sortedByDescending { it.added }.take(20) }
+    val rows = HomeLayout.rows.filterNot { it in HomeLayout.hidden }
 
     LazyColumn(Modifier.fillMaxSize().upExitTo(upTarget).pageTop(), contentPadding = PaddingValues(bottom = 24.dp + LocalTabBarRoom.current)) {
         item { ExpiryBanner() }
@@ -288,6 +290,7 @@ private fun HomeShelves(
                                         onOpen(item, favoriteChannels)
                                     },
                                     onUnfavourite = { memory.moveTo(neighbourKey(keys, key)) },
+                                    onHidden = { memory.moveTo(neighbourKey(keys, key)) },
                                 )
                             },
                         )
@@ -304,6 +307,7 @@ private fun HomeShelves(
                             Modifier.width(118.dp),
                             memory,
                             onUnfavourite = { memory.moveTo(neighbourKey(keys, "${item.type.name}-${item.id}")) },
+                            onHidden = { memory.moveTo(neighbourKey(keys, "${item.type.name}-${item.id}")) },
                         ) { onOpen(item, favoriteVod) }
                     }
                 }
@@ -312,7 +316,12 @@ private fun HomeShelves(
             HomeRow.NEW_MOVIES -> if (newMovies.isNotEmpty()) {
                 shelf(R.string.new_movies) {
                     items(newMovies) { item ->
-                        PosterCard(item, Modifier.width(118.dp), memory) { onOpen(item, newMovies) }
+                        PosterCard(
+                            item,
+                            Modifier.width(118.dp),
+                            memory,
+                            onHidden = { memory.moveTo(neighbourKey(newMovies.map { "${it.type.name}-${it.id}" }, "${item.type.name}-${item.id}")) },
+                        ) { onOpen(item, newMovies) }
                     }
                 }
             }
@@ -320,7 +329,12 @@ private fun HomeShelves(
             HomeRow.NEW_SERIES -> if (newSeries.isNotEmpty()) {
                 shelf(R.string.new_series) {
                     items(newSeries) { item ->
-                        PosterCard(item, Modifier.width(118.dp), memory) { onOpen(item, newSeries) }
+                        PosterCard(
+                            item,
+                            Modifier.width(118.dp),
+                            memory,
+                            onHidden = { memory.moveTo(neighbourKey(newSeries.map { "${it.type.name}-${it.id}" }, "${item.type.name}-${item.id}")) },
+                        ) { onOpen(item, newSeries) }
                     }
                 }
             }

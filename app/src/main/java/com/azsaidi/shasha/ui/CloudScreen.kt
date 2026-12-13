@@ -62,6 +62,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.res.painterResource
 import com.azsaidi.shasha.R
 import com.azsaidi.shasha.data.Cloud
 import com.azsaidi.shasha.data.CloudStatus
@@ -69,6 +74,69 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
+
+/** The app's own icon. */
+@Composable
+internal fun AppLogo(modifier: Modifier) {
+    Image(painterResource(R.drawable.ic_app_logo), contentDescription = null, modifier = modifier)
+}
+
+/** Opens the Shasha account: its page, or signing in. */
+internal val LocalOpenProfile = staticCompositionLocalOf<() -> Unit> { {} }
+
+/** Whether the account is signed in and syncing (its button is coloured then). */
+internal val cloudSignedIn: Boolean get() = Cloud.email != null && Cloud.status != CloudStatus.ENDED
+
+/** TV: the Shasha account, at the top right of every page. */
+@Composable
+internal fun ProfileButton() {
+    val open = LocalOpenProfile.current
+    IconButton(onClick = open, modifier = Modifier.focusRing(CircleShape)) {
+        Icon(
+            Icons.Filled.AccountCircle,
+            contentDescription = stringResource(R.string.cloud_account),
+            tint = if (cloudSignedIn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+/** The account page behind the profile button. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ProfileScreen(onBack: () -> Unit, onCloud: (signUp: Boolean) -> Unit) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {},
+                navigationIcon = {
+                    IconButton(onClick = onBack, modifier = Modifier.focusRing(CircleShape)) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier
+                .padding(padding)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(Modifier.widthIn(max = 480.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                AppLogo(Modifier.size(72.dp).align(Alignment.CenterHorizontally))
+                Text(
+                    stringResource(R.string.cloud_account),
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
+                CloudSettings(onCloud)
+            }
+        }
+    }
+}
 
 private enum class CloudMode { SIGN_IN, SIGN_UP, FORGOT, CODE }
 
@@ -168,6 +236,7 @@ fun CloudScreen(signUp: Boolean, onBack: () -> Unit, onDone: () -> Unit) {
                 .widthIn(max = 480.dp)
                 .fillMaxWidth()
             val shape = RoundedCornerShape(14.dp)
+            AppLogo(Modifier.size(72.dp))
             Text(
                 note ?: stringResource(if (mode == CloudMode.FORGOT) R.string.cloud_forgot_body else R.string.cloud_intro),
                 style = MaterialTheme.typography.bodyMedium,
@@ -276,8 +345,12 @@ fun CloudScreen(signUp: Boolean, onBack: () -> Unit, onDone: () -> Unit) {
 internal fun CloudIntroCard(onOpen: (signUp: Boolean) -> Unit, modifier: Modifier = Modifier) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh), modifier = modifier) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.cloud_account), style = MaterialTheme.typography.titleMedium)
-            val signedIn = Cloud.email != null && Cloud.status != CloudStatus.ENDED
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AppLogo(Modifier.size(32.dp))
+                Spacer(Modifier.width(12.dp))
+                Text(stringResource(R.string.cloud_account), style = MaterialTheme.typography.titleMedium)
+            }
+            val signedIn = cloudSignedIn
             Text(
                 if (signedIn) Cloud.email.orEmpty() else stringResource(R.string.cloud_intro),
                 style = MaterialTheme.typography.bodyMedium,
@@ -297,7 +370,7 @@ private fun CloudSignInButtons(onOpen: (signUp: Boolean) -> Unit) {
     }
 }
 
-/** The Shasha account section in Settings. */
+/** The Shasha account: who's signed in, syncing, signing out. In Settings (under its heading) and on its own page. */
 @Composable
 internal fun CloudSettings(onOpen: (signUp: Boolean) -> Unit) {
     val context = LocalContext.current
@@ -306,7 +379,6 @@ internal fun CloudSettings(onOpen: (signUp: Boolean) -> Unit) {
     var signingOut by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
 
-    SettingsHeader(stringResource(R.string.cloud_account))
     val email = Cloud.email
     if (email == null || Cloud.status == CloudStatus.ENDED) {
         Text(

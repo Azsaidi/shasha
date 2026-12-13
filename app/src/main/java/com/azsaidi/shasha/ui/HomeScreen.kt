@@ -7,7 +7,6 @@ import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -133,7 +132,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -143,6 +141,9 @@ import com.azsaidi.shasha.BuildConfig
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.filled.SystemUpdate
 import com.azsaidi.shasha.data.Updater
+import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import com.azsaidi.shasha.R
 import com.azsaidi.shasha.data.Category
 import com.azsaidi.shasha.data.ContentType
@@ -224,7 +225,8 @@ fun HomeScreen(
     onEditAccount: (String) -> Unit,
     onAccountRemoved: () -> Unit,
     onCloud: (signUp: Boolean) -> Unit,
-) {
+    onProfile: () -> Unit,
+) = CompositionLocalProvider(LocalOpenProfile provides onProfile) {
     val context = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(HomeTab.HOME) }
     val holder = rememberSaveableStateHolder()
@@ -300,6 +302,18 @@ fun HomeScreen(
             }
             RefreshBanner()
             SplitScreenBanner()
+            // Pages without a row of buttons at the top.
+            if (isTv && (tab == HomeTab.SETTINGS || tab == HomeTab.DOWNLOADS || (tab == HomeTab.FAVOURITES && Session.favorites.isEmpty()))) {
+                Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(tab.label),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ProfileButton()
+                }
+            }
             Box(
                 Modifier
                     .weight(1f)
@@ -350,11 +364,7 @@ fun HomeScreen(
                         .focusProperties { enter = { railFocus } }
                         .focusGroup(),
                     header = {
-                        Image(
-                            painter = painterResource(R.drawable.ic_logo),
-                            contentDescription = null,
-                            modifier = Modifier.size(56.dp),
-                        )
+                        AppLogo(Modifier.size(48.dp))
                     },
                 ) {
                     Spacer(Modifier.weight(1f))
@@ -679,7 +689,8 @@ private fun Browser(
                 categoryId = it
                 scrollTop()
             }
-        } else LazyRow(
+        } else Row(Modifier.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) { LazyRow(
+            Modifier.weight(1f),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -737,6 +748,8 @@ private fun Browser(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+            ProfileButton()
         }
 
         if (filtered.isEmpty()) {
@@ -1160,6 +1173,7 @@ internal fun PosterCard(
     modifier: Modifier = Modifier,
     memory: FocusMemory? = null,
     onUnfavourite: (() -> Unit)? = null,
+    onHidden: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -1184,6 +1198,7 @@ internal fun PosterCard(
                             onClick()
                         },
                         onUnfavourite = onUnfavourite,
+                        onHidden = onHidden,
                     )
                 },
             )
@@ -1264,6 +1279,10 @@ private fun FavouritesTab(onOpen: (StreamItem, List<StreamItem>) -> Unit) {
                     .focusRequester(sortFocus)
                     .focusRing(RoundedCornerShape(8.dp)),
             )
+            if (isTv) {
+                Spacer(Modifier.weight(1f))
+                ProfileButton()
+            }
         }
         LazyColumn(
             Modifier.fillMaxSize().upExitTo(if (isTv) sortFocus else null).pageTop(),
@@ -1370,7 +1389,7 @@ internal fun <T> ChoiceDialog(
 }
 
 /**
- * Arrange the Home rows: each row with Move up / Move down. Focus stays on the button that was
+ * The Home rows: shown or not, with Move up / Move down. Focus stays on the button that was
  * pressed as the row moves, so a row can be walked up or down with repeated presses.
  */
 @Composable
@@ -1381,7 +1400,7 @@ private fun HomeRowsDialog(onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.home_rows)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     stringResource(R.string.home_rows_hint),
                     style = MaterialTheme.typography.bodySmall,
@@ -1396,18 +1415,30 @@ private fun HomeRowsDialog(onDismiss: () -> Unit) {
                                 .padding(vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                "${index + 1}.  " + stringResource(row.title),
-                                modifier = Modifier.weight(1f),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            val shown = row !in HomeLayout.hidden
+                            Row(
+                                Modifier
+                                    .weight(1f)
+                                    .then(if (index == 0) Modifier.focusRequester(firstFocus) else Modifier)
+                                    .focusRing(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .toggleable(shown, role = Role.Checkbox) { HomeLayout.show(row, it) }
+                                    .padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(checked = shown, onCheckedChange = null)
+                                Spacer(Modifier.width(12.dp))
+                                Text(
+                                    stringResource(row.title),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = if (shown) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                             IconButton(
                                 onClick = { HomeLayout.move(row, -1) },
                                 enabled = index > 0,
-                                modifier = Modifier
-                                    .then(if (index == 0) Modifier else if (index == 1) Modifier.focusRequester(firstFocus) else Modifier)
-                                    .focusRing(CircleShape),
+                                modifier = Modifier.focusRing(CircleShape),
                             ) {
                                 Icon(Icons.Filled.ArrowUpward, contentDescription = stringResource(R.string.move_up))
                             }
@@ -1435,6 +1466,57 @@ private fun HomeRowsDialog(onDismiss: () -> Unit) {
         },
     )
     LaunchedEffect(Unit) { runCatching { firstFocus.requestFocus() } }
+}
+
+/** Titles kept off Home, each with a button that brings it back. */
+@Composable
+private fun HiddenTitlesDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val items = Session.hidden.toList()
+    LaunchedEffect(items.isEmpty()) { if (items.isEmpty()) onDismiss() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.hidden_titles)) },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                items(items, key = { "${it.type}-${it.id}" }) { item ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(item.name, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.width(8.dp))
+                        IconButton(
+                            onClick = {
+                                Session.setHidden(item, false)
+                                Toast.makeText(context, context.getString(R.string.shown_on_home, item.name), Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.focusRing(CircleShape),
+                        ) {
+                            Icon(Icons.Filled.Visibility, contentDescription = stringResource(R.string.show_on_home))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.focusRing(RoundedCornerShape(20.dp))) {
+                Text(stringResource(R.string.close))
+            }
+        },
+    )
+}
+
+/** A button as wide as the settings page. */
+@Composable
+private fun SettingButton(icon: ImageVector, text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, modifier = modifier.fillMaxWidth().focusRing(ButtonShape)) {
+        Icon(icon, contentDescription = null)
+        Spacer(Modifier.width(8.dp))
+        Text(text)
+    }
+}
+
+@Composable
+private fun SettingHint(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
@@ -1481,6 +1563,7 @@ private fun SettingsTab(
     var autoRefresh by remember { mutableIntStateOf(Store.autoRefreshDays) }
     var confirmClearSearches by remember { mutableStateOf(false) }
     var arrangeRows by remember { mutableStateOf(false) }
+    var showHidden by remember { mutableStateOf(false) }
     var autoCheckUpdates by remember { mutableStateOf(Store.autoCheckUpdates) }
     var autoInstallUpdates by remember { mutableStateOf(Store.autoInstallUpdates) }
     var downloadWhileWatching by remember { mutableStateOf(Store.downloadWhileWatching) }
@@ -1493,19 +1576,14 @@ private fun SettingsTab(
             .padding(bottom = LocalTabBarRoom.current),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Account
-        SettingsHeader(stringResource(R.string.settings_account))
-        OutlinedButton(onClick = { onEditAccount(account.id) }, modifier = Modifier.fillMaxWidth().pageTop().focusRing(ButtonShape)) {
-            Icon(Icons.Filled.Edit, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.edit_playlist))
+        // The same sections, in the same order, as the iPhone and Windows apps.
+        // (The remote comes in from the side menu to the first one.)
+        Column(Modifier.fillMaxWidth().pageTop().focusGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SettingsHeader(stringResource(R.string.cloud_account))
+            CloudSettings(onCloud)
         }
 
-        OutlinedButton(onClick = onSwitchAccount, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) {
-            Icon(Icons.Filled.SwapHoriz, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.switch_account))
-        }
+        SettingsHeader(stringResource(R.string.settings_playlists))
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
             modifier = Modifier.fillMaxWidth(),
@@ -1551,53 +1629,25 @@ private fun SettingsTab(
                 }
             }
         }
-
-
-        CloudSettings(onCloud)
-
-        // Playback
-        SettingsHeader(stringResource(R.string.settings_playback))
-        Text(stringResource(R.string.live_format), style = MaterialTheme.typography.titleSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("auto" to stringResource(R.string.format_auto), "ts" to "TS", "m3u8" to "HLS").forEach { (value, label) ->
-                FilterChip(
-                    selected = format == value,
-                    onClick = {
-                        format = value
-                        Store.liveFormat = value
-                    },
-                    label = { Text(label) },
-                    modifier = Modifier.focusRing(RoundedCornerShape(8.dp)),
-                )
-            }
+        SettingButton(Icons.Filled.Edit, stringResource(R.string.edit_playlist)) { onEditAccount(account.id) }
+        SettingButton(Icons.Filled.SwapHoriz, stringResource(R.string.switch_account)) { onSwitchAccount() }
+        TextButton(
+            onClick = { confirmRemove = true },
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            modifier = Modifier.fillMaxWidth().focusRing(ButtonShape),
+        ) {
+            Icon(Icons.Filled.Delete, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.remove_account))
         }
-        Text(
-            stringResource(R.string.live_format_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
 
-        SettingSwitch(
-            title = stringResource(R.string.auto_pip),
-            description = stringResource(R.string.auto_pip_desc),
-            checked = autoPip,
-            onChange = {
-                autoPip = it
-                Store.autoPip = it
-            },
-        )
-        SettingSwitch(
-            title = stringResource(R.string.download_while_watching),
-            description = stringResource(R.string.download_while_watching_desc),
-            checked = downloadWhileWatching,
-            onChange = {
-                downloadWhileWatching = it
-                Store.downloadWhileWatching = it
-            },
-        )
+        SettingsHeader(stringResource(R.string.settings_home))
+        SettingButton(Icons.Filled.ViewAgenda, stringResource(R.string.arrange_home_rows)) { arrangeRows = true }
+        if (Session.hidden.isNotEmpty()) {
+            SettingButton(Icons.Filled.VisibilityOff, stringResource(R.string.hidden_titles) + " (${Session.hidden.size})") { showHidden = true }
+        }
+        SettingHint(stringResource(R.string.hide_hint))
 
-
-        // Channels, films and series
         SettingsHeader(stringResource(R.string.settings_library))
         SettingSwitch(
             title = stringResource(R.string.hide_adult),
@@ -1624,23 +1674,53 @@ private fun SettingsTab(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        SettingButton(Icons.Filled.Refresh, stringResource(R.string.refresh_all)) { refreshContent() }
 
-        OutlinedButton(onClick = { refreshContent() }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) {
-            Icon(Icons.Filled.Refresh, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.refresh_all))
+        SettingsHeader(stringResource(R.string.settings_playback))
+        Text(stringResource(R.string.live_format), style = MaterialTheme.typography.titleSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("auto" to stringResource(R.string.format_auto), "ts" to "TS", "m3u8" to "HLS").forEach { (value, label) ->
+                FilterChip(
+                    selected = format == value,
+                    onClick = {
+                        format = value
+                        Store.liveFormat = value
+                    },
+                    label = { Text(label) },
+                    modifier = Modifier.focusRing(RoundedCornerShape(8.dp)),
+                )
+            }
         }
+        Text(
+            stringResource(R.string.live_format_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        SettingSwitch(
+            title = stringResource(R.string.auto_pip),
+            description = stringResource(R.string.auto_pip_desc),
+            checked = autoPip,
+            onChange = {
+                autoPip = it
+                Store.autoPip = it
+            },
+        )
 
-        // Home screen
-        SettingsHeader(stringResource(R.string.home_rows))
-        OutlinedButton(onClick = { arrangeRows = true }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) {
-            Icon(Icons.Filled.ViewAgenda, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.arrange_home_rows))
-        }
+        SettingsHeader(stringResource(R.string.tab_downloads))
+        SettingSwitch(
+            title = stringResource(R.string.download_while_watching),
+            description = stringResource(R.string.download_while_watching_desc),
+            checked = downloadWhileWatching,
+            onChange = {
+                downloadWhileWatching = it
+                Store.downloadWhileWatching = it
+            },
+        )
 
+        SettingsHeader(stringResource(R.string.history_section))
+        SettingButton(Icons.Filled.History, stringResource(R.string.clear_watch_history)) { confirmClearHistory = true }
+        SettingButton(Icons.Filled.Search, stringResource(R.string.clear_search_history)) { confirmClearSearches = true }
 
-        // Language
         SettingsHeader(stringResource(R.string.language))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(
@@ -1662,23 +1742,7 @@ private fun SettingsTab(
             }
         }
 
-
-        // History
-        SettingsHeader(stringResource(R.string.history_section))
-        OutlinedButton(onClick = { confirmClearHistory = true }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) {
-            Icon(Icons.Filled.History, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.clear_watch_history))
-        }
-        OutlinedButton(onClick = { confirmClearSearches = true }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) {
-            Icon(Icons.Filled.Search, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.clear_search_history))
-        }
-
-
-        // Updates
-        SettingsHeader(stringResource(R.string.settings_updates))
+        SettingsHeader(stringResource(R.string.settings_about))
         SettingSwitch(
             title = stringResource(R.string.auto_check_updates),
             description = stringResource(R.string.auto_check_updates_desc),
@@ -1704,21 +1768,10 @@ private fun SettingsTab(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )
-
-        // Last, away from everything else.
-        Spacer(Modifier.size(8.dp))
-        TextButton(
-            onClick = { confirmRemove = true },
-            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            modifier = Modifier.fillMaxWidth().focusRing(ButtonShape),
-        ) {
-            Icon(Icons.Filled.Delete, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.remove_account))
-        }
     }
 
     if (arrangeRows) HomeRowsDialog { arrangeRows = false }
+    if (showHidden) HiddenTitlesDialog { showHidden = false }
 
     if (confirmClearHistory) {
         ConfirmDialog(

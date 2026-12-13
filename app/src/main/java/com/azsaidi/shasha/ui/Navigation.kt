@@ -59,12 +59,15 @@ fun ShashaNav() {
                 onBack = { nav.popBackStack() },
                 onDone = {
                     when {
-                        Session.account != null && nav.previousBackStackEntry?.destination?.route == "home" -> nav.popBackStack()
+                        Session.account != null && nav.previousBackStackEntry?.destination?.route in listOf("home", "profile") -> nav.popBackStack()
                         Session.account != null -> resetTo("home")
                         else -> resetTo(if (Store.accounts().isEmpty()) "login" else "accounts")
                     }
                 },
             )
+        }
+        composable("profile") {
+            ProfileScreen(onBack = { nav.popBackStack() }, onCloud = { signUp -> nav.navigate("cloud/$signUp") })
         }
         composable("accounts") {
             AccountsScreen(
@@ -116,6 +119,7 @@ fun ShashaNav() {
                 onSwitchAccount = { nav.navigate("accounts") },
                 onEditAccount = { id -> nav.navigate("edit/$id") },
                 onCloud = { signUp -> nav.navigate("cloud/$signUp") },
+                onProfile = { nav.navigate(if (Cloud.email == null) "cloud/false" else "profile") },
                 onAccountRemoved = { resetTo(if (Store.accounts().isEmpty()) "login" else "accounts") },
             )
         }

@@ -18,7 +18,10 @@ public static class Session
 
     public static List<StreamItem> Favourites { get; private set; } = new();
     public static List<WatchEntry> History { get; private set; } = new();
+    /// <summary>Films, series and channels kept off Home.</summary>
+    public static List<StreamItem> Hidden { get; private set; } = new();
     static HashSet<string> _favouriteIds = new();
+    static HashSet<string> _hiddenIds = new();
     static Dictionary<string, WatchEntry> _historyIndex = new();
     static DateTime? _lastRefresh;
 
@@ -35,6 +38,7 @@ public static class Session
     public static event Action? ListsChanged;
     public static event Action? FavouritesChanged;
     public static event Action? HistoryChanged;
+    public static event Action? HiddenChanged;
     public static event Action? RefreshChanged;
     public static event Action? SearchesChanged;
 
@@ -56,6 +60,7 @@ public static class Session
         var data = Store.LoadAccountData(acc.Id);
         SetFavourites(data.Favourites);
         SetHistory(data.History);
+        SetHidden(data.Hidden);
         _lastRefresh = data.LastRefresh;
         Store.Settings.CurrentAccountId = acc.Id;
         Store.SaveSettings();
@@ -90,6 +95,7 @@ public static class Session
         ResetLists();
         SetFavourites(new());
         SetHistory(new());
+        SetHidden(new());
         Store.Settings.CurrentAccountId = null;
         Store.SaveSettings();
         AccountChanged?.Invoke();
@@ -128,7 +134,7 @@ public static class Session
     static void SaveData()
     {
         if (Account == null) return;
-        Store.SaveAccountData(Account.Id, new AccountData { Favourites = Favourites, History = History, LastRefresh = _lastRefresh });
+        Store.SaveAccountData(Account.Id, new AccountData { Favourites = Favourites, History = History, Hidden = Hidden, LastRefresh = _lastRefresh });
     }
 
     // Lists
@@ -323,6 +329,37 @@ public static class Session
         Toast.Show(i >= 0 ? L("removed_from_favourites", item.Name) : L("added_to_favourites", item.Name));
     }
 
+    // Hidden from Home
+
+    static void SetHidden(List<StreamItem> list)
+    {
+        Hidden = list;
+        _hiddenIds = list.Select(f => f.Uid).ToHashSet();
+        HiddenChanged?.Invoke();
+    }
+
+    public static bool IsHidden(StreamItem item) => _hiddenIds.Contains(item.Uid);
+
+    /// <summary>An episode goes by its series.</summary>
+    public static bool IsHidden(WatchEntry entry) => IsHidden(ItemOf(entry));
+
+    /// <summary>The channel, film or series an entry is about.</summary>
+    public static StreamItem ItemOf(WatchEntry e) => e.Kind switch
+    {
+        WatchKind.Episode => new StreamItem { Id = e.SeriesId ?? e.StreamId, Name = e.SeriesName ?? e.Title, Icon = e.Image, Type = ContentType.Series },
+        WatchKind.Live => new StreamItem { Id = e.StreamId, Name = e.Title, Icon = e.Image, Type = ContentType.Live },
+        _ => new StreamItem { Id = e.StreamId, Name = e.Title, Icon = e.Image, Type = ContentType.Movie, Ext = e.Ext },
+    };
+
+    public static void SetHidden(StreamItem item, bool hidden)
+    {
+        var list = Hidden.Where(h => h.Uid != item.Uid).ToList();
+        if (hidden) list.Insert(0, item);
+        SetHidden(list);
+        SaveData();
+        Toast.Show(L(hidden ? "hidden_from_home" : "shown_on_home", item.Name));
+    }
+
     // Watch history
 
     static void SetHistory(List<WatchEntry> list)
@@ -354,12 +391,13 @@ public static class Session
         }
     }
 
-    /// <summary>Favourites and history changed on another device.</summary>
+    /// <summary>Favourites, history or what's hidden changed on another device.</summary>
     public static void DataSynced(string accountId, AccountData data)
     {
         if (Account?.Id != accountId) return;
         SetFavourites(data.Favourites);
         SetHistory(data.History);
+        SetHidden(data.Hidden);
     }
 
     public static List<WatchEntry> Trimmed(List<WatchEntry> list)

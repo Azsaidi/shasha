@@ -17,6 +17,8 @@ public sealed class Settings
     public Dictionary<string, string> Sorts { get; set; } = new();
     /// <summary>Home row order (HomeRow names); null means the default order.</summary>
     public List<string>? HomeRows { get; set; }
+    /// <summary>Rows not shown on Home (HomeRow names).</summary>
+    public List<string> HomeHidden { get; set; } = new();
     /// <summary>How favourites are listed (a FavouriteSort name); null means A–Z.</summary>
     public string? FavouriteSort { get; set; }
     /// <summary>"Clearer sound" level per series/film/channel.</summary>
@@ -31,11 +33,13 @@ public sealed class Settings
     public bool WindowMaximized { get; set; }
 }
 
-/// <summary>Favourites, watch history and refresh date for one account.</summary>
+/// <summary>Favourites, watch history, what's hidden from Home and the refresh date for one account.</summary>
 public sealed class AccountData
 {
     public List<StreamItem> Favourites { get; set; } = new();
     public List<WatchEntry> History { get; set; } = new();
+    /// <summary>Films, series and channels the person doesn't want on Home.</summary>
+    public List<StreamItem> Hidden { get; set; } = new();
     public DateTime? LastRefresh { get; set; }
 }
 
@@ -180,7 +184,7 @@ public static class Store
     static string DataFile(string id) => Path.Combine(AccountsDir, id + ".json");
 
     static AccountData Copy(AccountData data) =>
-        new() { Favourites = data.Favourites.ToList(), History = data.History.Select(h => h.Copy()).ToList(), LastRefresh = data.LastRefresh };
+        new() { Favourites = data.Favourites.ToList(), History = data.History.Select(h => h.Copy()).ToList(), Hidden = data.Hidden.ToList(), LastRefresh = data.LastRefresh };
 
     public static AccountData LoadAccountData(string id) => ReadableAccountData(id, out _) ?? new AccountData();
 

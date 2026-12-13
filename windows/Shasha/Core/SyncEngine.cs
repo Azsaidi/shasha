@@ -38,6 +38,8 @@ public sealed class SyncState
     public string? Cursor { get; set; }
     /// <summary>A playlist was added here: rows of it that were skipped before (it may be one that comes back) are wanted now.</summary>
     public bool ReadAll { get; set; }
+    /// <summary>The <see cref="SyncEngine.Format"/> of the app that last used this.</summary>
+    public int Format { get; set; }
 }
 
 /// <summary>The device's own data, as the engine needs it.</summary>
@@ -64,6 +66,11 @@ public interface ISyncServer
 /// </summary>
 public sealed class SyncEngine
 {
+    /// <summary>
+    /// Goes up when the app learns a new kind of row. Rows an older version had no use for are gone from its
+    /// notes, so after an update everything is read once more. 2: "hide:" and "setting:homeHidden".
+    /// </summary>
+    const int Format = 2;
     const int PageSize = 1000;
     const int PushSize = 200;
 
@@ -83,6 +90,9 @@ public sealed class SyncEngine
         _server = server;
         _now = now;
         _save = save;
+        if (state.Format >= Format) return;
+        state.ReadAll = true;
+        state.Format = Format;
     }
 
     public bool HasChanges => State.Dirty.Count > 0 || State.Gone.Count > 0;
@@ -97,7 +107,7 @@ public sealed class SyncEngine
     public static string? ProfileOf(string id)
     {
         var parts = id.Split(':', 3);
-        return parts.Length >= 2 && parts[0] is "profile" or "fav" or "hist" ? parts[1] : null;
+        return parts.Length >= 2 && parts[0] is "profile" or "fav" or "hist" or "hide" ? parts[1] : null;
     }
 
     /// <summary>Whether a row missing from this device means it was deleted here.</summary>

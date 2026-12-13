@@ -81,8 +81,7 @@ public sealed class MainWindow : Window
         railGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         railGrid.RowDefinitions.Add(new RowDefinition());
         railGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var logo = new Image { Source = new BitmapImage(new Uri("pack://application:,,,/Assets/logo.png")), Width = 34, Height = 34 };
-        var brand = Kit.Row(12, logo, Kit.Text(L("app_name"), size: 20));
+        var brand = Kit.Row(12, Kit.Logo(34), Kit.Text(L("app_name"), size: 20));
         ((TextBlock)brand.Children[1]).FontWeight = FontWeights.Bold;
         ((TextBlock)brand.Children[1]).VerticalAlignment = VerticalAlignment.Center;
         brand.Margin = new Thickness(20, 22, 20, 22);

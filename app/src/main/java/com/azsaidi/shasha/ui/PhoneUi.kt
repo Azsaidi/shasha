@@ -94,6 +94,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.filled.Person
 import com.azsaidi.shasha.R
 import com.azsaidi.shasha.data.Session
 
@@ -256,6 +257,12 @@ internal fun PhoneHome(
                         RefreshButton()
                     }
                     GlassButton(Icons.Filled.Settings, stringResource(R.string.tab_settings)) { onSettings(true) }
+                    GlassButton(
+                        Icons.Filled.Person,
+                        stringResource(R.string.cloud_account),
+                        tint = if (cloudSignedIn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        onClick = LocalOpenProfile.current,
+                    )
                     Spacer(Modifier.width(4.dp))
                 },
                 collapsedHeight = 60.dp,

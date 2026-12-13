@@ -42,6 +42,9 @@ class SyncEngineTest {
     private inner class Device(val server: Server, val skew: Long = 0) : SyncLocal, SyncServer {
         var online = true
         var unreadable = false
+
+        /** An older app has no use for the "unknown" setting. */
+        var updated = false
         var accounts = ArrayList<Account>()
         val history = HashMap<String, MutableMap<String, JSONObject>>()
         val favourites = HashMap<String, MutableList<String>>()
@@ -125,7 +128,7 @@ class SyncEngineTest {
             val found = rows.filter { it.id.startsWith("search:") }.associateBy { it.id.removePrefix("search:") }
             searches = (searches.filter { it !in found } + found.filter { !it.value.deleted }.keys)
                 .sortedByDescending { state.rows["search:$it"]?.at ?: 0 }.take(10)
-            rows.filter { it.id.startsWith("setting:") && "unknown" !in it.id }.forEach { settings[it.id.removePrefix("setting:")] = it.data!!.getString("value") }
+            rows.filter { it.id.startsWith("setting:") && (updated || "unknown" !in it.id) }.forEach { settings[it.id.removePrefix("setting:")] = it.data!!.getString("value") }
         }
 
         override suspend fun pull(since: String?, limit: Int): List<CloudRow> {
@@ -215,6 +218,19 @@ class SyncEngineTest {
         assertEquals(1, b.accounts.size)
         assertEquals("new", b.accounts[0].password)
         assertEquals(5, a.history.getValue(a.accounts[0].id).getValue("MOVIE:1").getInt("pos"))
+    }
+
+    @Test
+    fun `rows an older app didn't know arrive once it's updated`() {
+        val server = Server()
+        val a = Device(server).apply { updated = true }
+        val b = Device(server)
+        a.add("http://x"); a.sync(); b.sync()
+        a.settings["unknown"] = "1"; a.change(); a.sync(); b.sync()
+        assertTrue(b.settings.isEmpty())
+        b.updated = true; b.state.format = 0; b.restart(); b.change(); b.sync(); a.sync()
+        assertEquals("1", b.settings["unknown"])
+        assertEquals("1", a.settings["unknown"])
     }
 
     @Test

@@ -30,9 +30,10 @@ internal class AppSyncLocal : SyncLocal {
             )
             // Lost here but not in the account: fetch it again instead of deleting it there.
             fun lost(saved: Boolean, prefix: String) = !saved && state.rows.keys.any { it.startsWith("$prefix:$rid:") }
-            if (lost(Store.hasFavorites(acc.id), "fav") || lost(Store.hasHistory(acc.id), "hist")) SyncEngine.reset(state)
+            if (lost(Store.hasFavorites(acc.id), "fav") || lost(Store.hasHidden(acc.id), "hide") || lost(Store.hasHistory(acc.id), "hist")) SyncEngine.reset(state)
             val open = Session.account?.id == acc.id
             (if (open) Session.favorites else Store.favorites(acc.id)).forEach { items.add(SyncItem(favId(rid, it), favData(it), 0)) }
+            (if (open) Session.hidden else Store.hidden(acc.id)).forEach { items.add(SyncItem(hideId(rid, it), favData(it), 0)) }
             (if (open) Session.history else Store.history(acc.id)).forEach {
                 items.add(SyncItem(histId(rid, it), histData(it), maxOf(2, it.updatedAt)))
             }
@@ -51,11 +52,13 @@ internal class AppSyncLocal : SyncLocal {
         setting("autoPip", Store.autoPip, true)
         setting("favouriteSort", HomeLayout.favouriteSort.name, FavouriteSort.NAME.name)
         setting("homeRows", rowText(HomeLayout.rows), rowText(HomeLayout.DEFAULT_ROWS))
+        setting("homeHidden", HomeLayout.hiddenText, "")
         return items
     }
 
     private fun rowText(rows: List<HomeRow>) = rows.joinToString(",") { it.name }
     private fun favId(rid: String, f: StreamItem) = "fav:$rid:${f.type.name}:${f.id}"
+    private fun hideId(rid: String, f: StreamItem) = "hide:$rid:${f.type.name}:${f.id}"
     private fun histId(rid: String, h: WatchEntry) = "hist:$rid:${h.kind.name}:${h.streamId}"
     private fun searchId(q: String) = "search:" + q.lowercase(Locale.ROOT)
 
@@ -131,10 +134,15 @@ internal class AppSyncLocal : SyncLocal {
 
     private fun applyData(localId: String, rid: String, rows: List<CloudRow>, state: SyncState) {
         val favRows = rows.filter { it.id.startsWith("fav:$rid:") }.associateBy { it.id }
+        val hideRows = rows.filter { it.id.startsWith("hide:$rid:") }.associateBy { it.id }
         val histRows = rows.filter { it.id.startsWith("hist:$rid:") }.associateBy { it.id }
         if (favRows.isNotEmpty()) {
-            val list = Store.favorites(localId).filter { favId(rid, it) !in favRows } + favRows.values.mapNotNull { favourite(it, rid) }
+            val list = Store.favorites(localId).filter { favId(rid, it) !in favRows } + favRows.values.mapNotNull { title(it, "fav:$rid:") }
             Session.favoritesSynced(localId, list.sortedByDescending { state.rows[favId(rid, it)]?.at ?: 0L })
+        }
+        if (hideRows.isNotEmpty()) {
+            val list = Store.hidden(localId).filter { hideId(rid, it) !in hideRows } + hideRows.values.mapNotNull { title(it, "hide:$rid:") }
+            Session.hiddenSynced(localId, list.sortedByDescending { state.rows[hideId(rid, it)]?.at ?: 0L })
         }
         if (histRows.isNotEmpty()) {
             val list = Store.history(localId).filter { histId(rid, it) !in histRows } + histRows.values.mapNotNull { history(it, rid) }
@@ -142,10 +150,11 @@ internal class AppSyncLocal : SyncLocal {
         }
     }
 
-    private fun favourite(r: CloudRow, rid: String): StreamItem? {
+    /** A favourite or a title hidden from Home. */
+    private fun title(r: CloudRow, prefix: String): StreamItem? {
         val d = r.data
         if (r.deleted || d == null) return null
-        val (kind, id) = split(r.id.removePrefix("fav:$rid:")) ?: return null
+        val (kind, id) = split(r.id.removePrefix(prefix)) ?: return null
         return StreamItem(
             id = id,
             name = d.text("name").orEmpty(),
@@ -215,9 +224,11 @@ internal class AppSyncLocal : SyncLocal {
                 "setting:autoRefreshDays" -> Store.autoRefreshDays = d.optInt("value", Store.autoRefreshDays)
                 "setting:favouriteSort" -> FavouriteSort.entries.firstOrNull { it.name == d.text("value") }?.let(HomeLayout::sortFavouritesBy)
                 "setting:homeRows" -> {
-                    val order = d.text("value").orEmpty().split(',').mapNotNull { name -> HomeRow.entries.firstOrNull { it.name == name } }
+                    val order = HomeLayout.rowsOf(d.text("value").orEmpty())
                     if (order.isNotEmpty()) HomeLayout.rowsSynced(order)
                 }
+                // (Empty when every row shows again.)
+                "setting:homeHidden" -> HomeLayout.hiddenSynced(HomeLayout.rowsOf(d.text("value").orEmpty()).toSet())
             }
         }
     }
@@ -225,8 +236,8 @@ internal class AppSyncLocal : SyncLocal {
     companion object {
         /** What [Store] calls the things that sync (some are the start of a key). */
         val SYNCED_KEYS = listOf(
-            "accounts", "fav:", "history:", "searches", "claritySettings:",
-            "hide_adult", "download_while_watching", "auto_refresh_days", "auto_pip", "favourite_sort", "home_rows",
+            "accounts", "fav:", "history:", "hidden:", "searches", "claritySettings:",
+            "hide_adult", "download_while_watching", "auto_refresh_days", "auto_pip", "favourite_sort", "home_rows", "home_hidden",
         )
 
         /** A text field, or null when it's missing or empty. */

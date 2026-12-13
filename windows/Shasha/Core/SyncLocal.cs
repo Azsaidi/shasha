@@ -32,7 +32,9 @@ public sealed class SyncLocal : ISyncLocal
     static long Ms(DateTime time) => new DateTimeOffset(time.ToUniversalTime()).ToUnixTimeMilliseconds();
     static double Round(float v) => Math.Round(v, 3);
     static string RowText(IEnumerable<HomeRow> rows) => string.Join(",", rows.Select(r => RowNames[r]));
-    static string FavId(string rid, StreamItem f) => $"fav:{rid}:{f.Type.ToString().ToUpperInvariant()}:{f.Id}";
+    static string ItemId(string kind, string rid, StreamItem f) => $"{kind}:{rid}:{f.Type.ToString().ToUpperInvariant()}:{f.Id}";
+    static string FavId(string rid, StreamItem f) => ItemId("fav", rid, f);
+    static string HideId(string rid, StreamItem f) => ItemId("hide", rid, f);
     static string HistId(string rid, WatchEntry h) => $"hist:{rid}:{h.Kind.ToString().ToUpperInvariant()}:{h.StreamId}";
     static string SearchId(string q) => "search:" + q.ToLowerInvariant();
 
@@ -58,6 +60,7 @@ public sealed class SyncLocal : ISyncLocal
                 continue;
             }
             foreach (var f in data.Favourites) items.Add(new SyncItem(FavId(rid, f), FavData(f), 0));
+            foreach (var f in data.Hidden) items.Add(new SyncItem(HideId(rid, f), FavData(f), 0));
             foreach (var h in data.History) items.Add(new SyncItem(HistId(rid, h), HistData(h), Math.Max(2, Ms(h.UpdatedAt))));
         }
         foreach (var q in Store.Settings.Searches) items.Add(new SyncItem(SearchId(q), new JsonObject().With("text", q), 0));
@@ -72,6 +75,7 @@ public sealed class SyncLocal : ISyncLocal
         Setting("autoRefreshDays", Store.Settings.AutoRefreshDays, 7);
         Setting("favouriteSort", SortNames[HomeLayout.FavouriteSort], "NAME");
         Setting("homeRows", RowText(HomeLayout.Rows), RowText(HomeLayout.DefaultRows));
+        Setting("homeHidden", RowText(HomeLayout.Hidden), "");
         return items;
 
         // One never touched isn't sent, so it can't override a choice made on another device.
@@ -153,18 +157,23 @@ public sealed class SyncLocal : ISyncLocal
 
     static void Data(string localId, string rid, IReadOnlyList<CloudRow> rows, SyncState state)
     {
-        string fav = $"fav:{rid}:", hist = $"hist:{rid}:";
+        string fav = $"fav:{rid}:", hide = $"hide:{rid}:", hist = $"hist:{rid}:";
         var favRows = rows.Where(r => Is(r.Id, fav)).ToList();
+        var hideRows = rows.Where(r => Is(r.Id, hide)).ToList();
         var histRows = rows.Where(r => Is(r.Id, hist)).ToList();
-        if (favRows.Count == 0 && histRows.Count == 0) return;
+        if (favRows.Count == 0 && hideRows.Count == 0 && histRows.Count == 0) return;
         var data = Store.LoadAccountData(localId);
-        if (favRows.Count > 0)
+        // A list of titles with the changes put in, newest first.
+        List<StreamItem> Merged(List<StreamItem> list, List<CloudRow> changes, string prefix, Func<StreamItem, string> id)
         {
-            var changed = favRows.Select(r => r.Id).ToHashSet();
-            data.Favourites = data.Favourites.Where(f => !changed.Contains(FavId(rid, f)))
-                .Concat(favRows.Select(r => Favourite(r, fav)).OfType<StreamItem>())
-                .OrderByDescending(f => state.Rows.TryGetValue(FavId(rid, f), out var row) ? row.At : 0).ToList();
+            if (changes.Count == 0) return list;
+            var changed = changes.Select(r => r.Id).ToHashSet();
+            return list.Where(f => !changed.Contains(id(f)))
+                .Concat(changes.Select(r => Title(r, prefix)).OfType<StreamItem>())
+                .OrderByDescending(f => state.Rows.TryGetValue(id(f), out var row) ? row.At : 0).ToList();
         }
+        data.Favourites = Merged(data.Favourites, favRows, fav, f => FavId(rid, f));
+        data.Hidden = Merged(data.Hidden, hideRows, hide, f => HideId(rid, f));
         if (histRows.Count > 0)
         {
             var changed = histRows.Select(r => r.Id).ToHashSet();
@@ -186,7 +195,8 @@ public sealed class SyncLocal : ISyncLocal
         return streamId.Length > 0 && Enum.TryParse(rest[..colon], true, out kind) && Enum.IsDefined(kind);
     }
 
-    static StreamItem? Favourite(CloudRow r, string prefix)
+    /// <summary>A favourite or a title hidden from Home.</summary>
+    static StreamItem? Title(CloudRow r, string prefix)
     {
         if (r.Deleted || r.Data is not { } d || !Split<ContentType>(r.Id, prefix, out var type, out var id)) return null;
         return new StreamItem
@@ -247,6 +257,10 @@ public sealed class SyncLocal : ISyncLocal
                 case "setting:homeRows" when d.Text("value") is { } v && v != RowText(HomeLayout.Rows):
                     HomeLayout.Save(RowNames.Where(p => v.Split(',').Contains(p.Value))
                         .OrderBy(p => Array.IndexOf(v.Split(','), p.Value)).Select(p => p.Key).ToList());
+                    break;
+                // (Empty when every row shows again.)
+                case "setting:homeHidden" when (d.Text("value") ?? "") is var v && v != RowText(HomeLayout.Hidden):
+                    HomeLayout.SetHidden(RowNames.Where(p => v.Split(',').Contains(p.Value)).Select(p => p.Key));
                     break;
             }
         }

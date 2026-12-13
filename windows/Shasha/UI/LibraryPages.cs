@@ -30,7 +30,7 @@ public sealed class FavouritesPage : Page
         var title = Kit.Text(L("tab_favourites"), "H1");
         if (Session.Favourites.Count == 0)
         {
-            _col.Children.Add(title);
+            _col.Children.Add(Kit.WithProfile(title));
         }
         else
         {
@@ -51,7 +51,7 @@ public sealed class FavouritesPage : Page
             DockPanel.SetDock(sortButton, Dock.Right);
             header.Children.Add(sortButton);
             header.Children.Add(title);
-            _col.Children.Add(header);
+            _col.Children.Add(Kit.WithProfile(header));
         }
         if (Session.Favourites.Count == 0)
         {
@@ -102,7 +102,7 @@ public sealed class DownloadsPage : Page
         open.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(open, 1);
         header.Children.Add(open);
-        _col.Children.Add(header);
+        _col.Children.Add(Kit.WithProfile(header));
         _groups.Margin = new Thickness(0, 12, 0, 0);
         _col.Children.Add(_groups);
         Content = new ScrollViewer { Content = _col, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };

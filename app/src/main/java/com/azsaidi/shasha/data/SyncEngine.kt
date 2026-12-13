@@ -41,6 +41,9 @@ class SyncState {
     /** A playlist was added here: rows of it that were skipped before (it may be one that comes back) are wanted now. */
     var readAll = false
 
+    /** The [SyncEngine.FORMAT] of the app that last used this. */
+    var format = 0
+
     fun toJson(): JSONObject = JSONObject()
         .put("profiles", JSONObject().also { o -> profiles.forEach { (k, v) -> o.put(k, v) } })
         .put("rows", JSONObject().also { o -> rows.forEach { (k, v) -> o.put(k, JSONArray().put(v.hash).put(v.at)) } })
@@ -48,6 +51,7 @@ class SyncState {
         .put("gone", JSONObject().also { o -> gone.forEach { (k, v) -> o.put(k, v) } })
         .put("cursor", cursor ?: JSONObject.NULL)
         .put("readAll", readAll)
+        .put("format", format)
 
     companion object {
         fun fromJson(o: JSONObject) = SyncState().apply {
@@ -59,6 +63,7 @@ class SyncState {
             o.getJSONObject("gone").let { g -> g.keys().forEach { gone[it] = g.getLong(it) } }
             cursor = if (o.isNull("cursor")) null else o.getString("cursor")
             readAll = o.optBoolean("readAll")
+            format = o.optInt("format")
         }
     }
 }
@@ -95,6 +100,13 @@ class SyncEngine(
 ) {
     /** Rows already handled, by server time: reading overlaps a little, so they come again. */
     private val seen = HashMap<String, String>()
+
+    init {
+        if (state.format < FORMAT) {
+            state.readAll = true
+            state.format = FORMAT
+        }
+    }
 
     val hasChanges: Boolean get() = state.dirty.isNotEmpty() || state.gone.isNotEmpty()
 
@@ -283,6 +295,12 @@ class SyncEngine(
         private fun sha256(text: String): String =
             MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(Locale.US, it) }
 
+        /**
+         * Goes up when the app learns a new kind of row. Rows an older version had no use for are gone from its
+         * notes, so after an update everything is read once more. 2: "hide:" and "setting:homeHidden".
+         */
+        private const val FORMAT = 2
+
         private fun hash(json: String) = sha256(json).take(20)
 
         /** A playlist's id in the account, the same on every device. */
@@ -291,7 +309,7 @@ class SyncEngine(
         /** The playlist part of a row id ("fav:RID:…"), or null for rows that aren't about a playlist. */
         fun profileOf(id: String): String? {
             val parts = id.split(':', limit = 3)
-            return if (parts.size >= 2 && (parts[0] == "profile" || parts[0] == "fav" || parts[0] == "hist")) parts[1] else null
+            return if (parts.size >= 2 && (parts[0] == "profile" || parts[0] == "fav" || parts[0] == "hist" || parts[0] == "hide")) parts[1] else null
         }
 
         /** Forgets a playlist that was removed from the account on another device. */

@@ -33,7 +33,7 @@
     <string name="sort_name">أ–ي</string>
     <string name="sort_rating">الأعلى تقييمًا</string>
     <string name="refresh_content">تحديث المحتوى</string>
-    <string name="no_x_on_account">لا توجد %1$s في هذا الحساب</string>
+    <string name="no_x_on_account">لا توجد %1$s في هذه القائمة</string>
     <string name="nothing_matches">لا توجد نتائج</string>
     <string name="try_different">جرّب بحثًا أو فئة مختلفة.</string>
     <string name="add_favourite">إضافة إلى المفضلة</string>
@@ -103,16 +103,16 @@
     <string name="lang_ar">العربية</string>
     <string name="refresh_all">تحديث القنوات والأفلام والمسلسلات</string>
     <string name="edit_playlist">تعديل بيانات القائمة</string>
-    <string name="switch_account">تبديل الحساب أو إضافة حساب</string>
-    <string name="remove_account">إزالة هذا الحساب</string>
+    <string name="switch_account">تبديل القائمة أو إضافة قائمة</string>
+    <string name="remove_account">إزالة هذه القائمة</string>
     <string name="remove_account_title">إزالة %1$s؟</string>
-    <string name="remove_account_body">ستُحذف بيانات الدخول والمفضلة وسجل المشاهدة لهذا الحساب من هذا الجهاز.</string>
+    <string name="remove_account_body">ستُحذف بيانات الدخول والمفضلة وسجل المشاهدة لهذه القائمة من هذا الجهاز.</string>
     <string name="version_line">شاشة %1$s</string>
-    <string name="no_account_open">لا يوجد حساب مفتوح</string>
-    <string name="choose_account">اختر حسابًا</string>
+    <string name="no_account_open">لا توجد قائمة مفتوحة</string>
+    <string name="choose_account">اختر قائمة</string>
 
-    <string name="accounts">الحسابات</string>
-    <string name="add_account">إضافة حساب</string>
+    <string name="accounts">قوائم التشغيل</string>
+    <string name="add_account">إضافة قائمة</string>
     <string name="edit_account">تعديل القائمة</string>
     <string name="login_subtitle">سجّل الدخول ببيانات Xtream Codes التي أعطاك إياها مزوّد IPTV.</string>
     <string name="playlist_name">اسم القائمة</string>
@@ -210,7 +210,7 @@
     <string name="mark_unwatched">تعليم كغير مُشاهَد</string>
     <string name="open">فتح</string>
     <string name="clear_watch_history">مسح سجل المشاهدة</string>
-    <string name="clear_watch_history_body">ستُزال قائمة «تابع المشاهدة» والقنوات التي شوهدت مؤخرًا ومواضع التوقف المحفوظة لهذا الحساب.</string>
+    <string name="clear_watch_history_body">ستُزال قائمة «تابع المشاهدة» والقنوات التي شوهدت مؤخرًا ومواضع التوقف المحفوظة لهذه القائمة.</string>
     <string name="clear_search_history">مسح سجل البحث</string>
     <string name="clear_search_history_body">ستُزال عمليات البحث الأخيرة.</string>
     <string name="history_cleared">تم مسح سجل المشاهدة</string>
@@ -254,7 +254,7 @@
     <string name="split_full">يحتوي تقسيم الشاشة على 4 بثوث بالفعل</string>
     <string name="split_banner">تقسيم الشاشة: %1$d مختار</string>
     <string name="watch">مشاهدة</string>
-    <string name="split_connections">يسمح حسابك بـ %1$s بث في الوقت نفسه، لذا قد لا تعمل بعض النوافذ.</string>
+    <string name="split_connections">يسمح اشتراكك بـ %1$s بث في الوقت نفسه، لذا قد لا تعمل بعض النوافذ.</string>
     <string name="split_hint">OK: ملء الشاشة · اضغط مطولًا: إزالة</string>
     <string name="split_removed">أُزيل من تقسيم الشاشة</string>
     <string name="split_short">تقسيم</string>
@@ -320,16 +320,14 @@
     <string name="sound_hint">تُطبَّق التغييرات فور تحريكها وتُحفظ لهذا المسلسل أو الفيلم أو القناة.</string>
     <string name="sort_fav_newest">المضافة حديثًا</string>
     <string name="sort_fav_oldest">المضافة أولًا</string>
-    <string name="home_rows">صفوف الشاشة الرئيسية</string>
-    <string name="home_rows_hint">اختر ترتيب الصفوف في الرئيسية.</string>
-    <string name="arrange_home_rows">ترتيب صفوف الرئيسية</string>
+    <string name="home_rows">صفوف الرئيسية</string>
+    <string name="home_rows_hint">اختر الصفوف التي تظهر في الرئيسية وترتيبها.</string>
+    <string name="arrange_home_rows">اختيار الصفوف وترتيبها</string>
     <string name="move_up">نقل لأعلى</string>
     <string name="move_down">نقل لأسفل</string>
-    <string name="reset_order">إعادة الترتيب الافتراضي</string>
-    <string name="settings_account">الحساب</string>
+    <string name="reset_order">إعادة الضبط</string>
     <string name="settings_playback">التشغيل</string>
     <string name="settings_library">القنوات والأفلام والمسلسلات</string>
-    <string name="settings_updates">التحديثات</string>
     <string name="auto_check_updates">البحث عن التحديثات تلقائيًا</string>
     <string name="auto_check_updates_desc">يبحث عن إصدار جديد عند فتح شاشة، مرة كل بضع ساعات على الأكثر.</string>
     <string name="auto_install_updates">تثبيت التحديثات تلقائيًا</string>
@@ -375,4 +373,13 @@
     <string name="cloud_err_no_mail">لا يمكن إرسال رسائل إعادة التعيين إلى هذا العنوان بعد</string>
     <string name="cloud_err_busy">محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.</string>
     <string name="cloud_err_server">حدثت مشكلة في خادم الحسابات (الرمز %1$s). حاول لاحقًا.</string>
+    <string name="settings_playlists">قوائم التشغيل</string>
+    <string name="settings_home">الشاشة الرئيسية</string>
+    <string name="settings_about">حول التطبيق</string>
+    <string name="hide_from_home">إخفاء من الرئيسية</string>
+    <string name="show_on_home">إظهار في الرئيسية</string>
+    <string name="hidden_from_home">أُخفي «%1$s» من الرئيسية. يمكنك إعادته من الإعدادات.</string>
+    <string name="shown_on_home">عاد «%1$s» إلى الرئيسية</string>
+    <string name="hidden_titles">المخفي من الرئيسية</string>
+    <string name="hide_hint">لإخفاء فيلم أو مسلسل أو قناة من الرئيسية، اضغط مطولًا عليه.</string>
 </resources>

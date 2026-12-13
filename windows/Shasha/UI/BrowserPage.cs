@@ -78,6 +78,7 @@ public sealed class BrowserPage : Page
         var titles = Kit.Column(2, _heading, _count);
         header.Children.Add(titles);
         var tools = Kit.Row(6, _search, _sortButton, refresh);
+        if (Kit.Profile() is { } profile) tools.Children.Add(profile);
         tools.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(tools, 1);
         header.Children.Add(tools);

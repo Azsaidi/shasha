@@ -55,6 +55,43 @@ public static class Kit
         return b;
     }
 
+    /// <summary>The app's own icon.</summary>
+    public static Image Logo(double size)
+    {
+        var image = new Image { Source = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/Assets/logo.png")), Width = size, Height = size };
+        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+        return image;
+    }
+
+    /// <summary>The Shasha account button at the top right of a page; null when accounts aren't set up.</summary>
+    public static Button? Profile()
+    {
+        if (!Cloud.Available) return null;
+        var b = IconButton("\uE77B", L("cloud_account"), () => MainWindow.Push(Cloud.Email == null ? new CloudPage(false) : new ProfilePage()), 17);
+        b.Background = Brush("Card");
+        b.VerticalAlignment = VerticalAlignment.Center;
+        void Update()
+        {
+            b.Foreground = Brush(Cloud.Email != null && Cloud.Status != CloudStatus.Ended ? "Accent" : "Fg");
+            b.ToolTip = Cloud.Email ?? L("cloud_account");
+        }
+        b.Loaded += (_, _) => { Cloud.Changed -= Update; Cloud.Changed += Update; Update(); };
+        b.Unloaded += (_, _) => Cloud.Changed -= Update;
+        return b;
+    }
+
+    /// <summary>A page's title row: what's given, with the account button at the right end.</summary>
+    public static FrameworkElement WithProfile(FrameworkElement title)
+    {
+        if (Profile() is not { } profile) return title;
+        var row = new DockPanel { LastChildFill = true };
+        profile.Margin = new Thickness(12, 0, 0, 0);
+        DockPanel.SetDock(profile, Dock.Right);
+        row.Children.Add(profile);
+        row.Children.Add(title);
+        return row;
+    }
+
     static void AutomationProps(DependencyObject d, string name) => System.Windows.Automation.AutomationProperties.SetName(d, name);
 
     public static StackPanel Row(double gap, params UIElement[] children)
@@ -305,9 +342,12 @@ public static class Kit
     }
 
     /// <summary>A spinner-free loading / empty / error message in the middle of a page.</summary>
-    public static FrameworkElement Message(string glyph, string title, string? body = null, string? action = null, Action? onAction = null)
+    public static FrameworkElement Message(string glyph, string title, string? body = null, string? action = null, Action? onAction = null) =>
+        Message(Glyph(glyph, 40, Brush("Subtle")), title, body, action, onAction);
+
+    public static FrameworkElement Message(UIElement icon, string title, string? body = null, string? action = null, Action? onAction = null)
     {
-        var col = Column(10, Glyph(glyph, 40, Brush("Subtle")), Text(title, "H2"));
+        var col = Column(10, icon, Text(title, "H2"));
         ((TextBlock)col.Children[1]).HorizontalAlignment = HorizontalAlignment.Center;
         if (body != null)
         {

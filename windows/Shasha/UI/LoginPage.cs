@@ -28,6 +28,8 @@ public sealed class LoginPage : Page
         _passwordText.Visibility = Visibility.Collapsed;
         _password.Password = editing?.Password ?? "";
         _password.Tag = L("password");
+        // Addresses and logins read left to right, in Arabic too.
+        foreach (var box in new Control[] { _server, _user, _passwordText, _password }) box.FlowDirection = FlowDirection.LeftToRight;
         _server.TextChanged += (_, _) => ParseM3U();
         _show = Kit.IconButton("\uE7B3", L("show_password"), TogglePassword);
         foreach (var box in new Control[] { _name, _server, _user, _passwordText, _password })
@@ -58,8 +60,7 @@ public sealed class LoginPage : Page
         var col = new StackPanel { Width = 440, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 40, 0, 40) };
         if (editing == null)
         {
-            var logo = new Image { Source = new BitmapImage(new Uri("pack://application:,,,/Assets/logo.png")), Width = 72, Height = 72 };
-            col.Children.Add(logo);
+            col.Children.Add(Kit.Logo(72));
             var title = Kit.Text(L("app_name"), "H1");
             title.HorizontalAlignment = HorizontalAlignment.Center;
             title.Margin = new Thickness(0, 12, 0, 4);
@@ -79,7 +80,7 @@ public sealed class LoginPage : Page
                 col.Children.Add(Kit.Text(L("choose_account"), "H2"));
                 foreach (var acc in saved)
                 {
-                    var row = Kit.SettingRow("\uE77B", acc.Name, acc.Username, () => Session.Open(acc));
+                    var row = Kit.SettingRow("\uE8FD", acc.Name, acc.Username, () => Session.Open(acc));
                     col.Children.Add(row);
                 }
                 var add = Kit.Text(L("add_account"), "H2");

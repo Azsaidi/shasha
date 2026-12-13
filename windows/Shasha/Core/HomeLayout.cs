@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace Shasha.Core;
 
-/// <summary>The rows on the Home page. The order is chosen in Settings.</summary>
+/// <summary>The rows on the Home page. Which ones show, and their order, is chosen in Settings.</summary>
 public enum HomeRow { ContinueWatching, FavouriteChannels, FavouriteVod, RecentChannels, NewMovies, NewSeries }
 
 /// <summary>How favourites are listed (Favourites page and the Home rows).</summary>
@@ -26,6 +26,21 @@ public static class HomeLayout
             // Rows added in later versions go to the end of a saved order.
             return saved.Concat(DefaultRows).Distinct().ToList();
         }
+    }
+
+    /// <summary>Rows the person doesn't want on Home.</summary>
+    public static IReadOnlyList<HomeRow> Hidden => DefaultRows.Where(r => Store.Settings.HomeHidden.Contains(r.ToString())).ToList();
+
+    public static bool IsShown(HomeRow row) => !Store.Settings.HomeHidden.Contains(row.ToString());
+
+    public static void SetShown(HomeRow row, bool shown) =>
+        SetHidden(shown ? Hidden.Where(r => r != row) : Hidden.Append(row));
+
+    public static void SetHidden(IEnumerable<HomeRow> rows)
+    {
+        Store.Settings.HomeHidden = rows.Select(r => r.ToString()).Distinct().ToList();
+        Store.SaveSettings();
+        Changed?.Invoke();
     }
 
     public static FavouriteSort FavouriteSort =>
@@ -61,7 +76,11 @@ public static class HomeLayout
         Save(list);
     }
 
-    public static void Reset() => Save(DefaultRows.ToList());
+    public static void Reset()
+    {
+        Store.Settings.HomeHidden = new();
+        Save(DefaultRows.ToList());
+    }
 
     public static void Save(List<HomeRow> list)
     {

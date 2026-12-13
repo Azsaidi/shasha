@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's icon (ic_logo on its background), for showing inside the app -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="72dp"
+    android:height="72dp"
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+    <path
+        android:fillColor="#FF0F1B2D"
+        android:pathData="M17,0 h38 a17,17 0 0 1 17,17 v38 a17,17 0 0 1 -17,17 h-38 a17,17 0 0 1 -17,-17 v-38 a17,17 0 0 1 17,-17 z" />
+    <group
+        android:translateX="-18"
+        android:translateY="-18">
+        <path
+            android:pathData="M45,29 L52,36 M63,29 L56,36"
+            android:strokeWidth="3"
+            android:strokeColor="#FF38BDF8"
+            android:strokeLineCap="round" />
+        <path
+            android:fillColor="#FF38BDF8"
+            android:pathData="M36,36 h36 a6,6 0 0 1 6,6 v22 a6,6 0 0 1 -6,6 h-36 a6,6 0 0 1 -6,-6 v-22 a6,6 0 0 1 6,-6 z" />
+        <path
+            android:fillColor="#FF0F1B2D"
+            android:pathData="M49,45 L49,61 L62,53 Z" />
+        <path
+            android:fillColor="#FF5EEAD4"
+            android:pathData="M45,74 h18 a2,2 0 0 1 0,4 h-18 a2,2 0 0 1 0,-4 z" />
+    </group>
+</vector>

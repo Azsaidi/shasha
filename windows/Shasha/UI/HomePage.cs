@@ -28,7 +28,7 @@ public sealed class HomePage : Page
             }
         };
         var top = new StackPanel { Margin = new Thickness(32, 28, 32, 0) };
-        top.Children.Add(Kit.Text(L("tab_home"), "H1"));
+        top.Children.Add(Kit.WithProfile(Kit.Text(L("tab_home"), "H1")));
         _search.Margin = new Thickness(0, 16, 0, 0);
         top.Children.Add(_search);
         var all = new StackPanel();
@@ -39,6 +39,7 @@ public sealed class HomePage : Page
 
         Session.HistoryChanged += MarkDirty;
         Session.FavouritesChanged += MarkDirty;
+        Session.HiddenChanged += MarkDirty;
         Session.ListsChanged += MarkDirty;
         HomeLayout.Changed += MarkDirty;
         Downloads.Changed += OnDownloads;
@@ -68,6 +69,7 @@ public sealed class HomePage : Page
     {
         Session.HistoryChanged -= MarkDirty;
         Session.FavouritesChanged -= MarkDirty;
+        Session.HiddenChanged -= MarkDirty;
         Session.ListsChanged -= MarkDirty;
         HomeLayout.Changed -= MarkDirty;
         Downloads.Changed -= OnDownloads;
@@ -79,55 +81,56 @@ public sealed class HomePage : Page
         var offset = _scroll.VerticalOffset;
         _sections.Children.Clear();
 
-        // In the order chosen in Settings (favourites after Continue watching by default). Each row
+        // The rows chosen in Settings, in their order (favourites after Continue watching by default). Each row
         // has its own slot, so the new-items rows, which load later, still land in their place.
         var slots = new Dictionary<HomeRow, StackPanel>();
-        foreach (var row in HomeLayout.Rows)
+        foreach (var row in HomeLayout.Rows.Where(HomeLayout.IsShown))
         {
             slots[row] = new StackPanel();
             _sections.Children.Add(slots[row]);
         }
-        var favourites = Session.Favourites.SortedFavourites();
+        var favourites = Session.Favourites.Where(f => !Session.IsHidden(f)).SortedFavourites();
 
-        var cont = Session.ContinueWatching();
-        if (cont.Count > 0)
+        var cont = Session.ContinueWatching().Where(e => !Session.IsHidden(e)).ToList();
+        if (cont.Count > 0 && slots.ContainsKey(HomeRow.ContinueWatching))
             AddShelf(slots[HomeRow.ContinueWatching], L("continue_watching"), "WideTemplate", cont.Select((e, i) => ItemActions.Card(e, i)).ToList(),
-                (c, _) => ItemActions.Open((WatchEntry)c.Model!), c => ItemActions.Menu((WatchEntry)c.Model!));
+                (c, _) => ItemActions.Open((WatchEntry)c.Model!), c => ItemActions.HomeMenu((WatchEntry)c.Model!));
 
-        var recent = Session.RecentChannels();
-        if (recent.Count > 0)
+        var recent = Session.RecentChannels().Where(e => !Session.IsHidden(e)).ToList();
+        if (recent.Count > 0 && slots.ContainsKey(HomeRow.RecentChannels))
             AddShelf(slots[HomeRow.RecentChannels], L("recent_channels"), "ChannelTileTemplate",
                 recent.Select((e, i) => new CardVM { Title = e.Title, Image = e.Image, Model = e, Index = i }).ToList(),
-                (c, _) => Playback.RecentChannels(recent, c.Index), c => ItemActions.Menu((WatchEntry)c.Model!));
+                (c, _) => Playback.RecentChannels(recent, c.Index), c => ItemActions.HomeMenu((WatchEntry)c.Model!));
 
         var favChannels = favourites.Where(f => f.Type == ContentType.Live).ToList();
-        if (favChannels.Count > 0)
+        if (favChannels.Count > 0 && slots.ContainsKey(HomeRow.FavouriteChannels))
             AddShelf(slots[HomeRow.FavouriteChannels], L("favourite_channels"), "ChannelTileTemplate", favChannels.Select((f, i) => ItemActions.Card(f, i)).ToList(),
-                (c, _) => ItemActions.Open((StreamItem)c.Model!, favChannels), c => ItemActions.Menu((StreamItem)c.Model!, favChannels));
+                (c, _) => ItemActions.Open((StreamItem)c.Model!, favChannels), c => ItemActions.HomeMenu((StreamItem)c.Model!, favChannels));
 
         var favVod = favourites.Where(f => f.Type != ContentType.Live).ToList();
-        if (favVod.Count > 0)
+        if (favVod.Count > 0 && slots.ContainsKey(HomeRow.FavouriteVod))
             AddShelf(slots[HomeRow.FavouriteVod], L("favourite_vod"), "PosterTemplate", favVod.Select((f, i) => ItemActions.Card(f, i)).ToList(),
-                (c, _) => ItemActions.Open((StreamItem)c.Model!), c => ItemActions.Menu((StreamItem)c.Model!));
+                (c, _) => ItemActions.Open((StreamItem)c.Model!), c => ItemActions.HomeMenu((StreamItem)c.Model!));
 
         _ = Dispatcher.InvokeAsync(() => _scroll.ScrollToVerticalOffset(offset), System.Windows.Threading.DispatcherPriority.Loaded);
 
         // Recently added (needs the lists, which may still be loading).
         foreach (var (type, row, title) in new[] { (ContentType.Movie, HomeRow.NewMovies, L("new_movies")), (ContentType.Series, HomeRow.NewSeries, L("new_series")) })
         {
+            if (!slots.ContainsKey(row)) continue;
             Library lib;
             try { lib = await Session.Load(type); }
             catch { continue; }
             if (_dirty) return;
             var items = Session.FilterAdult(lib, Session.HideAdult).Items
-                .Where(i => i.Added != null).OrderByDescending(i => i.Added).Take(24).ToList();
+                .Where(i => i.Added != null && !Session.IsHidden(i)).OrderByDescending(i => i.Added).Take(24).ToList();
             if (items.Count == 0) continue;
             AddShelf(slots[row], title, "PosterTemplate", items.Select((f, i) => ItemActions.Card(f, i)).ToList(),
-                (c, _) => ItemActions.Open((StreamItem)c.Model!), c => ItemActions.Menu((StreamItem)c.Model!));
+                (c, _) => ItemActions.Open((StreamItem)c.Model!), c => ItemActions.HomeMenu((StreamItem)c.Model!));
         }
 
         if (slots.Values.All(s => s.Children.Count == 0))
-            _sections.Children.Add(Kit.Message("\uE80F", L("app_name"), L("home_empty")));
+            _sections.Children.Add(Kit.Message(Kit.Logo(64), L("app_name"), L("home_empty")));
     }
 
     static void AddShelf(StackPanel slot, string title, string template, List<CardVM> cards, Action<CardVM, string?> click, Func<CardVM, ContextMenu?> menu)

@@ -17,6 +17,10 @@
     <SolidColorBrush x:Key="Accent" Color="{StaticResource AccentColor}" />
     <SolidColorBrush x:Key="Fg" Color="{StaticResource TextColor}" />
     <SolidColorBrush x:Key="Subtle" Color="{StaticResource SubtleColor}" />
+    <!-- Text boxes: darker than the card they sit on, with an outline that shows on the page too -->
+    <SolidColorBrush x:Key="Field" Color="#0D1726" />
+    <SolidColorBrush x:Key="FieldEdge" Color="#3D5270" />
+    <SolidColorBrush x:Key="FieldEdgeHover" Color="#64809F" />
     <SolidColorBrush x:Key="Hover" Color="#26FFFFFF" />
     <SolidColorBrush x:Key="Pressed" Color="#40FFFFFF" />
     <SolidColorBrush x:Key="Danger" Color="#F87171" />
@@ -212,7 +216,7 @@
     <!-- Text fields -->
     <Style TargetType="TextBox">
         <Setter Property="Foreground" Value="{StaticResource Fg}" />
-        <Setter Property="Background" Value="{StaticResource Card}" />
+        <Setter Property="Background" Value="{StaticResource Field}" />
         <Setter Property="CaretBrush" Value="{StaticResource Accent}" />
         <Setter Property="SelectionBrush" Value="{StaticResource Accent}" />
         <Setter Property="FontSize" Value="14" />
@@ -223,7 +227,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TextBox">
-                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="10" BorderThickness="1" BorderBrush="Transparent">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="10" BorderThickness="1" BorderBrush="{StaticResource FieldEdge}">
                         <Grid>
                             <!-- The text box applies its Padding to the text itself; the hint lines up with it. -->
                             <TextBlock x:Name="Hint" Text="{TemplateBinding Tag}" Foreground="{StaticResource Subtle}" Margin="14,0,12,0"
@@ -234,6 +238,12 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="Text" Value="">
                             <Setter TargetName="Hint" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource FieldEdgeHover}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.55" />
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Accent}" />
@@ -246,7 +256,7 @@
 
     <Style TargetType="PasswordBox">
         <Setter Property="Foreground" Value="{StaticResource Fg}" />
-        <Setter Property="Background" Value="{StaticResource Card}" />
+        <Setter Property="Background" Value="{StaticResource Field}" />
         <Setter Property="CaretBrush" Value="{StaticResource Accent}" />
         <Setter Property="FontSize" Value="14" />
         <Setter Property="Height" Value="42" />
@@ -255,10 +265,16 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="PasswordBox">
-                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="10" BorderThickness="1" BorderBrush="Transparent">
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="10" BorderThickness="1" BorderBrush="{StaticResource FieldEdge}">
                         <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource FieldEdgeHover}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.55" />
+                        </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Accent}" />
                         </Trigger>

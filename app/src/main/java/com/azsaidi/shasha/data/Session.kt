@@ -49,6 +49,9 @@ object Session {
     val favorites = mutableStateListOf<StreamItem>()
     val history = mutableStateListOf<WatchEntry>()
 
+    /** Films, series and channels kept off Home. */
+    val hidden = mutableStateListOf<StreamItem>()
+
     /** Bytes downloaded so far for each list being fetched. */
     val downloadBytes = mutableStateMapOf<ContentType, Long>()
     var refresh by mutableStateOf<RefreshState?>(null)
@@ -76,6 +79,8 @@ object Session {
         favorites.addAll(Store.favorites(acc.id))
         history.clear()
         history.addAll(Store.history(acc.id))
+        hidden.clear()
+        hidden.addAll(Store.hidden(acc.id))
         Store.lastAccountId = acc.id
         if (knownAuth == null) refreshAuth()
         WatchNext.requestSync()
@@ -107,6 +112,7 @@ object Session {
         loading.clear()
         favorites.clear()
         history.clear()
+        hidden.clear()
         WatchNext.requestSync()
     }
 
@@ -229,6 +235,14 @@ object Session {
         WatchNext.requestSync()
     }
 
+    fun hiddenSynced(accountId: String, list: List<StreamItem>) {
+        Store.saveHidden(accountId, list)
+        if (account?.id != accountId) return
+        hidden.clear()
+        hidden.addAll(list)
+        WatchNext.requestSync()
+    }
+
     fun historySynced(accountId: String, list: List<WatchEntry>) {
         val kept = list.toMutableList().also(::trim)
         if (account?.id == accountId) {
@@ -294,6 +308,28 @@ object Session {
         val existing = favorites.indexOfFirst { it.type == item.type && it.id == item.id }
         if (existing >= 0) favorites.removeAt(existing) else favorites.add(0, item)
         Store.saveFavorites(acc.id, favorites.toList())
+        WatchNext.requestSync()
+    }
+
+    // ---------------------------------------------------------------- hidden from Home
+
+    fun isHidden(item: StreamItem): Boolean = hidden.any { it.type == item.type && it.id == item.id }
+
+    /** An episode goes by its series. */
+    fun isHidden(entry: WatchEntry): Boolean = hidden.isNotEmpty() && isHidden(itemOf(entry))
+
+    /** The channel, film or series an entry is about. */
+    fun itemOf(e: WatchEntry): StreamItem = when (e.kind) {
+        WatchKind.EPISODE -> StreamItem(e.seriesId ?: e.streamId, e.seriesName ?: e.title, e.image, null, ContentType.SERIES, null, null)
+        WatchKind.LIVE -> StreamItem(e.streamId, e.title, e.image, null, ContentType.LIVE, null, null)
+        WatchKind.MOVIE -> StreamItem(e.streamId, e.title, e.image, null, ContentType.MOVIE, e.extension, null)
+    }
+
+    fun setHidden(item: StreamItem, hide: Boolean) {
+        val acc = account ?: return
+        hidden.removeAll { it.type == item.type && it.id == item.id }
+        if (hide) hidden.add(0, item)
+        Store.saveHidden(acc.id, hidden.toList())
         WatchNext.requestSync()
     }
 

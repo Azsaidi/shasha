@@ -19,6 +19,7 @@ object Store {
     // For syncing: something missing or unreadable mustn't look like the person deleted it.
     val hasAccounts: Boolean get() = prefs.contains("accounts")
     fun hasFavorites(accountId: String): Boolean = prefs.contains("fav:$accountId")
+    fun hasHidden(accountId: String): Boolean = prefs.contains("hidden:$accountId")
     fun hasHistory(accountId: String): Boolean = prefs.contains("history:$accountId")
 
     fun accounts(): List<Account> = readableAccounts() ?: emptyList()
@@ -61,7 +62,7 @@ object Store {
 
     fun removeAccount(id: String) {
         saveAccounts(accounts().filter { it.id != id })
-        prefs.edit().remove("fav:$id").remove("history:$id").apply()
+        prefs.edit().remove("fav:$id").remove("history:$id").remove("hidden:$id").apply()
         CatalogCache.clear(id)
         if (lastAccountId == id) lastAccountId = null
     }
@@ -88,6 +89,11 @@ object Store {
     var homeRows: String?
         get() = prefs.getString("home_rows", null)
         set(value) = prefs.edit().putString("home_rows", value).apply()
+
+    /** Rows not shown on Home (names of [HomeRow]), comma separated. */
+    var homeHidden: String
+        get() = prefs.getString("home_hidden", null).orEmpty()
+        set(value) = prefs.edit().putString("home_hidden", value).apply()
 
     /** How favourites are sorted ([FavouriteSort] name). */
     var favouriteSort: String?
@@ -146,16 +152,23 @@ object Store {
     fun setClarity(key: String, settings: com.azsaidi.shasha.player.ClaritySettings?) =
         prefs.edit().putString("claritySettings:$key", settings?.toJson() ?: "off").apply()
 
-    fun favorites(accountId: String): List<StreamItem> = runCatching {
-        val arr = JSONArray(prefs.getString("fav:$accountId", null) ?: "[]")
+    private fun titles(key: String): List<StreamItem> = runCatching {
+        val arr = JSONArray(prefs.getString(key, null) ?: "[]")
         (0 until arr.length()).map { StreamItem.fromJson(arr.getJSONObject(it)) }
     }.getOrDefault(emptyList())
 
-    fun saveFavorites(accountId: String, items: List<StreamItem>) {
+    private fun saveTitles(key: String, items: List<StreamItem>) {
         val arr = JSONArray()
         items.forEach { arr.put(it.toJson()) }
-        prefs.edit().putString("fav:$accountId", arr.toString()).apply()
+        prefs.edit().putString(key, arr.toString()).apply()
     }
+
+    fun favorites(accountId: String): List<StreamItem> = titles("fav:$accountId")
+    fun saveFavorites(accountId: String, items: List<StreamItem>) = saveTitles("fav:$accountId", items)
+
+    /** Films, series and channels kept off Home. */
+    fun hidden(accountId: String): List<StreamItem> = titles("hidden:$accountId")
+    fun saveHidden(accountId: String, items: List<StreamItem>) = saveTitles("hidden:$accountId", items)
 
     fun searches(): List<String> = runCatching {
         val arr = JSONArray(prefs.getString("searches", null) ?: "[]")
