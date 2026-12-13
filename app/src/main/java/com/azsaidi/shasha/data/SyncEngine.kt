@@ -299,7 +299,7 @@ class SyncEngine(
          * Goes up when the app learns a new kind of row. Rows an older version had no use for are gone from its
          * notes, so after an update everything is read once more. 2: "hide:" and "setting:homeHidden".
          */
-        private const val FORMAT = 2
+        private const val FORMAT = 3
 
         private fun hash(json: String) = sha256(json).take(20)
 

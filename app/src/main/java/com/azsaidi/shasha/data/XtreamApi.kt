@@ -135,6 +135,7 @@ class XtreamApi(private val account: Account) {
             director = info.str("director"),
             cast = info.str("cast") ?: info.str("actors"),
             extension = data.str("container_extension"),
+            trailer = info.str("youtube_trailer") ?: info.str("trailer"),
         )
     }
 
@@ -191,6 +192,7 @@ class XtreamApi(private val account: Account) {
             releaseDate = info.str("releaseDate") ?: info.str("release_date"),
             rating = info.str("rating"),
             seasons = seasons,
+            trailer = info.str("youtube_trailer") ?: info.str("trailer"),
         )
     }
 

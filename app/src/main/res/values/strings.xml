@@ -93,6 +93,10 @@
     <string name="rotation_portrait">Portrait</string>
     <string name="rotation_auto">Auto-rotate</string>
     <string name="auto_pip">Picture-in-picture when leaving</string>
+    <string name="auto_trailers">Play trailers automatically</string>
+    <string name="auto_trailers_desc">The trailer starts without sound when you open a film or series that has one. Turn this off to show a Trailer button instead.</string>
+    <string name="trailer">Trailer</string>
+    <string name="trailer_sound">Turn on sound</string>
     <string name="download_while_watching">Download while watching</string>
     <string name="download_while_watching_desc">Keep downloads going while you watch. If your plan allows one connection, the download stops while the video starts, then tries again; if your provider refuses, it waits until you stop watching. Turn this off if videos stop when a download runs.</string>
     <string name="auto_pip_desc">Keep the video playing in a small window when you go to the home screen during playback.</string>

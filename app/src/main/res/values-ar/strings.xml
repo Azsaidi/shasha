@@ -91,6 +91,10 @@
     <string name="rotation_portrait">عمودي</string>
     <string name="rotation_auto">تدوير تلقائي</string>
     <string name="auto_pip">صورة داخل صورة عند المغادرة</string>
+    <string name="auto_trailers">تشغيل الإعلانات التشويقية تلقائيًا</string>
+    <string name="auto_trailers_desc">يبدأ الإعلان التشويقي بلا صوت عند فتح فيلم أو مسلسل لديه إعلان. أوقف هذا الخيار ليظهر زر «الإعلان التشويقي» بدلًا منه.</string>
+    <string name="trailer">الإعلان التشويقي</string>
+    <string name="trailer_sound">تشغيل الصوت</string>
     <string name="download_while_watching">التنزيل أثناء المشاهدة</string>
     <string name="download_while_watching_desc">يستمر التنزيل أثناء المشاهدة. إذا كان اشتراكك يسمح باتصال واحد، يتوقف التنزيل حتى يبدأ الفيديو ثم يحاول مجددًا، وإذا رفض المزوّد ينتظر حتى تنتهي من المشاهدة. أوقف هذا الخيار إذا توقف الفيديو أثناء التنزيل.</string>
     <string name="auto_pip_desc">يستمر الفيديو في نافذة صغيرة عند الانتقال إلى الشاشة الرئيسية أثناء التشغيل.</string>

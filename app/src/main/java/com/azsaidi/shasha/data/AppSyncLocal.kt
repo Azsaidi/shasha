@@ -50,6 +50,7 @@ internal class AppSyncLocal : SyncLocal {
         setting("downloadWhileWatching", Store.downloadWhileWatching, true)
         setting("autoRefreshDays", Store.autoRefreshDays, 7)
         setting("autoPip", Store.autoPip, true)
+        setting("autoTrailers", Store.autoTrailers, true)
         setting("favouriteSort", HomeLayout.favouriteSort.name, FavouriteSort.NAME.name)
         setting("homeRows", rowText(HomeLayout.rows), rowText(HomeLayout.DEFAULT_ROWS))
         setting("homeHidden", HomeLayout.hiddenText, "")
@@ -221,6 +222,7 @@ internal class AppSyncLocal : SyncLocal {
                 "setting:hideAdult" -> Session.updateHideAdult(d.optBoolean("value", Store.hideAdult))
                 "setting:downloadWhileWatching" -> Store.downloadWhileWatching = d.optBoolean("value", Store.downloadWhileWatching)
                 "setting:autoPip" -> Store.autoPip = d.optBoolean("value", Store.autoPip)
+                "setting:autoTrailers" -> Store.autoTrailers = d.optBoolean("value", Store.autoTrailers)
                 "setting:autoRefreshDays" -> Store.autoRefreshDays = d.optInt("value", Store.autoRefreshDays)
                 "setting:favouriteSort" -> FavouriteSort.entries.firstOrNull { it.name == d.text("value") }?.let(HomeLayout::sortFavouritesBy)
                 "setting:homeRows" -> {
@@ -237,7 +239,7 @@ internal class AppSyncLocal : SyncLocal {
         /** What [Store] calls the things that sync (some are the start of a key). */
         val SYNCED_KEYS = listOf(
             "accounts", "fav:", "history:", "hidden:", "searches", "claritySettings:",
-            "hide_adult", "download_while_watching", "auto_refresh_days", "auto_pip", "favourite_sort", "home_rows", "home_hidden",
+            "hide_adult", "download_while_watching", "auto_refresh_days", "auto_pip", "auto_trailers", "favourite_sort", "home_rows", "home_hidden",
         )
 
         /** A text field, or null when it's missing or empty. */

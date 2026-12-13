@@ -114,6 +114,11 @@ object Store {
         get() = prefs.getBoolean("auto_pip", true)
         set(value) = prefs.edit().putBoolean("auto_pip", value).apply()
 
+    /** Start a film's or series' trailer by itself, without sound, when its page opens. */
+    var autoTrailers: Boolean
+        get() = prefs.getBoolean("auto_trailers", true)
+        set(value) = prefs.edit().putBoolean("auto_trailers", value).apply()
+
     /** Look for a new version when the app opens (at most every few hours). */
     var autoCheckUpdates: Boolean
         get() = prefs.getBoolean("auto_check_updates", true)

@@ -1579,6 +1579,7 @@ private fun SettingsTab(
     var autoCheckUpdates by remember { mutableStateOf(Store.autoCheckUpdates) }
     var autoInstallUpdates by remember { mutableStateOf(Store.autoInstallUpdates) }
     var downloadWhileWatching by remember { mutableStateOf(Store.downloadWhileWatching) }
+    var autoTrailers by remember { mutableStateOf(Store.autoTrailers) }
 
     Column(
         Modifier
@@ -1715,6 +1716,15 @@ private fun SettingsTab(
             onChange = {
                 autoPip = it
                 Store.autoPip = it
+            },
+        )
+        SettingSwitch(
+            title = stringResource(R.string.auto_trailers),
+            description = stringResource(R.string.auto_trailers_desc),
+            checked = autoTrailers,
+            onChange = {
+                autoTrailers = it
+                Store.autoTrailers = it
             },
         )
 

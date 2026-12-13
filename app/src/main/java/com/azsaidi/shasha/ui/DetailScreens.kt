@@ -57,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import android.content.Context
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.azsaidi.shasha.R
@@ -79,6 +80,9 @@ import com.azsaidi.shasha.data.Downloads
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.ui.focus.focusProperties
 import kotlinx.coroutines.CancellationException
+
+/** Screens at least this wide (TVs, tablets) have the trailer beside the title instead of above it. */
+private const val WIDE = 720
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -159,6 +163,8 @@ fun MovieScreen(id: String, onBack: () -> Unit) {
     val isTv = rememberIsTv()
     val playFocus = remember { FocusRequester() }
     val memory = rememberFocusMemory("movie-$id")
+    val trailer = rememberTrailer(info?.trailer, playFocus)
+    val wide = LocalConfiguration.current.screenWidthDp >= WIDE
 
     LaunchedEffect(id) {
         info = try {
@@ -191,6 +197,7 @@ fun MovieScreen(id: String, onBack: () -> Unit) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (!wide) TrailerVideo(trailer)
             Row {
                 Thumb(
                     image,
@@ -202,7 +209,7 @@ fun MovieScreen(id: String, onBack: () -> Unit) {
                     corner = 12.dp,
                 )
                 Spacer(Modifier.width(16.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     MetaText(listOf(info?.releaseDate?.take(4), info?.duration, (info?.rating ?: item?.rating)?.let { "★ $it" }))
                     info?.genre?.let {
@@ -216,6 +223,7 @@ fun MovieScreen(id: String, onBack: () -> Unit) {
                         }
                     }
                 }
+                if (wide) TrailerVideo(trailer, Modifier.padding(start = 16.dp).width(360.dp))
             }
 
             PlayButton(
@@ -231,6 +239,7 @@ fun MovieScreen(id: String, onBack: () -> Unit) {
                     Text(stringResource(R.string.start_over))
                 }
             }
+            TrailerButton(trailer)
             FavoriteButton(item)
             MovieDownloadButton(
                 onDownload = { DownloadActions.movie(context, id, title, item?.icon ?: image, info?.extension ?: item?.extension) },
@@ -312,6 +321,8 @@ fun SeriesScreen(id: String, onBack: () -> Unit) {
     }
 
     val title = item?.name ?: (state as? Load.Ready<SeriesInfo>)?.value?.name ?: stringResource(R.string.tab_series)
+    val trailer = rememberTrailer((state as? Load.Ready<SeriesInfo>)?.value?.trailer, playFocus)
+    val wide = LocalConfiguration.current.screenWidthDp >= WIDE
 
     DetailScaffold(title, onBack) { padding ->
         when (val s = state) {
@@ -343,13 +354,17 @@ fun SeriesScreen(id: String, onBack: () -> Unit) {
                 LazyColumn(Modifier.padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) {
                     item {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            SeriesHeader(item, info, title)
+                            if (!wide) TrailerVideo(trailer)
+                            SeriesHeader(item, info, title) {
+                                if (wide) TrailerVideo(trailer, Modifier.padding(start = 16.dp).width(360.dp))
+                            }
                             if (action != null) {
                                 PlayButton(action.label, playFocus, Modifier.remembered(memory, "play")) {
                                     memory.opened("play")
                                     playSeason(action.season, action.index, action.fromStart)
                                 }
                             }
+                            TrailerButton(trailer)
                             val plot = info.plot
                             val chips = isTv && seasons.size > 1
                             // Down from the last control here goes to the Season chips.
@@ -442,7 +457,7 @@ fun SeriesScreen(id: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun SeriesHeader(item: StreamItem?, info: SeriesInfo, title: String) {
+private fun SeriesHeader(item: StreamItem?, info: SeriesInfo, title: String, beside: @Composable () -> Unit) {
     Row {
         Thumb(
             info.cover ?: item?.icon,
@@ -454,7 +469,7 @@ private fun SeriesHeader(item: StreamItem?, info: SeriesInfo, title: String) {
             corner = 12.dp,
         )
         Spacer(Modifier.width(16.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             MetaText(
                 listOf(
@@ -467,6 +482,7 @@ private fun SeriesHeader(item: StreamItem?, info: SeriesInfo, title: String) {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        beside()
     }
 }
 
