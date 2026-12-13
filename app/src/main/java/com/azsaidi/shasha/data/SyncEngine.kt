@@ -110,6 +110,9 @@ class SyncEngine(
 
     val hasChanges: Boolean get() = state.dirty.isNotEmpty() || state.gone.isNotEmpty()
 
+    /** All that's waiting is how far something was watched. */
+    val onlyWatching: Boolean get() = state.gone.isEmpty() && state.dirty.all { it.startsWith("hist:") }
+
     /** Whether a row missing from this device means it was deleted here. */
     private fun owned(id: String): Boolean {
         val rid = profileOf(id) ?: return id.startsWith("search:")

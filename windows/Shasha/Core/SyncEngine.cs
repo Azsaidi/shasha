@@ -97,6 +97,9 @@ public sealed class SyncEngine
 
     public bool HasChanges => State.Dirty.Count > 0 || State.Gone.Count > 0;
 
+    /// <summary>All that's waiting is how far something was watched.</summary>
+    public bool OnlyWatching => State.Gone.Count == 0 && State.Dirty.All(id => id.StartsWith("hist:", StringComparison.Ordinal));
+
     /// <summary>A playlist's id in the account, the same on every device.</summary>
     public static string ProfileId(string server, string username) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(server.ToLowerInvariant() + "\n" + username))).ToLowerInvariant()[..24];

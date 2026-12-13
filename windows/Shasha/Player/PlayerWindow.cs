@@ -45,6 +45,12 @@ public sealed class PlayerWindow : Window
     DateTime _resumeSetAt;
     double _lastPosition, _lastDuration;
     DateTime _lastSaved = DateTime.MinValue;
+    /// <summary>The place last saved. While paused nothing moves, and saving it again would beat a newer one from another device.</summary>
+    double _savedPosition;
+    /// <summary>When this player's item was last saved here (or had been when it was opened).</summary>
+    DateTime _savedAt;
+    DateTime _pausedAt;
+    int _opening;
     bool _hadPlayback;
     bool _closing;
     bool _cancelledUpNext;
@@ -335,6 +341,9 @@ public sealed class PlayerWindow : Window
             if (p != _player) return;
             _clarity?.Hold(true);
             UpdatePlayButton();
+            if (_closing) return;
+            _pausedAt = DateTime.UtcNow;
+            SaveAndSend();
         });
         p.EndReached += (_, _) => Ui.Post(() => { if (p == _player) OnEnded(); });
         p.EncounteredError += (_, _) => Ui.Post(() =>
@@ -366,9 +375,22 @@ public sealed class PlayerWindow : Window
 
     // MARK: Starting playback
 
-    void Start(List<PlayItem> items, int index, bool fromStart)
+    async void Start(List<PlayItem> items, int index, bool fromStart)
     {
-        SaveCurrent();
+        SaveAndSend();
+        var opening = ++_opening;
+        if (!items[index].IsLive && !fromStart)
+        {
+            if (Current == null)
+            {
+                _title.Text = items[index].Title;
+                _spinner.Visibility = Visibility.Visible;
+            }
+            // It may have been stopped on another device a moment ago.
+            await Cloud.Ready();
+            if (_closing || opening != _opening) return;
+            SaveCurrent();
+        }
         _items = items;
         Load(index, fromStart ? 0 : null);
     }
@@ -408,6 +430,8 @@ public sealed class PlayerWindow : Window
         Title = item.Title;
         _resumeTarget = start ?? SavedPosition(item);
         _resumeSetAt = DateTime.UtcNow;
+        _savedPosition = _resumeTarget;
+        _savedAt = Session.HistoryEntry(item.Kind, item.StreamId)?.UpdatedAt ?? default;
 
         var live = item.IsLive;
         _slider.Visibility = live ? Visibility.Hidden : Visibility.Visible;
@@ -545,6 +569,7 @@ public sealed class PlayerWindow : Window
         if (!item.IsLive)
         {
             MarkFinished(_index, _lastDuration);
+            Cloud.SendNow();
             if (_index + 1 < _items.Count && !_cancelledUpNext)
             {
                 Load(_index + 1);
@@ -638,10 +663,47 @@ public sealed class PlayerWindow : Window
     {
         if (_trackedIndex < 0 || _trackedIndex >= _items.Count) return;
         var item = _items[_trackedIndex];
-        if (item.IsLive || _lastPosition <= 0) return;
+        if (item.IsLive || _lastPosition <= 0 || Math.Abs(_lastPosition - _savedPosition) < 1) return;
+        _savedPosition = _lastPosition;
         var nearEnd = _lastDuration > 0 && (_lastPosition >= _lastDuration - 60 || _lastPosition >= _lastDuration * 0.95);
         if (nearEnd) MarkFinished(_trackedIndex, _lastDuration);
         else Record(item, _lastPosition, _lastDuration);
+        _savedAt = Session.HistoryEntry(item.Kind, item.StreamId)?.UpdatedAt ?? default;
+    }
+
+    /// <summary>Paused or left: the other devices should go on from here at once.</summary>
+    void SaveAndSend()
+    {
+        SaveCurrent();
+        Cloud.SendNow();
+    }
+
+    /// <summary>Where another device got to with this since it was last played here, or null.</summary>
+    double? PlayedElsewhere(PlayItem item)
+    {
+        var e = Session.HistoryEntry(item.Kind, item.StreamId);
+        if (e == null || e.Finished || e.Position <= 10 || Math.Abs((e.UpdatedAt - _savedAt).TotalMilliseconds) < 2) return null;
+        return Math.Abs(e.Position - _lastPosition) > 5 ? e.Position : null;
+    }
+
+    /// <summary>Plays on after a pause, from where another device got to if it was watched there meanwhile.</summary>
+    async void PlayOn()
+    {
+        if (Current is { IsLive: false } item && DateTime.UtcNow - _pausedAt > TimeSpan.FromSeconds(10))
+        {
+            await Cloud.Ready();
+            if (_closing || Current != item || _player.IsPlaying) return;
+            if (PlayedElsewhere(item) is { } at && _player.IsSeekable)
+            {
+                Core.Trace.Write($"player: played elsewhere, going on at {at:0}");
+                HoldForSeek();
+                _player.Time = (long)(at * 1000);
+                _resumeTarget = 0;
+                _lastPosition = _savedPosition = at;
+            }
+        }
+        _player.SetPause(false);
+        UpdatePlayButton();
     }
 
     void MarkFinished(int i, double duration)
@@ -711,7 +773,7 @@ public sealed class PlayerWindow : Window
         if (Current == null) return;
         if (_player.IsPlaying) _player.SetPause(true);
         else if (_player.State == VLCState.Ended || _player.State == VLCState.Stopped || _player.State == VLCState.Error) Retry();
-        else _player.SetPause(false);
+        else PlayOn();
         UpdatePlayButton();
         ShowControls();
     }
@@ -774,7 +836,7 @@ public sealed class PlayerWindow : Window
         var i = _index + delta;
         if (Current?.IsLive == true) i = (i + _items.Count) % _items.Count;
         if (i < 0 || i >= _items.Count) return;
-        SaveCurrent();
+        SaveAndSend();
         Load(i);
     }
 
@@ -1151,7 +1213,7 @@ public sealed class PlayerWindow : Window
         _tick.Stop();
         _hide.Stop();
         _epgCts?.Cancel();
-        SaveCurrent();
+        SaveAndSend();
         Store.SaveSettings();
         var player = _player;
         var clarity = _clarity;

@@ -5,9 +5,9 @@ Optional: without an account the apps keep everything on the device, as before.
 Everything that syncs is one row in `sync_items` (see `schema.sql`). All three apps read and write the
 same rows, so **a change here has to be made in all of them**:
 
-- Windows: `windows/Shasha/Core/SyncEngine.cs`, `CloudApi.cs`, `Cloud.cs`
-- Android: `app/.../data/SyncEngine.kt`, `CloudApi.kt`, `Cloud.kt`
-- iPhone: `ios/Shasha/Data/SyncEngine.swift`, `CloudAPI.swift`, `Cloud.swift`
+- Windows: `windows/Shasha/Core/SyncEngine.cs`, `CloudApi.cs`, `CloudLive.cs`, `Cloud.cs`
+- Android: `app/.../data/SyncEngine.kt`, `CloudApi.kt`, `CloudLive.kt`, `Cloud.kt`
+- iPhone: `ios/Shasha/Data/SyncEngine.swift`, `CloudAPI.swift`, `CloudLive.swift`, `Cloud.swift`
 
 ## Rows
 
@@ -30,6 +30,19 @@ same rows, so **a change here has to be made in all of them**:
   RECENT_CHANNELS, NEW_MOVIES, NEW_SERIES`), `homeHidden` (the rows Home doesn't show, named the same way; empty
   text when it shows them all), `autoPip` (bool, phones), `autoTrailers` (bool). Things that belong to one device (language,
   player, stream format, rotation, downloads) don't sync.
+
+## When
+
+Leaving one device and going on with another has to work at once:
+
+- Sent: 0.3 s after a change; how far a video was watched every 15 s while it plays, and **at once** when it's
+  paused, left, finished or switched, or the app is left (`sendNow`).
+- Heard: while the app is on screen it listens on the person's own private Realtime channel
+  (`sync:<user id>`, see `live.sql`). A message there only says that something changed, and which run of an app
+  saved it (the `x-shasha-device` header); the app then syncs. Without that connection it looks every 15 s.
+- Before playing something, the player waits for a sync that's due, 1.5 s at most (`Ready`).
+- A player only saves its place when it has moved: one left paused must not beat a newer place from another
+  device. Played on after a pause, it goes to that newer place.
 
 ## Rules
 

@@ -66,6 +66,7 @@ import androidx.media3.ui.PlayerNotificationManager
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.azsaidi.shasha.R
+import com.azsaidi.shasha.data.Cloud
 import com.azsaidi.shasha.data.Downloads
 import com.azsaidi.shasha.data.EpgEntry
 import com.azsaidi.shasha.data.Http
@@ -138,6 +139,14 @@ class PlayerActivity : ComponentActivity() {
     private var trackedIndex = -1
     private var lastPosition = 0L
     private var lastDuration = 0L
+
+    /** The place last saved. While paused nothing moves, and saving it again would beat a newer one from another device. */
+    private var savedPlace = 0L
+
+    /** When this item was last saved here (or had been when it was opened). */
+    private var savedAt = 0L
+    private var pausedAt = 0L
+    private var openJob: Job? = null
     private var ticks = 0
 
     private val handler = Handler(Looper.getMainLooper())
@@ -184,6 +193,7 @@ class PlayerActivity : ComponentActivity() {
             if (previous >= 0 && previous != index) {
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) markFinished(previous)
                 else saveItem(previous, lastPosition, lastDuration)
+                Cloud.sendNow()
                 // A new stream: a download running alongside steps aside until it has started.
                 Downloads.streamChanged()
             }
@@ -204,6 +214,19 @@ class PlayerActivity : ComponentActivity() {
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_ENDED) {
                 player?.let { markFinished(it.currentMediaItemIndex) }
+                Cloud.sendNow()
+            }
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (playWhenReady) {
+                playOn()
+            } else {
+                // Paused: the other devices should go on from here at once.
+                pausedAt = android.os.SystemClock.elapsedRealtime()
+                track()
+                saveCurrent()
+                Cloud.sendNow()
             }
         }
 
@@ -299,12 +322,12 @@ class PlayerActivity : ComponentActivity() {
         retried.clear()
         playerView.setShowNextButton(items.size > 1)
         playerView.setShowPreviousButton(items.size > 1)
-        initializePlayer()
+        openPlayer()
     }
 
     override fun onStart() {
         super.onStart()
-        initializePlayer()
+        openPlayer()
         handler.removeCallbacks(ticker)
         handler.postDelayed(ticker, 2_000)
         handler.removeCallbacks(upNextTicker)
@@ -318,6 +341,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        openJob?.cancel()
         handler.removeCallbacks(ticker)
         handler.removeCallbacks(upNextTicker)
         releasePlayer()
@@ -1212,6 +1236,54 @@ class PlayerActivity : ComponentActivity() {
         return if (!entry.finished && entry.position > 10_000) entry.position else 0
     }
 
+    /** Starts the player, once the place to go on from is the newest: it may have been stopped on another device a moment ago. */
+    private fun openPlayer() {
+        openJob?.cancel()
+        val start = items.getOrNull(startIndex)
+        if (player != null || start == null || start.isLive || PlayerQueue.fromStart || Cloud.fresh()) {
+            initializePlayer()
+            return
+        }
+        openJob = lifecycleScope.launch {
+            Cloud.ready()
+            initializePlayer()
+        }
+    }
+
+    private fun opened(item: PlayItem, position: Long) {
+        savedPlace = position
+        savedAt = Session.historyEntry(item.kind, item.streamId)?.updatedAt ?: 0L
+        pausedAt = 0L
+    }
+
+    /** Playing on after a pause: if it was watched on another device meanwhile, goes on from there. */
+    private fun playOn() {
+        val item = items.getOrNull(trackedIndex) ?: return
+        if (item.isLive || pausedAt == 0L || android.os.SystemClock.elapsedRealtime() - pausedAt < 10_000) return
+        pausedAt = 0L
+        if (Cloud.fresh()) {
+            playedElsewhere(item)
+            return
+        }
+        // (Not saving meanwhile, which would beat the newer place.)
+        ticks = 0
+        lifecycleScope.launch {
+            Cloud.ready()
+            playedElsewhere(item)
+        }
+    }
+
+    private fun playedElsewhere(item: PlayItem) {
+        val p = player ?: return
+        if (items.getOrNull(trackedIndex) !== item || p.currentMediaItemIndex != trackedIndex) return
+        val entry = Session.historyEntry(item.kind, item.streamId) ?: return
+        if (entry.updatedAt == savedAt || entry.finished || entry.position <= 10_000) return
+        if (kotlin.math.abs(entry.position - p.currentPosition) < 5_000) return
+        p.seekTo(entry.position)
+        savedPlace = entry.position
+        savedAt = entry.updatedAt
+    }
+
     private fun initializePlayer() {
         if (player != null || items.isEmpty()) return
 
@@ -1275,6 +1347,7 @@ class PlayerActivity : ComponentActivity() {
         trackedIndex = startIndex
         lastPosition = 0
         lastDuration = 0
+        opened(start, startPosition.coerceAtLeast(0L))
         onItemStarted(startIndex, seekToSaved = false)
         updatePipParams()
         // Start with the full controls (top bar included), for channels as for films and episodes;
@@ -1288,6 +1361,7 @@ class PlayerActivity : ComponentActivity() {
         pendingZap = null
         track()
         saveCurrent()
+        Cloud.sendNow()
         startIndex = p.currentMediaItemIndex.coerceIn(0, items.lastIndex)
         p.removeListener(listener)
         clarity = null
@@ -1315,6 +1389,7 @@ class PlayerActivity : ComponentActivity() {
             if (seekToSaved) {
                 val saved = savedPosition(item)
                 if (saved > 0) player?.seekTo(saved)
+                opened(item, saved)
             }
         }
     }
@@ -1350,9 +1425,11 @@ class PlayerActivity : ComponentActivity() {
 
     private fun saveItem(index: Int, position: Long, duration: Long) {
         val item = items.getOrNull(index) ?: return
-        if (item.isLive || position <= 0) return
+        if (item.isLive || position <= 0 || kotlin.math.abs(position - savedPlace) < 1_000) return
+        savedPlace = position
         val nearEnd = duration > 0 && (position >= duration - 60_000 || position >= duration * 0.95)
         if (nearEnd) markFinished(index, duration) else record(item, position, duration)
+        savedAt = Session.historyEntry(item.kind, item.streamId)?.updatedAt ?: 0L
     }
 
     private fun markFinished(index: Int, duration: Long = 0) {

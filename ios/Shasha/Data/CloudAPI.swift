@@ -32,6 +32,9 @@ final class CloudAPI: SyncServer {
         return URLSession(configuration: config)
     }()
 
+    /// Names this run of the app, so it can tell its own changes from another device's.
+    let device = UUID().uuidString
+
     var login: CloudLogin?
     var onLoginChanged: ((CloudLogin) -> Void)?
     private var refreshing: Task<String, Error>?
@@ -55,6 +58,7 @@ final class CloudAPI: SyncServer {
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.setValue(CloudConfig.key, forHTTPHeaderField: "apikey")
+        request.setValue(device, forHTTPHeaderField: "x-shasha-device")
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         if let prefer { request.setValue(prefer, forHTTPHeaderField: "Prefer") }
         if let body {
@@ -140,6 +144,9 @@ final class CloudAPI: SyncServer {
             return try await send(method, path, body, token: try await self.token(refused: token), prefer: prefer)
         }
     }
+
+    /// A sign-in token that's still good, for the live connection.
+    func accessToken() async throws -> String { try await token(refused: nil) }
 
     private func token(refused: String?) async throws -> String {
         guard let current = login else { throw CloudError(code: "signed_out", status: 401) }

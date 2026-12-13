@@ -52,6 +52,9 @@ public sealed class CloudApi : ISyncServer
     readonly string _url, _key;
     readonly SemaphoreSlim _refreshing = new(1, 1);
 
+    /// <summary>Names this run of the app, so it can tell its own changes from another device's.</summary>
+    public string Device { get; } = Guid.NewGuid().ToString("N");
+
     /// <summary>Who's signed in. <see cref="LoginChanged"/> tells when it must be saved again.</summary>
     public CloudLogin? Login { get; set; }
     public event Action? LoginChanged;
@@ -70,6 +73,7 @@ public sealed class CloudApi : ISyncServer
     {
         using var request = new HttpRequestMessage(method, _url + path);
         request.Headers.Add("apikey", _key);
+        request.Headers.Add("x-shasha-device", Device);
         if (token != null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         if (prefer != null) request.Headers.Add("Prefer", prefer);
         if (body != null) request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
@@ -143,6 +147,9 @@ public sealed class CloudApi : ISyncServer
         try { return await request(token); }
         catch (CloudException e) when (e.Status == 401) { return await request(await Token(refused: token)); }
     }
+
+    /// <summary>A sign-in token that's still good, for the live connection.</summary>
+    public Task<string> AccessToken() => Token(null);
 
     async Task<string> Token(string? refused)
     {

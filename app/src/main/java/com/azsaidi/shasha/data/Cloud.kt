@@ -2,6 +2,7 @@ package com.azsaidi.shasha.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -29,11 +30,14 @@ enum class CloudStatus { SIGNED_OUT, OK, SYNCING, OFFLINE, ENDED }
  * Used from the main thread only. The app works the same without one.
  */
 object Cloud {
-    private const val EVERY = 60_000L
-    private const val AFTER_CHANGE = 4_000L
+    /** How often to look for changes: with the live connection only to be sure, without it in its place. */
+    private const val WHEN_LIVE = 60_000L
+    private const val WHEN_NOT = 15_000L
+    private const val AFTER_CHANGE = 300L
 
-    /** Watching saves its place every few seconds: send it at most this often. */
-    private const val BETWEEN = 30_000L
+    /** While watching, the place is sent this often. Pausing or leaving sends it at once. */
+    private const val BETWEEN = 15_000L
+    private const val NEVER = -1_000_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private lateinit var prefs: SharedPreferences
@@ -56,10 +60,20 @@ object Cloud {
     private var data: Data? = null
     private var engine: SyncEngine? = null
     private var running: Deferred<Unit>? = null
+    private val live = CloudLive(api, scope) { catchUp() }
+    private var notice: Job? = null
     private var soon: Job? = null
+    private var soonDue = 0L
     private var poll: Job? = null
-    private var lastTry = 0L
-    private var lastSent = 0L
+    private var catchingUp: Job? = null
+    private var shown = false
+
+    /** Another device changed something that hasn't been read yet, or may have. */
+    private var behind = true
+    private var lastTry = NEVER
+    private var lastOk = NEVER
+    private var lastSent = NEVER
+    private val clock get() = SystemClock.elapsedRealtime()
 
     var status by mutableStateOf(CloudStatus.SIGNED_OUT)
         private set
@@ -96,6 +110,9 @@ object Cloud {
         email = d.login.email
         lastSync = d.lastSync
         status = if (d.ended) CloudStatus.ENDED else CloudStatus.OK
+        behind = true
+        live.stop()
+        if (shown && !d.ended) live.start()
     }
 
     private fun save() {
@@ -109,36 +126,104 @@ object Cloud {
 
     private fun localChange() {
         val engine = engine ?: return
-        if (local.applying || soon?.isActive == true) return
-        val wait = maxOf(AFTER_CHANGE, lastSent + BETWEEN - System.currentTimeMillis())
-        soon = scope.launch {
+        if (local.applying || notice?.isActive == true) return
+        notice = scope.launch {
+            delay(AFTER_CHANGE)
+            notice = null
             // The change gets its time now, even if it can only be sent later.
-            engine.scan()
-            delay(wait)
-            soon = null
-            lastSent = System.currentTimeMillis()
-            syncQuietly()
+            if (engine !== this@Cloud.engine || !engine.scan() || !engine.hasChanges) return@launch
+            val now = clock
+            val due = if (engine.onlyWatching) maxOf(now, lastSent + BETWEEN) else now
+            if (soon?.isActive == true && soonDue <= due) return@launch
+            soon?.cancel()
+            soonDue = due
+            soon = scope.launch {
+                delay(due - now)
+                soon = null
+                send(engine)
+            }
         }
+    }
+
+    /** Sends what changed here without waiting: a video was paused or left, and may go on elsewhere. */
+    fun sendNow() {
+        val engine = engine ?: return
+        notice?.cancel()
+        notice = null
+        soon?.cancel()
+        soon = null
+        scope.launch { send(engine) }
+    }
+
+    private suspend fun send(engine: SyncEngine) {
+        if (engine !== this.engine || !engine.scan() || !engine.hasChanges) return
+        // A sync that's under way may have passed the point of sending this.
+        running?.takeIf { it.isActive }?.join()
+        if (engine !== this.engine || !engine.hasChanges) return
+        lastSent = clock
+        syncQuietly()
+    }
+
+    /** Another device changed something, or may have: read it now. */
+    private fun catchUp() {
+        behind = true
+        if (catchingUp?.isActive == true) return
+        catchingUp = scope.launch {
+            try {
+                while (behind && data?.ended == false) {
+                    // (One that's under way may have read before the change.)
+                    running?.takeIf { it.isActive }?.join()
+                    if (behind) syncNow()
+                    if (status == CloudStatus.OFFLINE) break
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.i("Shasha", "catch up: ${e.message}")
+            }
+        }
+    }
+
+    /** Whether the newest stop positions are here, or can't be had right now. */
+    fun fresh(): Boolean {
+        if (engine == null || data?.ended != false) return true
+        if (running?.isActive == true) return false
+        return live.on && !behind || clock - lastOk < 5_000 || status == CloudStatus.OFFLINE && clock - lastTry < 30_000
+    }
+
+    /**
+     * Waits until the newest stop position is here, before playing something. Usually it already is;
+     * a slow or missing connection doesn't hold up the video for long.
+     */
+    suspend fun ready() {
+        if (!fresh()) withTimeoutOrNull(1_500) { syncQuietly() }
     }
 
     /** The app is on screen: catch up with the other devices, and keep doing so. */
     fun appShown() {
+        shown = true
+        if (engine != null && data?.ended == false) live.start()
         poll?.cancel()
         poll = scope.launch {
+            if (clock - lastTry > 3_000) syncQuietly()
             while (true) {
-                if (System.currentTimeMillis() - lastTry > 15_000) syncQuietly()
-                delay(EVERY)
+                delay(WHEN_NOT)
+                val every = if (live.on) WHEN_LIVE else WHEN_NOT
+                if (clock - lastTry > every - 1_000) syncQuietly()
             }
         }
     }
 
     /** The app was left: send what was just watched. */
     fun appHidden() {
+        shown = false
+        live.stop()
+        // Nothing is heard from here on.
+        behind = true
+        lastOk = NEVER
         poll?.cancel()
         poll = null
-        soon?.cancel()
-        soon = null
-        scope.launch { syncQuietly() }
+        sendNow()
     }
 
     /** Syncs in the background; problems only show in Settings. */
@@ -162,18 +247,26 @@ object Cloud {
     }
 
     private suspend fun run(engine: SyncEngine, d: Data) {
-        lastTry = System.currentTimeMillis()
+        lastTry = clock
+        behind = false
         status = CloudStatus.SYNCING
         try {
             val done = engine.sync()
             if (data !== d) return
-            if (done) d.lastSync = System.currentTimeMillis()
+            if (done) {
+                lastOk = clock
+                d.lastSync = System.currentTimeMillis()
+            } else {
+                behind = true
+            }
             lastSync = d.lastSync
             save()
             status = if (done) CloudStatus.OK else CloudStatus.OFFLINE
         } catch (e: Exception) {
             if (data !== d) return
+            behind = true
             d.ended = (e as? CloudException)?.code == "session_ended"
+            if (d.ended) live.stop()
             save()
             status = if (d.ended) CloudStatus.ENDED else CloudStatus.OFFLINE
             throw e
@@ -220,6 +313,9 @@ object Cloud {
     }
 
     private fun forget(removeData: Boolean) {
+        live.stop()
+        notice?.cancel()
+        notice = null
         soon?.cancel()
         soon = null
         data = null

@@ -49,6 +49,9 @@ class CloudApi(private val onLoginChanged: (CloudLogin) -> Unit) : SyncServer {
     @Volatile
     var login: CloudLogin? = null
 
+    /** Names this run of the app, so it can tell its own changes from another device's. */
+    val device: String = java.util.UUID.randomUUID().toString()
+
     /** How far this device's clock is from the server's (ms), so "newest wins" is fair. */
     @Volatile
     private var clockOffset = 0L
@@ -57,7 +60,7 @@ class CloudApi(private val onLoginChanged: (CloudLogin) -> Unit) : SyncServer {
     /** The answer's JSON: an object, an array, or null when it's empty. */
     private suspend fun send(method: String, path: String, body: Any? = null, token: String? = null, prefer: String? = null): Any? =
         withContext(Dispatchers.IO) {
-            val request = Request.Builder().url(CloudConfig.URL + path).header("apikey", CloudConfig.KEY)
+            val request = Request.Builder().url(CloudConfig.URL + path).header("apikey", CloudConfig.KEY).header("x-shasha-device", device)
             if (token != null) request.header("Authorization", "Bearer $token")
             if (prefer != null) request.header("Prefer", prefer)
             val content = (body?.toString() ?: "").toRequestBody("application/json".toMediaType())
@@ -144,6 +147,9 @@ class CloudApi(private val onLoginChanged: (CloudLogin) -> Unit) : SyncServer {
             request(token(refused = token))
         }
     }
+
+    /** A sign-in token that's still good, for the live connection. */
+    suspend fun accessToken(): String = token(null)
 
     private suspend fun token(refused: String?): String = refreshing.withLock {
         val current = login ?: throw CloudException("signed_out", 401)

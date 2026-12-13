@@ -31,7 +31,13 @@ final class PlayerModel: ObservableObject, Identifiable {
     /// Bumped when the engine changes so the video view is replaced.
     @Published private(set) var engineVersion = 0
     /// What the person asked for (play or pause); drives the play/pause button.
-    @Published private(set) var wantsPlay = true
+    @Published private(set) var wantsPlay = true {
+        didSet {
+            guard oldValue, !wantsPlay else { return }
+            pausedAt = Date()
+            saveAndSend()
+        }
+    }
     /// True while the player turns upright before closing (controls hidden, picture kept).
     @Published private(set) var hiding = false
 
@@ -49,6 +55,12 @@ final class PlayerModel: ObservableObject, Identifiable {
     private var trackedIndex = -1
     private var lastPosition: Double = 0
     private var lastDuration: Double = 0
+    /// The place last saved. While paused nothing moves, and saving it again would beat a newer one from another device.
+    private var savedPlace: Double = 0
+    /// When this item was last saved here (or had been when it was opened).
+    private var savedAt: Date?
+    private var pausedAt: Date?
+    private var leaving: NSObjectProtocol?
     private var playingSince: Date?
     private var lastTickPosition: Double = -1
     /// Resume point not yet reached by the player; progress isn't recorded until it is, so an
@@ -81,7 +93,18 @@ final class PlayerModel: ObservableObject, Identifiable {
         started = true
         // Downloads wait while we stream on plans that allow only one connection.
         Downloads.shared.setStreaming(items.contains { $0.isRemote })
-        load(index, seekToSaved: !fromStart)
+        if fromStart || current?.isLive == true || Cloud.shared.fresh {
+            load(index, seekToSaved: !fromStart)
+        } else {
+            // It may have been stopped on another device a moment ago.
+            Task {
+                await Cloud.shared.ready()
+                if !closed, engine == nil { load(index) }
+            }
+        }
+        leaving = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.saveAndSend() }
+        }
         NowPlaying.shared.attach(self)
         timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
@@ -103,8 +126,8 @@ final class PlayerModel: ObservableObject, Identifiable {
     func close() {
         guard !closed else { return }
         closed = true
-        track()
-        saveCurrent()
+        if let leaving { NotificationCenter.default.removeObserver(leaving) }
+        saveAndSend()
         timer?.invalidate()
         timer = nil
         epgTask?.cancel()
@@ -143,6 +166,7 @@ final class PlayerModel: ObservableObject, Identifiable {
         e.onPipPlayPause = { [weak self] playing in
             guard let self, self.wantsPlay != playing else { return }
             self.wantsPlay = playing
+            if playing { self.playOn() }
             NowPlaying.shared.update(force: true)
         }
         engine = e
@@ -155,6 +179,9 @@ final class PlayerModel: ObservableObject, Identifiable {
         trackedIndex = i
         lastPosition = startAt
         lastDuration = 0
+        savedPlace = startAt
+        savedAt = Session.shared.historyEntry(item.kind, item.streamId)?.updatedAt
+        pausedAt = nil
         resumeTarget = startAt
         resumeSetAt = Date()
         e.load(url, start: startAt)
@@ -245,8 +272,8 @@ final class PlayerModel: ObservableObject, Identifiable {
                 retry()
                 return
             }
-            engine.play()
             wantsPlay = true
+            playOn()
         }
         NowPlaying.shared.update(force: true)
         showControls()
@@ -272,8 +299,7 @@ final class PlayerModel: ObservableObject, Identifiable {
 
     func change(_ step: Int) {
         guard items.count > 1 else { return }
-        track()
-        saveCurrent()
+        saveAndSend()
         let count = items.count
         load(((index + step) % count + count) % count)
         showControls()
@@ -281,8 +307,7 @@ final class PlayerModel: ObservableObject, Identifiable {
 
     func playIndex(_ i: Int) {
         guard items.indices.contains(i), i != index else { return }
-        track()
-        saveCurrent()
+        saveAndSend()
         load(i)
         showControls()
     }
@@ -394,6 +419,7 @@ final class PlayerModel: ObservableObject, Identifiable {
         guard let next = nextEpisodeIndex(index) else { return }
         markFinished(index, duration: duration)
         trackedIndex = -1
+        Cloud.shared.sendNow()
         load(next, seekToSaved: false)
         announceEpisode()
     }
@@ -440,6 +466,7 @@ final class PlayerModel: ObservableObject, Identifiable {
         }
         markFinished(index, duration: duration)
         trackedIndex = -1
+        Cloud.shared.sendNow()
         if let next = nextEpisodeIndex(index), upNextCancelledFor != index {
             load(next, seekToSaved: false)
             announceEpisode()
@@ -502,13 +529,56 @@ final class PlayerModel: ObservableObject, Identifiable {
     private func saveCurrent() {
         guard trackedIndex >= 0, items.indices.contains(trackedIndex) else { return }
         let item = items[trackedIndex]
-        guard !item.isLive, lastPosition > 0 else { return }
+        guard !item.isLive, lastPosition > 0, abs(lastPosition - savedPlace) >= 1 else { return }
+        savedPlace = lastPosition
         let nearEnd = lastDuration > 0 && (lastPosition >= lastDuration - 60 || lastPosition >= lastDuration * 0.95)
         if nearEnd {
             markFinished(trackedIndex, duration: lastDuration)
         } else {
             record(item, position: lastPosition, duration: lastDuration)
         }
+        savedAt = Session.shared.historyEntry(item.kind, item.streamId)?.updatedAt
+    }
+
+    /// Paused or left: the other devices should go on from here at once.
+    private func saveAndSend() {
+        track()
+        saveCurrent()
+        Cloud.shared.sendNow()
+    }
+
+    /// Plays on after a pause, from where another device got to if it was watched there meanwhile.
+    private func playOn() {
+        guard let item = current, !item.isLive, let since = pausedAt, Date().timeIntervalSince(since) > 10 else {
+            engine?.play()
+            return
+        }
+        pausedAt = nil
+        if Cloud.shared.fresh {
+            goWherePlayedElsewhere(item)
+            engine?.play()
+            return
+        }
+        let at = index
+        Task {
+            await Cloud.shared.ready()
+            guard !closed, index == at, wantsPlay else { return }
+            goWherePlayedElsewhere(item)
+            engine?.play()
+        }
+    }
+
+    private func goWherePlayedElsewhere(_ item: PlayItem) {
+        guard let engine, trackedIndex == index, let savedAt,
+              let entry = Session.shared.historyEntry(item.kind, item.streamId),
+              abs(entry.updatedAt.timeIntervalSince(savedAt)) > 0.002,
+              !entry.finished, entry.position > 10, abs(entry.position - engine.position) > 5 else { return }
+        resumeTarget = 0
+        engine.seek(to: entry.position)
+        position = entry.position
+        lastPosition = entry.position
+        savedPlace = entry.position
+        self.savedAt = entry.updatedAt
     }
 
     private func markFinished(_ i: Int, duration: Double) {

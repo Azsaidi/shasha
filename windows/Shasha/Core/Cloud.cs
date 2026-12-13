@@ -22,17 +22,21 @@ public enum CloudStatus { SignedOut, Ok, Syncing, Offline, Ended }
 /// </summary>
 public static class Cloud
 {
-    static readonly TimeSpan Every = TimeSpan.FromSeconds(60);
-    static readonly TimeSpan AfterChange = TimeSpan.FromSeconds(4);
-    /// <summary>Watching saves its place every few seconds: send it at most this often.</summary>
-    static readonly TimeSpan Between = TimeSpan.FromSeconds(30);
+    /// <summary>How often to look for changes: with the live connection only to be sure, without it in its place.</summary>
+    static readonly TimeSpan WhenLive = TimeSpan.FromSeconds(60), WhenNot = TimeSpan.FromSeconds(15);
+    static readonly TimeSpan AfterChange = TimeSpan.FromMilliseconds(300);
+    /// <summary>While watching, the place is sent this often. Pausing or leaving sends it at once.</summary>
+    static readonly TimeSpan Between = TimeSpan.FromSeconds(15);
 
     static CloudApi? _api;
     static CloudData? _data;
     static SyncEngine? _engine;
-    static DispatcherTimer? _poll, _soon;
+    static CloudLive? _live;
+    static DispatcherTimer? _poll, _notice, _soon;
     static Task? _running;
-    static DateTime _lastTry, _lastSent;
+    static DateTime _lastTry, _lastOk, _lastSent, _soonDue;
+    /// <summary>Another device changed something that hasn't been read yet.</summary>
+    static bool _behind = true, _catchingUp;
     static readonly SyncLocal Local = new();
 
     public static bool Available => _api != null;
@@ -52,10 +56,18 @@ public static class Cloud
             _data.Login = _api.Login;
             Save();
         });
-        _poll = new DispatcherTimer { Interval = Every };
-        _poll.Tick += (_, _) => SyncSoon();
+        _live = new CloudLive(_api, url, key, CatchUp);
+        _poll = new DispatcherTimer { Interval = WhenNot };
+        _poll.Tick += (_, _) =>
+        {
+            var inFront = System.Windows.Application.Current?.Windows.OfType<System.Windows.Window>().Any(w => w.IsActive) == true;
+            var every = _live.On || !inFront ? WhenLive : WhenNot;
+            if (DateTime.UtcNow - _lastTry > every - TimeSpan.FromSeconds(1)) SyncSoon();
+        };
+        _notice = new DispatcherTimer { Interval = AfterChange };
+        _notice.Tick += (_, _) => Notice();
         _soon = new DispatcherTimer();
-        _soon.Tick += (_, _) => { _soon!.Stop(); _lastSent = DateTime.UtcNow; SyncSoon(); };
+        _soon.Tick += (_, _) => SendNow();
         Store.Saved += () => Ui.Post(LocalChange);
         if (Store.Cloud is { } saved && saved.Login.RefreshToken.Length > 0) Use(saved);
     }
@@ -66,6 +78,9 @@ public static class Cloud
         _api!.Login = data.Login;
         _engine = new SyncEngine(data.Sync, Local, _api, () => _api.Now, Save);
         SetStatus(data.Ended ? CloudStatus.Ended : CloudStatus.Ok);
+        _behind = true;
+        _live!.Stop();
+        if (!data.Ended) _live.Start();
         _poll!.Start();
         SyncSoon();
     }
@@ -84,12 +99,75 @@ public static class Cloud
 
     static void LocalChange()
     {
-        if (_engine == null || Local.Applying || _soon == null || _soon.IsEnabled) return;
-        var wait = _lastSent + Between - DateTime.UtcNow;
-        _soon.Interval = wait > AfterChange ? wait : AfterChange;
-        _soon.Start();
+        if (_engine == null || Local.Applying || _notice == null || _notice.IsEnabled) return;
+        _notice.Start();
+    }
+
+    /// <summary>Something was saved a moment ago: if it's something that syncs, send it.</summary>
+    static void Notice()
+    {
+        _notice!.Stop();
         // The change gets its time now, even if it can only be sent later.
-        _engine.Scan();
+        if (_engine == null || !_engine.Scan() || !_engine.HasChanges) return;
+        var now = DateTime.UtcNow;
+        var due = _engine.OnlyWatching && _lastSent + Between > now ? _lastSent + Between : now;
+        if (_soon!.IsEnabled && _soonDue <= due) return;
+        _soon.Stop();
+        _soonDue = due;
+        _soon.Interval = due - now;
+        _soon.Start();
+    }
+
+    /// <summary>Sends what changed here without waiting: a video was paused or left, and may go on elsewhere.</summary>
+    public static async void SendNow()
+    {
+        if (_engine is not { } engine) return;
+        _notice!.Stop();
+        _soon!.Stop();
+        try
+        {
+            if (!engine.Scan() || !engine.HasChanges) return;
+            // A sync that's under way may have passed the point of sending this.
+            if (_running is { IsCompleted: false } running) try { await running; } catch { }
+            if (_engine != engine || !engine.HasChanges) return;
+            _lastSent = DateTime.UtcNow;
+            await SyncNow();
+        }
+        catch (Exception e) { Trace.Write("send: " + e.Message); }
+    }
+
+    /// <summary>Another device changed something, or may have: read it now.</summary>
+    static async void CatchUp()
+    {
+        _behind = true;
+        if (_catchingUp) return;
+        _catchingUp = true;
+        try
+        {
+            while (_behind && _engine != null && _data is { Ended: false })
+            {
+                // (One that's under way may have read before the change.)
+                if (_running is { IsCompleted: false } running) try { await running; } catch { }
+                if (_behind) await SyncNow();
+                if (Status == CloudStatus.Offline) break;
+            }
+        }
+        catch (Exception e) { Trace.Write("catch up: " + e.Message); }
+        finally { _catchingUp = false; }
+    }
+
+    /// <summary>
+    /// Waits until the newest stop position is here, before playing something. Usually it already is;
+    /// a slow or missing connection doesn't hold up the video for long.
+    /// </summary>
+    public static async Task Ready()
+    {
+        if (_engine == null || _data is not { Ended: false }) return;
+        var busy = _running is { IsCompleted: false };
+        var now = DateTime.UtcNow;
+        if (!busy && (_live!.On && !_behind || now - _lastOk < TimeSpan.FromSeconds(5))) return;
+        if (!busy && Status == CloudStatus.Offline && now - _lastTry < TimeSpan.FromSeconds(30)) return;
+        try { await SyncNow().WaitAsync(TimeSpan.FromSeconds(1.5)); } catch { }
     }
 
     /// <summary>Syncs in the background; problems only show in Settings.</summary>
@@ -102,7 +180,7 @@ public static class Cloud
     /// <summary>The window came to the front: something may have been watched on another device.</summary>
     public static void AppActivated()
     {
-        if (DateTime.UtcNow - _lastTry > TimeSpan.FromSeconds(15)) SyncSoon();
+        if (DateTime.UtcNow - _lastTry > TimeSpan.FromSeconds(3)) SyncSoon();
     }
 
     /// <summary>Syncs now. Callers at the same time share one run.</summary>
@@ -116,19 +194,27 @@ public static class Cloud
     static async Task Run(SyncEngine engine, CloudData data)
     {
         _lastTry = DateTime.UtcNow;
+        _behind = false;
         SetStatus(CloudStatus.Syncing);
         try
         {
             var done = await engine.Sync();
             if (_data != data) return;
-            if (done) data.LastSync = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            if (done)
+            {
+                _lastOk = DateTime.UtcNow;
+                data.LastSync = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            }
+            else _behind = true;
             Save();
             SetStatus(done ? CloudStatus.Ok : CloudStatus.Offline);
         }
         catch (Exception e)
         {
             if (_data != data) return;
+            _behind = true;
             data.Ended = e is CloudException { Code: "session_ended" };
+            if (data.Ended) _live!.Stop();
             Save();
             SetStatus(data.Ended ? CloudStatus.Ended : CloudStatus.Offline);
             throw;
@@ -184,7 +270,9 @@ public static class Cloud
     static void Forget(bool removeData)
     {
         _poll?.Stop();
+        _notice?.Stop();
         _soon?.Stop();
+        _live?.Stop();
         _data = null;
         _engine = null;
         _running = null;

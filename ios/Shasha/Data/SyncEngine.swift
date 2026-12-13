@@ -102,6 +102,9 @@ final class SyncEngine {
 
     var hasChanges: Bool { !state.dirty.isEmpty || !state.gone.isEmpty }
 
+    /// All that's waiting is how far something was watched.
+    var onlyWatching: Bool { state.gone.isEmpty && state.dirty.allSatisfy { $0.hasPrefix("hist:") } }
+
     /// Whether a row missing from this device means it was deleted here.
     private func owned(_ id: String) -> Bool {
         guard let rid = Self.profile(of: id) else { return id.hasPrefix("search:") }
