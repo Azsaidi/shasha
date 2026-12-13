@@ -19,6 +19,9 @@ private struct DetailHeader: View {
     @ObservedObject var trailer: TrailerState
     @Environment(\.horizontalSizeClass) private var width
 
+    /// Just the poster's height under a trailer.
+    private var height: CGFloat { width != .regular && trailer.playing ? 212 : 300 }
+
     var body: some View {
         // Above the cover on iPhone, beside the title on iPad.
         if width != .regular, trailer.playing {
@@ -26,7 +29,7 @@ private struct DetailHeader: View {
         }
         ZStack(alignment: .bottomLeading) {
             CachedImage(url: image, placeholder: "film")
-                .frame(height: 300)
+                .frame(height: height)
                 .blur(radius: 24)
                 .opacity(0.5)
                 .clipped()
@@ -51,7 +54,7 @@ private struct DetailHeader: View {
             }
             .padding(16)
         }
-        .frame(height: 300)
+        .frame(height: height)
     }
 }
 
