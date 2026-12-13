@@ -481,6 +481,9 @@ final class VLCEngine: NSObject, PlaybackEngine, VLCPictureInPictureMediaControl
     /// Our own sound path for "Clearer sound" (VLC's equalizer can't bring back lost treble).
     private var clarityOutput: ClarityOutput?
     private var usedEqualizer = false
+    /// Skipping from the picture-in-picture window: VLC says "not playing" while it buffers the
+    /// new spot, and the window took that as paused and froze. Until then it counts as playing.
+    private var skipPlayingUntil = Date.distantPast
 
     var view: UIView { surface }
     var onState: ((EngineState) -> Void)?
@@ -699,7 +702,10 @@ final class VLCEngine: NSObject, PlaybackEngine, VLCPictureInPictureMediaControl
         player.play()
     }
 
-    func pause() { player.pause() }
+    func pause() {
+        skipPlayingUntil = .distantPast
+        player.pause()
+    }
 
     func seek(to seconds: Double) {
         pendingStart = 0
@@ -795,12 +801,28 @@ final class VLCEngine: NSObject, PlaybackEngine, VLCPictureInPictureMediaControl
     func mediaLength() -> Int64 { Int64(player.media?.length.intValue ?? 0) }
     func mediaTime() -> Int64 { Int64(player.time.intValue) }
     func isMediaSeekable() -> Bool { player.isSeekable }
-    func isMediaPlaying() -> Bool { player.isPlaying }
+    func isMediaPlaying() -> Bool { player.isPlaying || Date() < skipPlayingUntil }
 
     func seek(by offset: Int64, completion: @escaping () -> Void) {
-        let target = max(Int64(player.time.intValue) + offset, 0)
+        let wasPlaying = player.isPlaying || reported == .playing
+        var target = max(Int64(player.time.intValue) + offset, 0)
+        let length = Int64(player.media?.length.intValue ?? 0)
+        if length > 0 { target = min(target, max(length - 1000, 0)) }
+        if wasPlaying { skipPlayingUntil = Date().addingTimeInterval(4) }
         player.time = VLCTime(int: Int32(clamping: target))
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: completion)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            completion()
+            self?.pipController?.invalidatePlaybackState()
+        }
+        guard wasPlaying else { return }
+        // Make sure it carries on playing once the new spot is ready, and tell the window.
+        for delay in [0.6, 1.5, 3.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, Date() < self.skipPlayingUntil.addingTimeInterval(0.5) else { return }
+                if !self.player.isPlaying, self.player.state == .paused { self.player.play() }
+                self.pipController?.invalidatePlaybackState()
+            }
+        }
     }
 
     // Tracks
