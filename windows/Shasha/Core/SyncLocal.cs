@@ -72,6 +72,7 @@ public sealed class SyncLocal : ISyncLocal
             }, 1));
         Setting("hideAdult", Store.Settings.HideAdult, true);
         Setting("downloadWhileWatching", Store.Settings.DownloadWhileWatching, true);
+        Setting("autoTrailers", Store.Settings.AutoTrailers, true);
         Setting("autoRefreshDays", Store.Settings.AutoRefreshDays, 7);
         Setting("favouriteSort", SortNames[HomeLayout.FavouriteSort], "NAME");
         Setting("homeRows", RowText(HomeLayout.Rows), RowText(HomeLayout.DefaultRows));
@@ -246,6 +247,9 @@ public sealed class SyncLocal : ISyncLocal
                     break;
                 case "setting:downloadWhileWatching" when d.Flag("value") is { } v:
                     Store.Settings.DownloadWhileWatching = v;
+                    break;
+                case "setting:autoTrailers" when d.Flag("value") is { } v:
+                    Store.Settings.AutoTrailers = v;
                     break;
                 case "setting:autoRefreshDays" when d.Number("value") is { } v:
                     Store.Settings.AutoRefreshDays = (int)v;

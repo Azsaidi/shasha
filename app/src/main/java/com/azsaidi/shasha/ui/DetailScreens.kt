@@ -188,7 +188,7 @@ fun MovieScreen(id: String, onBack: () -> Unit) {
         Playback.movie(context, id, title, item?.icon ?: image, info?.extension ?: item?.extension, fromStart)
     }
 
-    DetailScaffold(title, onBack) { padding ->
+    TrailerPage(trailer) { DetailScaffold(title, onBack) { padding ->
         Column(
             Modifier
                 .padding(padding)
@@ -254,7 +254,7 @@ fun MovieScreen(id: String, onBack: () -> Unit) {
                 Text(stringResource(R.string.cast, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-    }
+    } }
 }
 
 /** What the big button on a series page should do. */
@@ -324,7 +324,7 @@ fun SeriesScreen(id: String, onBack: () -> Unit) {
     val trailer = rememberTrailer((state as? Load.Ready<SeriesInfo>)?.value?.trailer, playFocus)
     val wide = LocalConfiguration.current.screenWidthDp >= WIDE
 
-    DetailScaffold(title, onBack) { padding ->
+    TrailerPage(trailer) { DetailScaffold(title, onBack) { padding ->
         when (val s = state) {
             is Load.Loading -> Column(Modifier.padding(padding)) { LoadingView(stringResource(R.string.loading_episodes)) }
             is Load.Failed -> Column(Modifier.padding(padding)) {
@@ -453,7 +453,7 @@ fun SeriesScreen(id: String, onBack: () -> Unit) {
                 }
             }
         }
-    }
+    } }
 }
 
 @Composable

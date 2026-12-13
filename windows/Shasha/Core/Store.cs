@@ -13,6 +13,8 @@ public sealed class Settings
     public bool HideAdult { get; set; } = true;
     /// <summary>On 1-connection plans: still try to download while something plays.</summary>
     public bool DownloadWhileWatching { get; set; } = true;
+    /// <summary>Start a film's or series' trailer by itself, without sound, when its page opens.</summary>
+    public bool AutoTrailers { get; set; } = true;
     public int AutoRefreshDays { get; set; } = 7;
     public Dictionary<string, string> Sorts { get; set; } = new();
     /// <summary>Home row order (HomeRow names); null means the default order.</summary>

@@ -22,7 +22,10 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +35,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
@@ -42,16 +47,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,10 +69,12 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import coil.compose.AsyncImage
 import com.azsaidi.shasha.R
 import com.azsaidi.shasha.data.Store
 import com.azsaidi.shasha.data.Trailers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 /** The trailer on a film or series page. [id] stays null, and nothing shows, until one is known to play. */
@@ -75,12 +86,15 @@ class TrailerState {
     var playing by mutableStateOf(false)
         internal set
     var muted by mutableStateOf(true)
+    /** The picture is moving (until then its still is shown). */
+    internal var started by mutableStateOf(false)
     internal var seconds = 0
     /** The remote is on one of the buttons under the video. */
     internal var focused = false
 
     fun stop() {
         playing = false
+        started = false
         muted = true
     }
 
@@ -126,7 +140,30 @@ private fun isSmallDevice(context: Context): Boolean {
     return manager.isLowRamDevice || memory.totalMem < 1_400_000_000L
 }
 
+/**
+ * Scrolls only as far as needed to show what the remote moved to. (The normal way on a TV keeps it
+ * a third down the screen, which pushed the trailer out of view when going to its buttons.)
+ */
+@OptIn(ExperimentalFoundationApi::class)
+private object ShortestScroll : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val margin = ((containerSize - size) / 2).coerceIn(0f, 48f)
+        val above = offset - margin
+        val below = offset + size + margin - containerSize
+        return if (above < 0) above else if (below > 0) below else 0f
+    }
+}
+
+/** For the page around a trailer: the whole trailer stays in view while its buttons are used. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun TrailerPage(state: TrailerState, content: @Composable () -> Unit) {
+    val spec = if (state.playing) ShortestScroll else LocalBringIntoViewSpec.current
+    CompositionLocalProvider(LocalBringIntoViewSpec provides spec, content = content)
+}
+
 /** The video with its buttons, while it plays on the page. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TrailerVideo(state: TrailerState, modifier: Modifier = Modifier) {
     val id = state.id
@@ -134,7 +171,17 @@ fun TrailerVideo(state: TrailerState, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val shape = RoundedCornerShape(12.dp)
     val fullScreen = { TrailerActivity.open(context, id, state.seconds) }
-    Column(modifier.onFocusChanged { state.focused = it.hasFocus }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val view = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    Column(
+        modifier
+            .bringIntoViewRequester(view)
+            .onFocusChanged {
+                if (it.hasFocus && !state.focused) scope.launch { view.bringIntoView() }
+                state.focused = it.hasFocus
+            },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -148,6 +195,7 @@ fun TrailerVideo(state: TrailerState, modifier: Modifier = Modifier) {
                 factory = { c ->
                     TrailerView(c, id, muted = true, controls = false, start = 0, touch = false) { event, value ->
                         when (event) {
+                            "playing" -> state.started = true
                             "time" -> state.seconds = value
                             "ended" -> state.stop()
                             "failed" -> state.refused()
@@ -161,12 +209,21 @@ fun TrailerVideo(state: TrailerState, modifier: Modifier = Modifier) {
                     state.stop()
                 },
             )
+            if (!state.started) {
+                AsyncImage(
+                    model = "https://i.ytimg.com/vi/$id/hqdefault.jpg",
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TrailerAction(
                 if (state.muted) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
                 stringResource(if (state.muted) R.string.trailer_sound else R.string.mute),
-                Modifier.weight(1f),
+                // (Left went past the details to the Back arrow.)
+                Modifier.weight(1f).focusProperties { start = FocusRequester.Cancel },
             ) { state.muted = !state.muted }
             TrailerAction(Icons.Filled.Fullscreen, stringResource(R.string.split_full_screen), Modifier.weight(1f), fullScreen)
         }

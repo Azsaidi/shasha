@@ -107,6 +107,11 @@ public sealed class SettingsPage : Page
         p.Children.Add(Choice("\uE7F4", L("live_format"), L("live_format_hint"),
             new[] { ("auto", L("format_auto")), ("ts", "TS"), ("m3u8", "HLS") },
             Store.Settings.LiveFormat, v => { Store.Settings.LiveFormat = v; Store.SaveSettings(); }));
+        p.Children.Add(Padded(Kit.Switch(L("auto_trailers"), L("auto_trailers_desc"), Store.Settings.AutoTrailers, v =>
+        {
+            Store.Settings.AutoTrailers = v;
+            Store.SaveSettings();
+        })));
 
         // Downloads
         var d = Section(L("tab_downloads"));

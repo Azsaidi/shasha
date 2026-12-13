@@ -70,11 +70,13 @@ public sealed class SeriesInfo
     public string? ReleaseDate { get; init; }
     public string? Rating { get; init; }
     public Dictionary<int, List<Episode>> Seasons { get; init; } = new();
+    /// <summary>A YouTube id or link, when the provider has one.</summary>
+    public string? Trailer { get; init; }
     public List<int> SeasonNumbers => Seasons.Keys.OrderBy(k => k).ToList();
 }
 
 public sealed record VodInfo(string? Name, string? Plot, string? Genre, string? Duration, string? ReleaseDate, string? Rating,
-                             string? Cover, string? Director, string? Cast, string? Ext);
+                             string? Cover, string? Director, string? Cast, string? Ext, string? Trailer);
 
 public sealed record EpgEntry(string Title, DateTime Start, DateTime End);
 

@@ -16,6 +16,7 @@ public abstract class DetailPage : Page
     protected readonly TextBlock Credits = Kit.Text("", "Caption", wrap: true);
     protected readonly WrapPanel Actions = new();
     protected readonly StackPanel Below = new();
+    protected readonly TrailerBox Trailer = new();
     protected readonly ScrollViewer Scroll;
 
     protected DetailPage(StreamItem item)
@@ -43,8 +44,28 @@ public abstract class DetailPage : Page
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         top.ColumnDefinitions.Add(new ColumnDefinition());
         top.Children.Add(posterBox);
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        top.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        top.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(posterBox, 1);
+        Grid.SetRow(info, 1);
         Grid.SetColumn(info, 1);
         top.Children.Add(info);
+        // The trailer is beside the details, or above them in a narrow window.
+        Trailer.VerticalAlignment = VerticalAlignment.Top;
+        top.Children.Add(Trailer);
+        void Arrange()
+        {
+            var wide = top.ActualWidth >= 1060;
+            Grid.SetRow(Trailer, wide ? 1 : 0);
+            Grid.SetColumn(Trailer, wide ? 2 : 0);
+            Grid.SetColumnSpan(Trailer, wide ? 1 : 3);
+            Trailer.Width = wide ? Math.Min(560, top.ActualWidth * 0.36) : Math.Min(640, Math.Max(320, top.ActualWidth));
+            Trailer.HorizontalAlignment = wide ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+            Trailer.Margin = wide ? new Thickness(32, 0, 0, 0) : new Thickness(0, 0, 0, 20);
+        }
+        top.SizeChanged += (_, _) => Arrange();
+        Trailer.Changed += BuildActions;
         var col = new StackPanel { Margin = new Thickness(32, 16, 32, 32) };
         col.Children.Add(top);
         Below.Margin = new Thickness(0, 28, 0, 0);
@@ -54,6 +75,16 @@ public abstract class DetailPage : Page
     }
 
     public override string Title => Item.Name;
+
+    protected abstract void BuildActions();
+
+    /// <summary>Opens the trailer full screen, while there's one that isn't playing on the page.</summary>
+    protected void AddTrailerButton()
+    {
+        if (Trailer.Offer) Actions.Children.Add(Action(L("trailer"), "\uE714", Trailer.FullScreen));
+    }
+
+    public override void Closed() => Trailer.Closed();
 
     protected Button Action(string label, string glyph, Action onClick, bool primary = false)
     {
@@ -89,6 +120,7 @@ public sealed class MovieDetailPage : DetailPage
 
     public override void Closed()
     {
+        base.Closed();
         Session.HistoryChanged -= BuildActions;
         Session.FavouritesChanged -= BuildActions;
         Downloads.Changed -= BuildActions;
@@ -111,11 +143,12 @@ public sealed class MovieDetailPage : DetailPage
             if (!string.IsNullOrWhiteSpace(_info.Director)) credits.Add(L("director", _info.Director));
             if (!string.IsNullOrWhiteSpace(_info.Cast)) credits.Add(L("cast", _info.Cast));
             Credits.Text = string.Join("\n", credits);
+            Trailer.Look(_info.Trailer);
         }
         catch { }
     }
 
-    void BuildActions()
+    protected override void BuildActions()
     {
         Actions.Children.Clear();
         var entry = Session.HistoryEntry(WatchKind.Movie, Item.Id);
@@ -128,6 +161,7 @@ public sealed class MovieDetailPage : DetailPage
         {
             Actions.Children.Add(Action(L("play"), "\uE768", () => Playback.Movie(Item.Id, Item.Name, Item.Icon, Ext, fromStart: true), true));
         }
+        AddTrailerButton();
         Actions.Children.Add(FavouriteButton());
 
         var d = Downloads.Find(WatchKind.Movie, Item.Id);
@@ -207,6 +241,7 @@ public sealed class SeriesDetailPage : DetailPage
 
     public override void Closed()
     {
+        base.Closed();
         Session.HistoryChanged -= Refresh;
         Session.FavouritesChanged -= BuildActions;
         Downloads.Changed -= UpdateDownloads;
@@ -235,6 +270,7 @@ public sealed class SeriesDetailPage : DetailPage
         var rating = Item.RatingValue > 0 ? Item.RatingValue : _info.Rating.Double() ?? 0;
         Meta.Text = Join(year, seasons.Count > 0 ? L10n.Plural("seasons", seasons.Count, seasons.Count) : null, rating > 0 ? $"★ {rating:0.#}" : null, _info.Genre);
         Plot.Text = _info.Plot ?? "";
+        Trailer.Look(_info.Trailer);
         if (seasons.Count == 0) { _status.Text = L("no_episodes"); return; }
         _status.Text = "";
         _status.Visibility = Visibility.Collapsed;
@@ -324,7 +360,7 @@ public sealed class SeriesDetailPage : DetailPage
         }
     }
 
-    void BuildActions()
+    protected override void BuildActions()
     {
         Actions.Children.Clear();
         if (_info != null && Playback.SeriesAction(_info, Session.LatestEpisode(Item.Id)) is { } step)
@@ -332,6 +368,7 @@ public sealed class SeriesDetailPage : DetailPage
             Actions.Children.Add(Action(step.Label, "\uE768", () =>
                 Playback.Episodes(Item.Id, _info.Name ?? Item.Name, _info.Cover ?? Item.Icon, _info.Seasons[step.Season], step.Index, step.FromStart), true));
         }
+        AddTrailerButton();
         Actions.Children.Add(FavouriteButton());
         if (_info != null && Current.Count > 0)
             Actions.Children.Add(Action(L("download_season", _season), "\uE896", () =>

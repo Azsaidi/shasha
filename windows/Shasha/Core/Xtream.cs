@@ -194,7 +194,7 @@ public sealed class XtreamApi
             data.Str("name") ?? info.Str("name"), info.Str("plot") ?? info.Str("description"), info.Str("genre"),
             info.Str("duration"), info.Str("releasedate") ?? info.Str("release_date"), info.Str("rating"),
             info.Str("cover_big") ?? info.Str("movie_image"), info.Str("director"), info.Str("cast") ?? info.Str("actors"),
-            data.Str("container_extension"));
+            data.Str("container_extension"), info.Str("youtube_trailer") ?? info.Str("trailer"));
     }
 
     public async Task<SeriesInfo> SeriesInfo(string id, CancellationToken ct = default)
@@ -242,6 +242,7 @@ public sealed class XtreamApi
         {
             Name = info.Str("name"), Cover = info.Str("cover"), Plot = info.Str("plot"), Genre = info.Str("genre"),
             ReleaseDate = info.Str("releaseDate") ?? info.Str("release_date"), Rating = info.Str("rating"), Seasons = seasons,
+            Trailer = info.Str("youtube_trailer") ?? info.Str("trailer"),
         };
     }
 

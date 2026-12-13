@@ -28,7 +28,11 @@ public partial class App : Application
         Downloads.Start();
         Session.Start();
         Cloud.Start();
-        Playback.Present = (items, index, fromStart) => PlayerWindow.Open(items, index, fromStart);
+        Playback.Present = (items, index, fromStart) =>
+        {
+            TrailerBox.StopAll();
+            PlayerWindow.Open(items, index, fromStart);
+        };
         var main = new MainWindow();
         MainWindow = main;
         main.Show();
