@@ -536,9 +536,11 @@ final class VLCEngine: NSObject, PlaybackEngine {
     fileprivate private(set) var shouldPlay = false
     /// Until then, VLC is brought in line with `shouldPlay` (it ignores "play" while still pausing).
     private var settleUntil = Date.distantPast
-    /// iOS pauses and plays again around a skip in the picture-in-picture window: a pause this
-    /// soon before or after a skip is part of it, not a press of the pause button.
-    private var pipPausedAt = Date.distantPast
+    /// iOS presses "pause" by itself with every skip in the picture-in-picture window: just before
+    /// it, and often once more just after. VLC then often missed the "play" that followed and
+    /// stayed paused. So a pause waits a moment, and is dropped when a skip comes with it.
+    private var pipPauseWaiting = false
+    private var pipPauseCount = 0
     private var pipSkipUntil = Date.distantPast
     fileprivate let pipControls = VLCPipControls()
 
@@ -705,7 +707,11 @@ final class VLCEngine: NSObject, PlaybackEngine {
         case .paused:
             report(.paused)
         case .opening, .buffering:
-            if player.isPlaying && hadPlayback { report(.playing) } else { report(.loading) }
+            if player.isPlaying && hadPlayback {
+                report(.playing)
+            } else {
+                report(hadPlayback && !shouldPlay ? .paused : .loading)
+            }
         case .error:
             report(.failed(hadPlayback ? L("err_stream_network") : L("err_stream_generic", "VLC")))
         case .stopped, .stopping:
@@ -765,23 +771,30 @@ final class VLCEngine: NSObject, PlaybackEngine {
         // Paused, left the app and came back: bring the picture back as it resumes.
         if needsVideoRefresh, !pipOn, !inBackground { refreshVideo() }
         shouldPlay = true
+        pipPauseWaiting = false
         settleUntil = Date().addingTimeInterval(5)
         player.play()
     }
 
     func pause() {
         shouldPlay = false
+        pipPauseWaiting = false
         settleUntil = Date().addingTimeInterval(5)
         pipSkipUntil = .distantPast
         player.pause()
     }
 
     /// Shortly after a play, pause or skip: VLC may have missed it while doing something else.
+    /// (Goes by `isPlaying`: `state` often stays at "buffering" both while playing and paused.)
     private func settle() {
-        guard Date() < settleUntil, !stoppedByUs else { return }
-        if shouldPlay, player.state == .paused {
+        guard Date() < settleUntil, !stoppedByUs, hadPlayback, !pipPauseWaiting else { return }
+        switch player.state {
+        case .stopped, .stopping, .error, .opening: return
+        default: break
+        }
+        if shouldPlay, !player.isPlaying {
             player.play()
-        } else if !shouldPlay, player.state == .playing, player.isPlaying {
+        } else if !shouldPlay, player.isPlaying {
             player.pause()
         }
     }
@@ -891,16 +904,28 @@ final class VLCEngine: NSObject, PlaybackEngine {
             DispatchQueue.main.async { [weak self] in self?.pipController?.invalidatePlaybackState() }
             return
         }
-        pipPausedAt = Date()
-        pause()
-        onPipPlayPause?(false)
+        // Already paused (so a skip that follows stays paused).
+        guard shouldPlay else { return }
+        // The window shows it at once; VLC pauses when no skip follows.
+        shouldPlay = false
+        pipPauseWaiting = true
+        pipPauseCount += 1
+        let count = pipPauseCount
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            guard let self, self.pipPauseWaiting, count == self.pipPauseCount else { return }
+            self.pause()
+            self.onPipPlayPause?(false)
+        }
     }
 
     fileprivate func pipSkip(by offset: Int64, completion: @escaping () -> Void) {
-        if !shouldPlay, Date().timeIntervalSince(pipPausedAt) < 0.5 { pipPlay() }
+        if pipPauseWaiting {
+            pipPauseWaiting = false
+            shouldPlay = true
+        }
         let target = max(position + Double(offset) / 1000, 0)
         if shouldPlay {
-            pipSkipUntil = Date().addingTimeInterval(1)
+            pipSkipUntil = Date().addingTimeInterval(0.6)
             settleUntil = Date().addingTimeInterval(5)
         }
         seek(to: duration > 0 ? min(target, max(duration - 1, 0)) : target)
