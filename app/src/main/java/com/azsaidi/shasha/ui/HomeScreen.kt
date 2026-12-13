@@ -108,9 +108,20 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import com.azsaidi.shasha.data.FavouriteSort
 import com.azsaidi.shasha.data.HomeLayout
+import com.azsaidi.shasha.data.SearchQuery
 import com.azsaidi.shasha.data.HomeRow
 import com.azsaidi.shasha.data.sortedFavourites
 import androidx.compose.ui.focus.focusProperties
@@ -218,7 +229,10 @@ fun HomeScreen(
     }
 
     val isTv = rememberIsTv()
-    val wide = isTv || LocalConfiguration.current.screenWidthDp >= 600
+    // Side tabs on TV and on wide screens held sideways; held upright (phones, foldables, tablets
+    // in portrait) the tabs go along the bottom.
+    val configuration = LocalConfiguration.current
+    val wide = isTv || (configuration.screenWidthDp >= 600 && configuration.screenWidthDp > configuration.screenHeightDp)
     val railFocus = remember { FocusRequester() }
     var railFocused by remember { mutableStateOf(false) }
     // TV: if the focused item goes away (removed, lists reloaded), focus goes back into the page
@@ -619,10 +633,9 @@ private fun Browser(
         categories.mapNotNull { c -> counts[c.id]?.let { c to it } }
     }
     val filtered = remember(items, query, categoryId, sort) {
-        val q = query.trim()
+        val q = SearchQuery(query)
         items.filter {
-            (categoryId.isEmpty() || it.categoryId == categoryId) &&
-                (q.isEmpty() || it.name.contains(q, ignoreCase = true))
+            (categoryId.isEmpty() || it.categoryId == categoryId) && (q.isEmpty || q.matches(it.name))
         }.ordered(sort)
     }
     val categoryName = categories.firstOrNull { it.id == categoryId }?.name ?: stringResource(R.string.all_x, noun)
@@ -779,13 +792,28 @@ private fun Browser(
     }
 }
 
-/** Search box in a dialog (for TV), with recent searches underneath. */
+/**
+ * Search box in a dialog (for TV), with a button to clear it and recent searches underneath.
+ *
+ * With recent searches to pick from, the box opens without the on-screen keyboard (which takes
+ * over the remote, so the list couldn't be reached): OK on the box brings the keyboard up, Down
+ * goes to the list, Right to the clear button.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SearchDialog(initial: String, hint: String, onSearch: (String) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    var text by remember { mutableStateOf(initial) }
+    var text by remember { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
     val focus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    var typing by remember { mutableStateOf(Session.searches.isEmpty()) }
+    LaunchedEffect(typing) {
+        if (typing) {
+            kotlinx.coroutines.delay(80)
+            keyboard?.show()
+        }
+    }
     val submit: (String) -> Unit = { q ->
         Session.rememberSearch(q)
         onSearch(q.trim())
@@ -795,17 +823,49 @@ internal fun SearchDialog(initial: String, hint: String, onSearch: (String) -> U
         title = { Text(stringResource(R.string.search)) },
         text = {
             Column {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    placeholder = { Text(hint) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { submit(text) }),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focus),
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        placeholder = { Text(hint) },
+                        singleLine = true,
+                        readOnly = !typing,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { submit(text.text) }),
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(focus)
+                            .onFocusChanged { if (!it.isFocused) typing = false }
+                            .onPreviewKeyEvent { e ->
+                                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                when (e.key) {
+                                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> if (!typing) {
+                                        typing = true
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                    Key.DirectionDown -> focusManager.moveFocus(FocusDirection.Down)
+                                    Key.DirectionRight ->
+                                        text.selection.end >= text.text.length && focusManager.moveFocus(FocusDirection.Right)
+                                    else -> false
+                                }
+                            },
+                    )
+                    if (text.text.isNotEmpty()) {
+                        IconButton(
+                            onClick = {
+                                text = TextFieldValue("")
+                                runCatching { focus.requestFocus() }
+                            },
+                            modifier = Modifier
+                                .padding(start = 4.dp)
+                                .focusRing(CircleShape),
+                        ) {
+                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.clear_search))
+                        }
+                    }
+                }
                 val recent = Session.searches.toList()
                 if (recent.isNotEmpty()) {
                     Row(
@@ -850,7 +910,7 @@ internal fun SearchDialog(initial: String, hint: String, onSearch: (String) -> U
             }
         },
         confirmButton = {
-            TextButton(onClick = { submit(text) }, modifier = Modifier.focusRing(RoundedCornerShape(20.dp))) {
+            TextButton(onClick = { submit(text.text) }, modifier = Modifier.focusRing(RoundedCornerShape(20.dp))) {
                 Text(stringResource(R.string.search))
             }
         },
@@ -916,7 +976,7 @@ private fun CategoryDialog(
     var filter by remember { mutableStateOf("") }
     val shown = remember(categories, filter) {
         val f = filter.trim()
-        if (f.isEmpty()) categories else categories.filter { it.first.name.contains(f, ignoreCase = true) }
+        if (f.isEmpty()) categories else SearchQuery(f).let { q -> categories.filter { q.matches(it.first.name) } }
     }
     val listState = rememberLazyListState()
     val selectedFocus = remember { FocusRequester() }
@@ -1376,6 +1436,7 @@ private fun SettingsTab(
     var arrangeRows by remember { mutableStateOf(false) }
     var autoCheckUpdates by remember { mutableStateOf(Store.autoCheckUpdates) }
     var autoInstallUpdates by remember { mutableStateOf(Store.autoInstallUpdates) }
+    var downloadWhileWatching by remember { mutableStateOf(Store.downloadWhileWatching) }
 
     Column(
         Modifier
@@ -1473,6 +1534,15 @@ private fun SettingsTab(
             onChange = {
                 autoPip = it
                 Store.autoPip = it
+            },
+        )
+        SettingSwitch(
+            title = stringResource(R.string.download_while_watching),
+            description = stringResource(R.string.download_while_watching_desc),
+            checked = downloadWhileWatching,
+            onChange = {
+                downloadWhileWatching = it
+                Store.downloadWhileWatching = it
             },
         )
 

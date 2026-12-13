@@ -145,19 +145,37 @@ public static class Downloads
     }
 
     static bool OnePerAccount => MaxConnections <= 1;
-    public static bool CanDownloadNow => !(StreamingNow && OnePerAccount);
+    public static bool CanDownloadNow =>
+        !(StreamingNow && OnePerAccount) || (_tryWhileStreaming && Store.Settings.DownloadWhileWatching);
 
-    /// <summary>Called by the players. On one-connection plans the download pauses and continues afterwards.</summary>
+    // On 1-connection plans while something plays: the download stops so the video can start, then
+    // (with "Download while watching" on) gets another go; if the provider refuses, it waits until
+    // you stop watching.
+    static bool _tryWhileStreaming;
+    static bool _refusedWhileStreaming;
+    static int _trial;
+
+    /// <summary>Called by the players, also for each new stream. On one-connection plans the download
+    /// pauses while the stream starts and continues afterwards.</summary>
     public static void SetStreaming(bool active)
     {
-        if (StreamingNow == active) return;
+        if (StreamingNow == active && !(active && OnePerAccount)) return;
         StreamingNow = active;
+        _tryWhileStreaming = false;
+        var trial = ++_trial;
         if (active && OnePerAccount)
         {
             if (_runningCts != null) { _stopIsPause = true; _runningCts.Cancel(); }
+            _ = Task.Delay(15000).ContinueWith(_ => Ui.Post(() =>
+            {
+                if (trial != _trial || !StreamingNow || _refusedWhileStreaming || !Store.Settings.DownloadWhileWatching) return;
+                _tryWhileStreaming = true;
+                Kick();
+            }));
         }
         else if (!active)
         {
+            _refusedWhileStreaming = false;
             // Give the provider a few seconds to notice the stream has stopped.
             _ = Task.Delay(4000).ContinueWith(_ => Ui.Post(() => { if (!StreamingNow) Kick(); }));
         }
@@ -356,7 +374,15 @@ public static class Downloads
         {
             if (_runningKey == item.Key) { _runningKey = null; _runningCts = null; }
             if (!Items.Contains(item)) { Kick(); return; }
+            var refused = retryCode ?? failCode;
             if (finished) Finish(item);
+            else if (refused is 401 or 403 or 429 or 456 or 458 or 509 && StreamingNow && OnePerAccount)
+            {
+                // Refused while you watch: wait until the video stops.
+                _refusedWhileStreaming = true;
+                _tryWhileStreaming = false;
+                Status[item.Key] = new DownloadStatus(DownloadState.Paused, Size(Part(item)), item.Total, ReasonStreaming);
+            }
             else if (failCode is int f) Fail(item, f);
             else ScheduleRetry(item, retryCode ?? ReasonDropped);
             Notify();

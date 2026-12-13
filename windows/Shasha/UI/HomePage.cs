@@ -216,32 +216,9 @@ public sealed class SearchPage : Page
         }
     }
 
-    /// <summary>Every word has to appear in the name; names starting with the query come first.</summary>
-    public static List<StreamItem> Match(IEnumerable<StreamItem> items, string query)
-    {
-        var words = Normalise(query).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var q = Normalise(query);
-        return items
-            .Select(i => (item: i, name: Normalise(i.Name)))
-            .Where(x => words.All(w => x.name.Contains(w, StringComparison.Ordinal)))
-            .OrderBy(x => x.name.StartsWith(q, StringComparison.Ordinal) ? 0 : 1)
-            .Select(x => x.item)
-            .ToList();
-    }
-
-    static string Normalise(string s)
-    {
-        var d = s.ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD);
-        var sb = new System.Text.StringBuilder(d.Length);
-        foreach (var c in d)
-        {
-            var cat = System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c);
-            if (cat == System.Globalization.UnicodeCategory.NonSpacingMark) continue;
-            // Arabic letter variants that people type interchangeably.
-            sb.Append(c switch { 'أ' or 'إ' or 'آ' => 'ا', 'ة' => 'ه', 'ى' => 'ي', _ => c });
-        }
-        return sb.ToString();
-    }
+    /// <summary>Forgiving search (typos, word order, punctuation); the best matches come first.</summary>
+    public static List<StreamItem> Match(IEnumerable<StreamItem> items, string query) =>
+        SearchQuery.Search(items, query, i => i.Name);
 
     void ShowRecent()
     {

@@ -287,3 +287,8 @@
 "home_rows_hint" = "Drag the rows into the order you want on Home.";
 "arrange_home_rows" = "Arrange Home rows";
 "reset_order" = "Reset order";
+"download_while_watching" = "Download while watching";
+"download_while_watching_desc" = "Keep downloads going while you watch. If your plan allows one connection, the download stops while the video starts, then tries again; if your provider refuses, it waits until you stop watching. Turn this off if videos stop when a download runs.";
+"rotation_landscape" = "Landscape";
+"rotation_portrait" = "Portrait";
+"rotation_auto" = "Auto-rotate";

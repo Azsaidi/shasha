@@ -166,7 +166,8 @@ struct BrowserView: View {
             var items = visible.items
             if let cat { items = items.filter { $0.categoryId == cat } }
             if !q.isEmpty {
-                items = items.filter { $0.name.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+                let search = SearchQuery(q)
+                items = items.filter { search.matches($0.name) }
             }
             return (ordered(items, order, favourites: favs), visible.categories, counts, visible.items.count)
         }.value
@@ -346,7 +347,7 @@ struct CategoryPicker: View {
                 if filter.isEmpty {
                     row(L("all_x", noun), count: total, isSelected: selected == nil) { selected = nil }
                 }
-                ForEach(categories.filter { filter.isEmpty || $0.name.localizedCaseInsensitiveContains(filter) }) { c in
+                ForEach(categories.filter { filter.isEmpty || SearchQuery(filter).matches($0.name) }) { c in
                     row(c.name, count: counts[c.id] ?? 0, isSelected: selected == c.id) { selected = c.id }
                 }
             }

@@ -373,13 +373,21 @@ public static class Session
     public static void MarkWatched(WatchEntry entry)
     {
         if (Account == null) return;
+        // Another episode of the series part-watched: its card stays, the tick goes just behind it.
+        var inProgress = entry.Kind == WatchKind.Episode && entry.SeriesId != null
+            ? History.Where(h => h.Kind == WatchKind.Episode && h.SeriesId == entry.SeriesId && h.Key != entry.Key &&
+                                 !h.Finished && !h.UpNext && h.Position > 10)
+                .OrderByDescending(h => h.UpdatedAt).FirstOrDefault()
+            : null;
         var e = entry.Copy();
         e.Position = 0;
         e.Finished = true;
         e.UpNext = false;
-        e.UpdatedAt = DateTime.UtcNow;
+        e.UpdatedAt = inProgress != null && inProgress.UpdatedAt.AddSeconds(-1) < DateTime.UtcNow
+            ? inProgress.UpdatedAt.AddSeconds(-1)
+            : DateTime.UtcNow;
         Record(e, Account.Id);
-        if (entry.Kind == WatchKind.Episode) QueueNextEpisode(entry, Account.Id);
+        if (entry.Kind == WatchKind.Episode && inProgress == null) QueueNextEpisode(entry, Account.Id);
     }
 
     static async void QueueNextEpisode(WatchEntry entry, string accountId)

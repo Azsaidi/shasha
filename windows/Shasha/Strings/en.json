@@ -108,6 +108,8 @@
  "format_auto": "Auto",
  "full_screen": "Full screen",
  "go_downloads": "Go to Downloads",
+ "download_while_watching": "Download while watching",
+ "download_while_watching_desc": "Keep downloads going while you watch. If your plan allows one connection, the download stops while the video starts, then tries again; if your provider refuses, it waits until you stop watching. Turn this off if videos stop when a download runs.",
  "hide_adult": "Hide adult categories",
  "hide_adult_desc": "Hides categories and titles marked adult, XXX or 18+.",
  "hide_password": "Hide password",

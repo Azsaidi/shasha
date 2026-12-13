@@ -42,6 +42,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,6 +63,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import com.azsaidi.shasha.data.ContentType
 import com.azsaidi.shasha.data.HomeLayout
+import com.azsaidi.shasha.data.searchBy
 import com.azsaidi.shasha.data.HomeRow
 import com.azsaidi.shasha.data.sortedFavourites
 import com.azsaidi.shasha.data.Library
@@ -489,9 +491,24 @@ private fun SearchResults(
     onOpen: (StreamItem, List<StreamItem>) -> Unit,
 ) {
     val memory = rememberFocusMemory("home-search")
-    val foundChannels = remember(query, channels) { channels.filter { it.name.contains(query, ignoreCase = true) }.take(40) }
-    val foundMovies = remember(query, movies) { movies.filter { it.name.contains(query, ignoreCase = true) }.take(40) }
-    val foundSeries = remember(query, series) { series.filter { it.name.contains(query, ignoreCase = true) }.take(40) }
+    // Forgiving search (typos, word order, punctuation) over big catalogues: off the main thread,
+    // once typing pauses.
+    val found by produceState<Triple<List<StreamItem>, List<StreamItem>, List<StreamItem>>?>(null, query, channels, movies, series) {
+        kotlinx.coroutines.delay(200)
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            Triple(
+                channels.searchBy(query) { it.name }.take(40),
+                movies.searchBy(query) { it.name }.take(40),
+                series.searchBy(query) { it.name }.take(40),
+            )
+        }
+    }
+    val results = found
+    if (results == null) {
+        LoadingView(stringResource(R.string.searching))
+        return
+    }
+    val (foundChannels, foundMovies, foundSeries) = results
 
     if (foundChannels.isEmpty() && foundMovies.isEmpty() && foundSeries.isEmpty()) {
         if (stillLoading) LoadingView(stringResource(R.string.searching)) else MessageView(stringResource(R.string.nothing_found, query))

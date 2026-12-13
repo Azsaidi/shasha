@@ -133,6 +133,8 @@ final class PlayerModel: ObservableObject, Identifiable {
         playingSince = nil
         wantsPlay = true
         lastTickPosition = -1
+        // A new stream: a download running alongside steps aside until it has started.
+        if engineVersion > 0, item.isRemote { Downloads.shared.streamChanged() }
         let e = Engines.make(for: url, preferVLC: preferVLC || (level != nil && Engines.vlcAvailable))
         e.setClarity(level)
         e.gravity = gravity

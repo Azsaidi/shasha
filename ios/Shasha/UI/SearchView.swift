@@ -130,7 +130,7 @@ struct SearchView: View {
             guard let lib = try? await session.load(type), !Task.isCancelled else { continue }
             let hide = session.hideAdult
             let matches = await Task.detached(priority: .userInitiated) {
-                Array(Session.filterAdult(lib, hide: hide).items.lazy.filter { $0.name.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil }.prefix(60))
+                Array(Session.filterAdult(lib, hide: hide).items.searched(q) { $0.name }.prefix(60))
             }.value
             guard !Task.isCancelled else { return }
             found[type] = matches

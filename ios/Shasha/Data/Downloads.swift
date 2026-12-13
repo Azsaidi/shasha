@@ -53,7 +53,9 @@ struct DownloadStatus: Equatable {
 /// Files are fetched in pieces (HTTP ranges) and each finished piece is added to a ".part" file,
 /// so stopping a download (to stream on a 1-connection plan, the app being closed, a dropped
 /// connection) loses at most the piece in progress instead of starting over. A background
-/// URLSession keeps it going after you leave the app. One download runs at a time.
+/// URLSession keeps it going after you leave the app: iOS holds back requests the app starts
+/// while in the background, so on the way out the rest of the file is asked for in one request.
+/// One download runs at a time.
 final class Downloads: NSObject, ObservableObject {
     static let shared = Downloads()
 
@@ -66,6 +68,10 @@ final class Downloads: NSObject, ObservableObject {
     private static let maxAttempts = 8
     /// Size of each piece. Smaller loses less when paused; larger makes fewer requests.
     private static let chunkSize: Int64 = 32 << 20
+    /// "Everything from here to the end" (asked for when the app goes to the background).
+    private static let restOfFile = Int64.max
+    /// What providers answer when all connections are in use.
+    private static let refusedCodes: Set<Int> = [401, 403, 429, 456, 458, 509]
     static let sessionId = "com.azsaidi.shasha.downloads"
 
     @Published private(set) var items: [DownloadItem] = []
@@ -94,6 +100,18 @@ final class Downloads: NSObject, ObservableObject {
     private var lastPublish: [String: (time: Date, bytes: Int64)] = [:]
     private var speeds: [String: Double] = [:]
     private let fileQueue = DispatchQueue(label: "downloads.files", qos: .utility)
+    /// Bytes asked for by the running request (chunkSize, or restOfFile).
+    private var requested: [String: Int64] = [:]
+    /// A paused whole-rest request, to carry on from where it got to.
+    private var resumeData: [String: (data: Data, start: Int64)] = [:]
+    /// False while the app is in the background or on its way there.
+    private var appActive = true
+    /// On 1-connection plans while something plays: the download stops so the video can start,
+    /// then (with "Download while watching" on) gets another go; if the provider refuses it, it
+    /// waits until you stop watching.
+    private var tryWhileStreaming = false
+    private var refusedWhileStreaming = false
+    private var streamingTrial: DispatchWorkItem?
 
     private enum Outcome {
         /// A piece arrived (staged at this URL); `total` from Content-Range when known.
@@ -147,6 +165,26 @@ final class Downloads: NSObject, ObservableObject {
             task.cancel()
             self.status[key]?.state = .queued
             self.kick()
+        }
+
+        // Leaving the app: swap the running piece for one request for the rest of the file, so it
+        // finishes in the background (a new piece started from the background can wait for hours).
+        NotificationCenter.default.addObserver(forName: Notification.Name("UIApplicationWillResignActiveNotification"),
+                                               object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            self.appActive = false
+            guard let task = self.currentTask, let key = self.currentKey,
+                  self.requested[key] != Downloads.restOfFile else { return }
+            self.stopping = true
+            self.currentTask = nil
+            self.currentKey = nil
+            task.cancel()
+            self.status[key]?.state = .queued
+            self.kick()
+        }
+        NotificationCenter.default.addObserver(forName: Notification.Name("UIApplicationDidBecomeActiveNotification"),
+                                               object: nil, queue: .main) { [weak self] _ in
+            self?.appActive = true
         }
 
         // Pieces started before the app was closed: forget them and continue from the saved file.
@@ -210,9 +248,21 @@ final class Downloads: NSObject, ObservableObject {
     func setStreaming(_ active: Bool) {
         guard streamingNow != active else { return }
         streamingNow = active
+        streamingTrial?.cancel()
+        streamingTrial = nil
+        tryWhileStreaming = false
         if active && onePerAccount {
             pauseCurrent()
+            // Once the video has started, the download gets another go.
+            let trial = DispatchWorkItem { [weak self] in
+                guard let self, self.streamingNow, Store.shared.downloadWhileWatching, !self.refusedWhileStreaming else { return }
+                self.tryWhileStreaming = true
+                self.kick()
+            }
+            streamingTrial = trial
+            DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: trial)
         } else if !active {
+            refusedWhileStreaming = false
             // Give the provider a few seconds to notice the stream has stopped, or it may refuse
             // the download for using a second connection.
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
@@ -222,7 +272,30 @@ final class Downloads: NSObject, ObservableObject {
         }
     }
 
-    var canDownloadNow: Bool { !(streamingNow && onePerAccount) }
+    /// The player moved to another stream: free the connection for it again, then retry.
+    func streamChanged() {
+        guard streamingNow, onePerAccount else { return }
+        streamingNow = false
+        setStreaming(true)
+    }
+
+    var canDownloadNow: Bool {
+        !(streamingNow && onePerAccount) || (tryWhileStreaming && Store.shared.downloadWhileWatching)
+    }
+
+    /// The provider refused the download while something plays: it waits until that stops.
+    private func refusedWhileWatching(_ key: String, code: Int) -> Bool {
+        guard Downloads.refusedCodes.contains(code), streamingNow, onePerAccount else { return false }
+        refusedWhileStreaming = true
+        tryWhileStreaming = false
+        if var s = status[key] {
+            s.state = .paused
+            s.reason = Downloads.reasonStreaming
+            s.speed = 0
+            status[key] = s
+        }
+        return true
+    }
 
     private func next() -> DownloadItem? {
         guard canDownloadNow else { return nil }
@@ -320,10 +393,24 @@ final class Downloads: NSObject, ObservableObject {
             finish(item.key)
             return
         }
-        var request = URLRequest(url: url)
-        request.setValue(Http.userAgent, forHTTPHeaderField: "User-Agent")
-        request.setValue("bytes=\(have)-\(have + Downloads.chunkSize - 1)", forHTTPHeaderField: "Range")
-        let task = session.downloadTask(with: request)
+        let task: URLSessionDownloadTask
+        if let saved = resumeData.removeValue(forKey: item.key), saved.start == have {
+            // Carry on with the whole-rest request that was paused.
+            task = session.downloadTask(withResumeData: saved.data)
+            requested[item.key] = Downloads.restOfFile
+        } else {
+            var request = URLRequest(url: url)
+            request.setValue(Http.userAgent, forHTTPHeaderField: "User-Agent")
+            // In the background, ask for the rest of the file at once (see the class notes).
+            if appActive {
+                request.setValue("bytes=\(have)-\(have + Downloads.chunkSize - 1)", forHTTPHeaderField: "Range")
+                requested[item.key] = Downloads.chunkSize
+            } else {
+                request.setValue("bytes=\(have)-", forHTTPHeaderField: "Range")
+                requested[item.key] = Downloads.restOfFile
+            }
+            task = session.downloadTask(with: request)
+        }
         task.taskDescription = item.key
         currentTask = task
         currentKey = item.key
@@ -347,7 +434,14 @@ final class Downloads: NSObject, ObservableObject {
         stopping = true
         currentTask = nil
         currentKey = nil
-        task.cancel()
+        if requested[key] == Downloads.restOfFile, let start = pieceStart[key] {
+            // A long request: keep what it got so far, if the server allows carrying on.
+            task.cancel(byProducingResumeData: { [weak self] data in
+                DispatchQueue.main.async { if let data { self?.resumeData[key] = (data, start) } }
+            })
+        } else {
+            task.cancel()
+        }
         if var s = status[key] {
             s.state = .paused
             s.reason = Downloads.reasonStreaming
@@ -529,7 +623,7 @@ extension Downloads: URLSessionDownloadDelegate {
         switch code {
         case 206:
             if let staged = stage() {
-                outcome[key] = .piece(staged, total: totalFromResponse(http), requested: Downloads.chunkSize)
+                outcome[key] = .piece(staged, total: totalFromResponse(http), requested: requested[key] ?? Downloads.chunkSize)
             } else {
                 outcome[key] = .retry(Downloads.reasonDropped)
             }
@@ -582,6 +676,16 @@ extension Downloads: URLSessionDownloadDelegate {
             if case .whole(let url) = result { try? FileManager.default.removeItem(at: url) }
             kick()
             return
+        }
+
+        switch result {
+        case .retry(let code)?, .fail(let code)?:
+            if refusedWhileWatching(key, code: code) {
+                kick()
+                return
+            }
+        default:
+            break
         }
 
         switch result ?? .retry(Downloads.reasonDropped) {

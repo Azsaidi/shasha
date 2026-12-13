@@ -140,6 +140,11 @@ class DownloadService : Service() {
                         return
                     }
                     is Outcome.Retry -> {
+                        // Refused while you watch on a one-connection plan: wait for the video to stop.
+                        if (outcome.code in REFUSED && withContext(Dispatchers.Main) { Downloads.refusedWhileWatching() }) {
+                            withContext(Dispatchers.Main) { Downloads.markPaused(item.key) }
+                            return
+                        }
                         attempt++
                         if (attempt > MAX_ATTEMPTS) {
                             withContext(Dispatchers.Main) { Downloads.markFailed(item.key, outcome.code) }
@@ -269,6 +274,8 @@ class DownloadService : Service() {
         private const val STOP_CANCEL = 1
         private const val STOP_PAUSE = 2
         private val RETRYABLE = setOf(401, 403, 408, 429, 456, 458, 500, 502, 503, 504, 509)
+        /** What providers answer when all connections are in use. */
+        private val REFUSED = setOf(401, 403, 429, 456, 458, 509)
 
         @Volatile private var instance: DownloadService? = null
 

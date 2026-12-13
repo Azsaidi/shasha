@@ -107,6 +107,18 @@ final class Store {
         set { defaults.set(newValue, forKey: "hideAdult") }
     }
 
+    /// On 1-connection plans: still try to download while something plays.
+    var downloadWhileWatching: Bool {
+        get { defaults.object(forKey: "downloadWhileWatching") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "downloadWhileWatching") }
+    }
+
+    /// How the player turns on iPhone: "landscape", "portrait" or "auto" (with the phone).
+    var playerRotation: String {
+        get { defaults.string(forKey: "playerRotation") ?? "landscape" }
+        set { defaults.set(newValue, forKey: "playerRotation") }
+    }
+
     var autoPip: Bool {
         get { defaults.object(forKey: "autoPip") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "autoPip") }

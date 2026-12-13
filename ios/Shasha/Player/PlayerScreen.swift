@@ -121,7 +121,40 @@ enum Orientation {
     }
 
     static var player: UIInterfaceOrientationMask {
-        UIDevice.current.userInterfaceIdiom == .pad ? .all : .landscape
+        UIDevice.current.userInterfaceIdiom == .pad ? .all : PlayerRotation.current.mask
+    }
+}
+
+/// How the player turns on iPhone, chosen with the rotate button and remembered.
+enum PlayerRotation: String, CaseIterable {
+    case landscape, portrait, auto
+
+    static var current: PlayerRotation { PlayerRotation(rawValue: Store.shared.playerRotation) ?? .landscape }
+
+    var mask: UIInterfaceOrientationMask {
+        switch self {
+        case .landscape: return .landscape
+        case .portrait: return .portrait
+        case .auto: return .allButUpsideDown
+        }
+    }
+
+    var next: PlayerRotation {
+        switch self {
+        case .landscape: return .portrait
+        case .portrait: return .auto
+        case .auto: return .landscape
+        }
+    }
+
+    var label: String { L("rotation_\(rawValue)") }
+
+    var icon: String {
+        switch self {
+        case .landscape: return "iphone.landscape"
+        case .portrait: return "iphone"
+        case .auto: return "arrow.triangle.2.circlepath"
+        }
     }
 }
 
@@ -135,6 +168,8 @@ struct PlayerScreen: View {
     @State private var skipSeconds = 0
     @State private var skipToken = 0
     @State private var taps = TapMemory()
+    @State private var rotation = PlayerRotation.current
+    private var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
 
     var body: some View {
         ZStack {
@@ -487,6 +522,7 @@ struct PlayerScreen: View {
                     Text(formatTime(model.scrubbing ?? model.position))
                     Spacer()
                     Text(model.duration > 0 ? "-" + formatTime(max(model.duration - (model.scrubbing ?? model.position), 0)) : "--:--")
+                    rotateButton
                 }
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.white.opacity(0.85))
@@ -502,8 +538,30 @@ struct PlayerScreen: View {
                 .padding(.vertical, 5)
                 .background(.black.opacity(0.5), in: Capsule())
                 Spacer()
+                rotateButton
             }
             .foregroundStyle(.white)
+        }
+    }
+
+    /// iPhone: landscape → portrait → turn with the phone.
+    @ViewBuilder
+    private var rotateButton: some View {
+        if isPhone {
+            Button {
+                rotation = rotation.next
+                Store.shared.playerRotation = rotation.rawValue
+                Orientation.set(Orientation.player)
+                Toast.shared.show(rotation.label)
+                model.touched()
+            } label: {
+                Image(systemName: rotation.icon)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 40, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(rotation.label)
         }
     }
 

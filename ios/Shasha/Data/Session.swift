@@ -333,16 +333,23 @@ final class Session: ObservableObject {
     }
 
     /// Marks something as finished (shows a tick). For an episode, the next one goes into
-    /// Continue watching as "Up next".
+    /// Continue watching as "Up next" — unless another episode of the series is part-watched:
+    /// that card stays, and the tick is filed just behind it.
     func markWatched(_ entry: WatchEntry) {
         guard let acc = account else { return }
+        let inProgress: WatchEntry? = entry.kind == .episode && entry.seriesId != nil
+            ? history.filter {
+                $0.kind == .episode && $0.seriesId == entry.seriesId && $0.key != entry.key &&
+                    !$0.finished && !$0.upNext && $0.position > 10
+            }.max { $0.updatedAt < $1.updatedAt }
+            : nil
         var e = entry
         e.position = 0
         e.finished = true
         e.upNext = false
-        e.updatedAt = Date()
+        e.updatedAt = inProgress.map { min(Date(), $0.updatedAt.addingTimeInterval(-1)) } ?? Date()
         record(e, accountId: acc.id)
-        if entry.kind == .episode { queueNextEpisode(after: entry, accountId: acc.id) }
+        if entry.kind == .episode && inProgress == nil { queueNextEpisode(after: entry, accountId: acc.id) }
     }
 
     /// Finds the episode after `entry` (into the next season if needed) and lists it as up next.

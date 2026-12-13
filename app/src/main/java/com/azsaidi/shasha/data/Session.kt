@@ -335,12 +335,26 @@ object Session {
     fun hasSeriesHistory(seriesId: String): Boolean =
         history.any { it.kind == WatchKind.EPISODE && it.seriesId == seriesId }
 
-    /** Marks something as finished (keeps it out of Continue watching, shows a tick). */
-    /** Marks something as finished. For an episode, the next one goes into Continue watching as "Up next". */
+    /**
+     * Marks something as finished. For an episode, the next one goes into Continue watching as
+     * "Up next" — unless another episode of the series is part-watched: that card stays, and the
+     * tick is filed just behind it.
+     */
     fun markWatched(entry: WatchEntry, context: android.content.Context? = null) {
         val acc = account ?: return
-        record(acc.id, entry.copy(position = 0, finished = true, upNext = false, updatedAt = System.currentTimeMillis()))
-        if (entry.kind == WatchKind.EPISODE && context != null) queueNextEpisode(context.applicationContext, acc.id, entry)
+        val inProgress = if (entry.kind == WatchKind.EPISODE && entry.seriesId != null) {
+            history.filter {
+                it.kind == WatchKind.EPISODE && it.seriesId == entry.seriesId && it.key != entry.key &&
+                    !it.finished && !it.upNext && it.position > 10_000
+            }.maxByOrNull { it.updatedAt }
+        } else {
+            null
+        }
+        val at = if (inProgress != null) minOf(System.currentTimeMillis(), inProgress.updatedAt - 1) else System.currentTimeMillis()
+        record(acc.id, entry.copy(position = 0, finished = true, upNext = false, updatedAt = at))
+        if (inProgress == null && entry.kind == WatchKind.EPISODE && context != null) {
+            queueNextEpisode(context.applicationContext, acc.id, entry)
+        }
     }
 
     /** Finds the episode after [entry] (into the next season if needed) and lists it as up next. */

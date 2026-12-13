@@ -88,7 +88,12 @@
     <string name="connections_in_use">%1$s of %2$s in use</string>
     <string name="hide_adult">Hide adult categories</string>
     <string name="hide_adult_desc">Hides categories and titles marked adult, XXX or 18+.</string>
+    <string name="rotation_landscape">Landscape</string>
+    <string name="rotation_portrait">Portrait</string>
+    <string name="rotation_auto">Auto-rotate</string>
     <string name="auto_pip">Picture-in-picture when leaving</string>
+    <string name="download_while_watching">Download while watching</string>
+    <string name="download_while_watching_desc">Keep downloads going while you watch. If your plan allows one connection, the download stops while the video starts, then tries again; if your provider refuses, it waits until you stop watching. Turn this off if videos stop when a download runs.</string>
     <string name="auto_pip_desc">Keep the video playing in a small window when you go to the home screen during playback.</string>
     <string name="live_format">Live channel format</string>
     <string name="format_auto">Auto</string>

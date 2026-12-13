@@ -10,6 +10,7 @@ struct SettingsView: View {
     @State private var liveFormat = Store.shared.liveFormat
     @State private var player = PlayerChoice.current
     @State private var autoPip = Store.shared.autoPip
+    @State private var downloadWhileWatching = Store.shared.downloadWhileWatching
     @State private var autoRefresh = Store.shared.autoRefreshDays
     @State private var confirmHistory = false
     @State private var confirmSearches = false
@@ -79,6 +80,16 @@ struct SettingsView: View {
                         }
                     }
                     .onChange(of: autoPip) { Store.shared.autoPip = $0 }
+                    Toggle(isOn: $downloadWhileWatching) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L("download_while_watching"))
+                            Text(L("download_while_watching_desc")).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .onChange(of: downloadWhileWatching) {
+                        Store.shared.downloadWhileWatching = $0
+                        Downloads.shared.kick()
+                    }
                 }
 
                 Section {

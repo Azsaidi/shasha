@@ -189,14 +189,51 @@ object Downloads {
 
     private fun onePerAccount(): Boolean = (Session.auth?.maxConnections?.toIntOrNull() ?: 1) <= 1
 
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /**
+     * On one-connection plans, while something plays: the download stops so the video can start,
+     * then (with "Download while watching" on) gets another go once the video is playing. If the
+     * provider refuses it, it waits until you stop watching.
+     */
+    private var tryWhileStreaming = false
+    private var refusedWhileStreaming = false
+    private val retryWhileStreaming = Runnable {
+        if (streamingNow && Store.downloadWhileWatching && !refusedWhileStreaming) {
+            tryWhileStreaming = true
+            kick()
+        }
+    }
+
     /** Called by the players. On one-connection plans the download pauses and resumes afterwards. */
     fun setStreaming(active: Boolean) {
         streamingNow = active
-        if (active && onePerAccount()) DownloadService.pauseCurrent() else if (!active) kick()
+        main.removeCallbacks(retryWhileStreaming)
+        tryWhileStreaming = false
+        if (active && onePerAccount()) {
+            DownloadService.pauseCurrent()
+            main.postDelayed(retryWhileStreaming, 15_000)
+        } else if (!active) {
+            refusedWhileStreaming = false
+            kick()
+        }
+    }
+
+    /** The player moved to another stream: free the connection for it again, then retry. */
+    fun streamChanged() {
+        if (streamingNow) setStreaming(true)
+    }
+
+    /** The provider refused the download while something plays: wait until it stops. */
+    internal fun refusedWhileWatching(): Boolean {
+        if (!(streamingNow && onePerAccount())) return false
+        refusedWhileStreaming = true
+        tryWhileStreaming = false
+        return true
     }
 
     /** True if the service may download now. */
-    fun canDownloadNow(): Boolean = !(streamingNow && onePerAccount())
+    fun canDownloadNow(): Boolean = !(streamingNow && onePerAccount()) || (tryWhileStreaming && Store.downloadWhileWatching)
 
     /** The next item to download, or null. */
     fun next(): DownloadItem? {

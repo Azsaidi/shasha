@@ -86,7 +86,12 @@
     <string name="connections_in_use">%1$s من %2$s قيد الاستخدام</string>
     <string name="hide_adult">إخفاء فئات البالغين</string>
     <string name="hide_adult_desc">يخفي الفئات والعناوين الموسومة للبالغين أو XXX أو ‎+18.</string>
+    <string name="rotation_landscape">أفقي</string>
+    <string name="rotation_portrait">عمودي</string>
+    <string name="rotation_auto">تدوير تلقائي</string>
     <string name="auto_pip">صورة داخل صورة عند المغادرة</string>
+    <string name="download_while_watching">التنزيل أثناء المشاهدة</string>
+    <string name="download_while_watching_desc">يستمر التنزيل أثناء المشاهدة. إذا كان اشتراكك يسمح باتصال واحد، يتوقف التنزيل حتى يبدأ الفيديو ثم يحاول مجددًا، وإذا رفض المزوّد ينتظر حتى تنتهي من المشاهدة. أوقف هذا الخيار إذا توقف الفيديو أثناء التنزيل.</string>
     <string name="auto_pip_desc">يستمر الفيديو في نافذة صغيرة عند الانتقال إلى الشاشة الرئيسية أثناء التشغيل.</string>
     <string name="live_format">صيغة القنوات المباشرة</string>
     <string name="format_auto">تلقائي</string>

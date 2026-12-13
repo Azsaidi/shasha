@@ -178,7 +178,7 @@ public sealed class BrowserPage : Page
         _categories.Items.Add(CategoryItem(AllId, L("all_x", L(_type.NounKey())), _library.Items.Count));
         foreach (var c in _library.Categories)
         {
-            if (filter.Length > 0 && !c.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)) continue;
+            if (filter.Length > 0 && !new SearchQuery(filter).Matches(c.Name)) continue;
             var n = counts.GetValueOrDefault(c.Id);
             if (n == 0) continue;
             _categories.Items.Add(CategoryItem(c.Id, c.Name, n));

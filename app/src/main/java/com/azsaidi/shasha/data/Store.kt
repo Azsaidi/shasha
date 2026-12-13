@@ -80,6 +80,15 @@ object Store {
         set(value) = prefs.edit().putString("favourite_sort", value).apply()
 
     /** Go to picture-in-picture when leaving the app during playback. */
+    const val ROTATION_LANDSCAPE = "landscape"
+    const val ROTATION_PORTRAIT = "portrait"
+    const val ROTATION_AUTO = "auto"
+
+    /** How the player turns on phones: landscape, portrait or with the phone. */
+    var playerRotation: String
+        get() = prefs.getString("player_rotation", null) ?: ROTATION_LANDSCAPE
+        set(value) = prefs.edit().putString("player_rotation", value).apply()
+
     var autoPip: Boolean
         get() = prefs.getBoolean("auto_pip", true)
         set(value) = prefs.edit().putBoolean("auto_pip", value).apply()
@@ -93,6 +102,11 @@ object Store {
     var autoInstallUpdates: Boolean
         get() = prefs.getBoolean("auto_install_updates", true)
         set(value) = prefs.edit().putBoolean("auto_install_updates", value).apply()
+
+    /** On 1-connection plans: still try to download while something plays. */
+    var downloadWhileWatching: Boolean
+        get() = prefs.getBoolean("download_while_watching", true)
+        set(value) = prefs.edit().putBoolean("download_while_watching", value).apply()
 
     /**
      * "Clearer sound" level for a series, film or channel: 0 normal, 1 clearer, 2 much clearer.

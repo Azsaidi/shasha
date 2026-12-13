@@ -72,6 +72,12 @@ public sealed class SettingsPage : Page
             new[] { ("ts", "TS"), ("m3u8", "HLS"), ("auto", L("format_auto")) },
             Store.Settings.LiveFormat, v => { Store.Settings.LiveFormat = v; Store.SaveSettings(); }));
         c.Children.Add(Padded(Kit.Switch(L("hide_adult"), L("hide_adult_desc"), Session.HideAdult, Session.SetHideAdult)));
+        c.Children.Add(Padded(Kit.Switch(L("download_while_watching"), L("download_while_watching_desc"), Store.Settings.DownloadWhileWatching, v =>
+        {
+            Store.Settings.DownloadWhileWatching = v;
+            Store.SaveSettings();
+            Downloads.Kick();
+        })));
 
         // Language
         var l = Section(L("language"));

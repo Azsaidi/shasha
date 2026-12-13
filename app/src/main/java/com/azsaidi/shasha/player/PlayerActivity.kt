@@ -7,7 +7,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.Icon
@@ -90,6 +92,10 @@ class PlayerActivity : ComponentActivity() {
     private var playbackNotification: PlayerNotificationManager? = null
     private lateinit var playerView: PlayerView
     private lateinit var topBar: LinearLayout
+    /** Back button and title; the round buttons sit at its end, or on a row of their own when upright. */
+    private lateinit var headRow: LinearLayout
+    private lateinit var buttonRow: LinearLayout
+    private var rotateView: ImageButton? = null
     private lateinit var titleView: TextView
     private lateinit var infoView: TextView
     private lateinit var resizeView: ImageButton
@@ -178,6 +184,8 @@ class PlayerActivity : ComponentActivity() {
             if (previous >= 0 && previous != index) {
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) markFinished(previous)
                 else saveItem(previous, lastPosition, lastDuration)
+                // A new stream: a download running alongside steps aside until it has started.
+                Downloads.streamChanged()
             }
             trackedIndex = index
             lastPosition = 0
@@ -241,6 +249,7 @@ class PlayerActivity : ComponentActivity() {
             return
         }
         isTv = isTelevision()
+        if (!isTv) applyRotation()
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -421,9 +430,16 @@ class PlayerActivity : ComponentActivity() {
     private fun buildViews() {
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
 
-        topBar = LinearLayout(this).apply {
+        headRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+        }
+        buttonRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             // Shown and hidden with the player's controls (see the controller visibility listener).
             visibility = View.GONE
             setPadding(dp(12), dp(12), dp(12), dp(28))
@@ -473,19 +489,28 @@ class PlayerActivity : ComponentActivity() {
         sleepView = roundButton(R.drawable.ic_player_sleep, getString(R.string.sleep)) { cycleSleepTimer() }
         clarityView = roundButton(R.drawable.ic_player_sound, getString(R.string.clarity_0)) { showSoundPanel() }
 
-        topBar.addView(back, LinearLayout.LayoutParams(dp(44), dp(44)))
-        topBar.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        topBar.addView(clarityView, roundParams())
-        topBar.addView(sleepView, roundParams())
-        topBar.addView(resizeView, roundParams())
+        headRow.addView(back, LinearLayout.LayoutParams(dp(44), dp(44)))
+        headRow.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        topBar.addView(headRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        buttonRow.addView(clarityView, roundParams())
+        buttonRow.addView(sleepView, roundParams())
+        buttonRow.addView(resizeView, roundParams())
         // Split: keep this stream and go straight to picking a second one.
-        topBar.addView(roundButton(R.drawable.ic_player_split, getString(R.string.split_short)) {
+        buttonRow.addView(roundButton(R.drawable.ic_player_split, getString(R.string.split_short)) {
             val current = player?.let { items.getOrNull(it.currentMediaItemIndex) }
             if (current != null && MultiView.items.none { it.key == current.key }) MultiView.add(this, current)
             MultiViewActivity.open(this, pick = MultiView.items.size < MultiView.MAX)
             finish()
         }, roundParams())
-        if (pipSupported()) topBar.addView(roundButton(R.drawable.ic_player_pip, getString(R.string.pip)) { enterPip() }, roundParams())
+        if (pipSupported()) buttonRow.addView(roundButton(R.drawable.ic_player_pip, getString(R.string.pip)) { enterPip() }, roundParams())
+        // Phones: landscape, portrait or turning with the phone.
+        if (!isTv) {
+            val rotate = roundButton(R.drawable.ic_player_rotate, rotationLabel()) { cycleRotation() }
+            setRoundLabel(rotate, rotationLabel(), active = Store.playerRotation != Store.ROTATION_LANDSCAPE)
+            rotateView = rotate
+            buttonRow.addView(rotate, roundParams())
+        }
+        placeTopButtons()
 
         playerView = PlayerView(this).apply {
             setBackgroundColor(Color.BLACK)
@@ -786,6 +811,64 @@ class PlayerActivity : ComponentActivity() {
         }
 
     private fun roundParams() = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(10) }
+
+    /**
+     * The round buttons go after the title when the screen is wide, and on their own row under it
+     * when the phone is upright (they didn't fit next to the title).
+     */
+    private fun placeTopButtons() {
+        val upright = !isTv && resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        (buttonRow.parent as? ViewGroup)?.removeView(buttonRow)
+        for (i in 0 until buttonRow.childCount) {
+            (buttonRow.getChildAt(i).layoutParams as? LinearLayout.LayoutParams)?.marginStart =
+                if (upright && i == 0) 0 else dp(if (upright) 6 else 10)
+        }
+        if (upright) {
+            topBar.addView(
+                buttonRow,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    gravity = Gravity.END
+                    topMargin = dp(8)
+                },
+            )
+        } else {
+            headRow.addView(buttonRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::buttonRow.isInitialized) placeTopButtons()
+    }
+
+    private fun rotationLabel(): String = getString(
+        when (Store.playerRotation) {
+            Store.ROTATION_PORTRAIT -> R.string.rotation_portrait
+            Store.ROTATION_AUTO -> R.string.rotation_auto
+            else -> R.string.rotation_landscape
+        },
+    )
+
+    private fun applyRotation() {
+        requestedOrientation = when (Store.playerRotation) {
+            Store.ROTATION_PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            Store.ROTATION_AUTO -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+            else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+    }
+
+    /** Landscape → portrait → turn with the phone; remembered for next time. */
+    private fun cycleRotation() {
+        Store.playerRotation = when (Store.playerRotation) {
+            Store.ROTATION_LANDSCAPE -> Store.ROTATION_PORTRAIT
+            Store.ROTATION_PORTRAIT -> Store.ROTATION_AUTO
+            else -> Store.ROTATION_LANDSCAPE
+        }
+        applyRotation()
+        val label = rotationLabel()
+        rotateView?.let { setRoundLabel(it, label, active = Store.playerRotation != Store.ROTATION_LANDSCAPE) }
+        hint(label)
+    }
 
     /** A round icon button for the top bar. */
     private fun roundButton(icon: Int, label: String, onClick: () -> Unit): ImageButton = ImageButton(this).apply {

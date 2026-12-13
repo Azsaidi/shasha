@@ -11,6 +11,8 @@ public sealed class Settings
     /// <summary>"ts", "m3u8" or "auto" (VLC plays both; TS is usually the most reliable).</summary>
     public string LiveFormat { get; set; } = "ts";
     public bool HideAdult { get; set; } = true;
+    /// <summary>On 1-connection plans: still try to download while something plays.</summary>
+    public bool DownloadWhileWatching { get; set; } = true;
     public int AutoRefreshDays { get; set; } = 7;
     public Dictionary<string, string> Sorts { get; set; } = new();
     /// <summary>Home row order (HomeRow names); null means the default order.</summary>
