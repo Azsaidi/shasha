@@ -178,6 +178,8 @@
     <string name="qr_description">رمز QR لتسجيل الدخول من هاتفك</string>
     <string name="web_title">تسجيل الدخول إلى شاشة</string>
     <string name="web_intro">أدخل بيانات Xtream Codes من مزوّد IPTV. سيسجّل التلفاز الدخول فور الضغط على الزر.</string>
+    <string name="web_cloud_intro">سجّل الدخول لتظهر قوائم التشغيل والمفضلة وسجل المشاهدة والإعدادات على هذا التلفاز أيضًا.</string>
+    <string name="web_cloud_new">ليس لديك حساب؟ اكتب بريدك الإلكتروني واختر كلمة مرور من 8 أحرف على الأقل، ثم اضغط «إنشاء حساب».</string>
     <string name="web_button">سجّل الدخول على التلفاز</string>
     <string name="web_done">تم تسجيل الدخول على التلفاز. يمكنك ترك هاتفك الآن.</string>
     <string name="web_expired_title">انتهت صلاحية الرابط</string>

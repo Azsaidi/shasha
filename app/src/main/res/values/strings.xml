@@ -180,6 +180,8 @@
     <string name="qr_description">QR code to sign in from your phone</string>
     <string name="web_title">Sign in to Shasha</string>
     <string name="web_intro">Enter the Xtream Codes details from your IPTV provider. Your TV will sign in as soon as you tap the button.</string>
+    <string name="web_cloud_intro">Sign in to have your playlists, favourites, watch history and settings on this TV too.</string>
+    <string name="web_cloud_new">New here? Type your email and choose a password of at least 8 characters, then tap “Create account”.</string>
     <string name="web_button">Sign in on TV</string>
     <string name="web_done">Your TV is signed in. You can put your phone away.</string>
     <string name="web_expired_title">Link expired</string>

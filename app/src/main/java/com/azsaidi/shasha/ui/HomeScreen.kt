@@ -118,6 +118,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -137,6 +138,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
 import com.azsaidi.shasha.BuildConfig
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -864,15 +866,8 @@ internal fun SearchDialog(initial: String, hint: String, onSearch: (String) -> U
     val context = LocalContext.current
     var text by remember { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
     val focus = remember { FocusRequester() }
-    val focusManager = LocalFocusManager.current
-    val keyboard = LocalSoftwareKeyboardController.current
     var typing by remember { mutableStateOf(Session.searches.isEmpty()) }
-    LaunchedEffect(typing) {
-        if (typing) {
-            kotlinx.coroutines.delay(80)
-            keyboard?.show()
-        }
-    }
+    var wasFocused by remember { mutableStateOf(false) }
     val submit: (String) -> Unit = { q ->
         Session.rememberSearch(q)
         onSearch(q.trim())
@@ -881,6 +876,19 @@ internal fun SearchDialog(initial: String, hint: String, onSearch: (String) -> U
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.search)) },
         text = {
+            // These belong to the dialog's own window: read outside it, they move the focus (and
+            // open the keyboard) on the page behind.
+            val focusManager = LocalFocusManager.current
+            val keyboard = LocalSoftwareKeyboardController.current
+            val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+            LaunchedEffect(typing) {
+                if (typing) {
+                    kotlinx.coroutines.delay(80)
+                    keyboard?.show()
+                }
+            }
+            // Also after clearing or removing a search: the row that had the focus is gone.
+            LaunchedEffect(Session.searches.size) { runCatching { focus.requestFocus() } }
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
@@ -894,7 +902,10 @@ internal fun SearchDialog(initial: String, hint: String, onSearch: (String) -> U
                         modifier = Modifier
                             .weight(1f)
                             .focusRequester(focus)
-                            .onFocusChanged { if (!it.isFocused) typing = false }
+                            .onFocusChanged {
+                                if (wasFocused && !it.isFocused) typing = false
+                                wasFocused = it.isFocused
+                            }
                             .onPreviewKeyEvent { e ->
                                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                                 when (e.key) {
@@ -905,8 +916,10 @@ internal fun SearchDialog(initial: String, hint: String, onSearch: (String) -> U
                                         false
                                     }
                                     Key.DirectionDown -> focusManager.moveFocus(FocusDirection.Down)
-                                    Key.DirectionRight ->
-                                        text.selection.end >= text.text.length && focusManager.moveFocus(FocusDirection.Right)
+                                    // Towards the clear button, which is on the left in Arabic.
+                                    if (rtl) Key.DirectionLeft else Key.DirectionRight ->
+                                        text.selection.end >= text.text.length &&
+                                            focusManager.moveFocus(if (rtl) FocusDirection.Left else FocusDirection.Right)
                                     else -> false
                                 }
                             },
@@ -979,7 +992,6 @@ internal fun SearchDialog(initial: String, hint: String, onSearch: (String) -> U
             }
         },
     )
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 }
 
 @Composable

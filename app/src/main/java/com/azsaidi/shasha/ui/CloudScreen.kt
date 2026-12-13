@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -154,6 +155,12 @@ fun CloudScreen(signUp: Boolean, onBack: () -> Unit, onDone: () -> Unit) {
     var note by rememberSaveable { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    val isTv = rememberIsTv()
+
+    fun signedIn() {
+        Toast.makeText(context, context.getString(R.string.cloud_signed_in), Toast.LENGTH_LONG).show()
+        onDone()
+    }
 
     fun show(next: CloudMode, message: String? = null) {
         mode = next
@@ -195,10 +202,7 @@ fun CloudScreen(signUp: Boolean, onBack: () -> Unit, onDone: () -> Unit) {
                         true
                     }
                 }
-                if (finished) {
-                    Toast.makeText(context, context.getString(R.string.cloud_signed_in), Toast.LENGTH_LONG).show()
-                    onDone()
-                }
+                if (finished) signedIn()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -222,119 +226,133 @@ fun CloudScreen(signUp: Boolean, onBack: () -> Unit, onDone: () -> Unit) {
             )
         },
     ) { padding ->
-        Column(
+        Row(
             Modifier
                 .padding(padding)
-                .fillMaxSize()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .fillMaxSize(),
         ) {
-            val field = Modifier
-                .widthIn(max = 480.dp)
-                .fillMaxWidth()
-            val shape = RoundedCornerShape(14.dp)
-            AppLogo(Modifier.size(72.dp))
-            Text(
-                note ?: stringResource(if (mode == CloudMode.FORGOT) R.string.cloud_forgot_body else R.string.cloud_intro),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = field,
-            )
-            OutlinedTextField(
-                value = email,
-                onValueChange = { email = it },
-                label = { Text(stringResource(R.string.cloud_email)) },
-                singleLine = true,
-                enabled = mode != CloudMode.CODE,
-                shape = shape,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Email,
-                    imeAction = if (mode == CloudMode.FORGOT) ImeAction.Done else ImeAction.Next,
-                ),
-                keyboardActions = KeyboardActions(onDone = { submit() }),
-                modifier = field,
-            )
-            if (mode == CloudMode.CODE) {
-                OutlinedTextField(
-                    value = code,
-                    onValueChange = { code = it },
-                    label = { Text(stringResource(R.string.cloud_code)) },
-                    singleLine = true,
-                    shape = shape,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-                    modifier = field,
+            if (isTv && (mode == CloudMode.SIGN_IN || mode == CloudMode.SIGN_UP)) {
+                PhoneCloudPanel(
+                    onSignedIn = { signedIn() },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
                 )
             }
-            if (mode != CloudMode.FORGOT) {
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text(stringResource(if (mode == CloudMode.SIGN_IN) R.string.password else R.string.cloud_new_password)) },
-                    singleLine = true,
-                    shape = shape,
-                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                    trailingIcon = {
-                        IconButton(onClick = { showPassword = !showPassword }, modifier = Modifier.focusRing(CircleShape)) {
-                            Icon(
-                                if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                contentDescription = stringResource(if (showPassword) R.string.hide_password else R.string.show_password),
-                            )
-                        }
-                    },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { submit() }),
-                    modifier = field,
-                )
-            }
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = field) }
-            Button(
-                onClick = { submit() },
-                enabled = !busy,
-                shape = shape,
-                modifier = field
-                    .height(52.dp)
-                    .focusRing(shape),
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (busy) {
-                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                } else {
-                    Text(
-                        stringResource(
-                            when (mode) {
-                                CloudMode.SIGN_IN -> R.string.cloud_sign_in
-                                CloudMode.SIGN_UP -> R.string.cloud_sign_up
-                                CloudMode.FORGOT -> R.string.cloud_send_code
-                                CloudMode.CODE -> R.string.cloud_set_password
-                            },
-                        ),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                }
-            }
-            FlowRow(modifier = field, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (mode == CloudMode.SIGN_IN) {
-                    TextButton(onClick = { show(CloudMode.SIGN_UP) }, modifier = Modifier.focusRing(ButtonShape)) {
-                        Text(stringResource(R.string.cloud_sign_up))
-                    }
-                    TextButton(onClick = { show(CloudMode.FORGOT) }, modifier = Modifier.focusRing(ButtonShape)) {
-                        Text(stringResource(R.string.cloud_forgot))
-                    }
-                } else {
-                    TextButton(onClick = { show(CloudMode.SIGN_IN) }, modifier = Modifier.focusRing(ButtonShape)) {
-                        Text(stringResource(R.string.cloud_have_account))
-                    }
-                }
-            }
-            if (mode == CloudMode.SIGN_UP) {
+                val field = Modifier
+                    .widthIn(max = 480.dp)
+                    .fillMaxWidth()
+                val shape = RoundedCornerShape(14.dp)
+                AppLogo(Modifier.size(72.dp))
                 Text(
-                    stringResource(R.string.cloud_privacy),
-                    style = MaterialTheme.typography.bodySmall,
+                    note ?: stringResource(if (mode == CloudMode.FORGOT) R.string.cloud_forgot_body else R.string.cloud_intro),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = field,
                 )
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    label = { Text(stringResource(R.string.cloud_email)) },
+                    singleLine = true,
+                    enabled = mode != CloudMode.CODE,
+                    shape = shape,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Email,
+                        imeAction = if (mode == CloudMode.FORGOT) ImeAction.Done else ImeAction.Next,
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { submit() }),
+                    modifier = field,
+                )
+                if (mode == CloudMode.CODE) {
+                    OutlinedTextField(
+                        value = code,
+                        onValueChange = { code = it },
+                        label = { Text(stringResource(R.string.cloud_code)) },
+                        singleLine = true,
+                        shape = shape,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                        modifier = field,
+                    )
+                }
+                if (mode != CloudMode.FORGOT) {
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text(stringResource(if (mode == CloudMode.SIGN_IN) R.string.password else R.string.cloud_new_password)) },
+                        singleLine = true,
+                        shape = shape,
+                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { showPassword = !showPassword }, modifier = Modifier.focusRing(CircleShape)) {
+                                Icon(
+                                    if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                    contentDescription = stringResource(if (showPassword) R.string.hide_password else R.string.show_password),
+                                )
+                            }
+                        },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { submit() }),
+                        modifier = field,
+                    )
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = field) }
+                Button(
+                    onClick = { submit() },
+                    enabled = !busy,
+                    shape = shape,
+                    modifier = field
+                        .height(52.dp)
+                        .focusRing(shape),
+                ) {
+                    if (busy) {
+                        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                    } else {
+                        Text(
+                            stringResource(
+                                when (mode) {
+                                    CloudMode.SIGN_IN -> R.string.cloud_sign_in
+                                    CloudMode.SIGN_UP -> R.string.cloud_sign_up
+                                    CloudMode.FORGOT -> R.string.cloud_send_code
+                                    CloudMode.CODE -> R.string.cloud_set_password
+                                },
+                            ),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+                }
+                FlowRow(modifier = field, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (mode == CloudMode.SIGN_IN) {
+                        TextButton(onClick = { show(CloudMode.SIGN_UP) }, modifier = Modifier.focusRing(ButtonShape)) {
+                            Text(stringResource(R.string.cloud_sign_up))
+                        }
+                        TextButton(onClick = { show(CloudMode.FORGOT) }, modifier = Modifier.focusRing(ButtonShape)) {
+                            Text(stringResource(R.string.cloud_forgot))
+                        }
+                    } else {
+                        TextButton(onClick = { show(CloudMode.SIGN_IN) }, modifier = Modifier.focusRing(ButtonShape)) {
+                            Text(stringResource(R.string.cloud_have_account))
+                        }
+                    }
+                }
+                if (mode == CloudMode.SIGN_UP) {
+                    Text(
+                        stringResource(R.string.cloud_privacy),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = field,
+                    )
+                }
             }
         }
     }

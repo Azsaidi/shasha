@@ -33,9 +33,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.azsaidi.shasha.data.Account
 import com.azsaidi.shasha.data.AuthInfo
+import com.azsaidi.shasha.data.Cloud
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -51,31 +53,80 @@ import java.net.URLDecoder
 import java.security.SecureRandom
 import kotlin.concurrent.thread
 
+/** Adds a playlist on the TV from a phone. */
+@Composable
+fun PhoneLoginPanel(onLoggedIn: (Account, AuthInfo) -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    PhonePanel(PhonePage.PLAYLIST, modifier) { form ->
+        when (val result = performLogin(context, form.name, form.username, form.password, form.server)) {
+            is LoginResult.Success -> PhoneResult.Done { onLoggedIn(result.account, result.auth) }
+            is LoginResult.Error -> PhoneResult.Message(result.message)
+        }
+    }
+}
+
+/** Signs the TV in to a Shasha account (or creates one) from a phone. */
+@Composable
+fun PhoneCloudPanel(onSignedIn: () -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    PhonePanel(PhonePage.CLOUD, modifier) { form ->
+        val email = form.username.trim()
+        when {
+            '@' !in email || form.password.isEmpty() -> PhoneResult.Message(context.getString(R.string.cloud_err_fill))
+            form.signUp && form.password.length < 8 -> PhoneResult.Message(context.getString(R.string.cloud_err_weak))
+            else -> try {
+                val signedIn = withContext(Dispatchers.Main) {
+                    if (form.signUp) {
+                        Cloud.signUp(email, form.password)
+                    } else {
+                        Cloud.signIn(email, form.password)
+                        true
+                    }
+                }
+                if (signedIn) PhoneResult.Done(onSignedIn) else PhoneResult.Message(context.getString(R.string.cloud_confirm_mail))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                PhoneResult.Message(Cloud.friendly(context, e))
+            }
+        }
+    }
+}
+
+private enum class PhonePage { PLAYLIST, CLOUD }
+
+private sealed interface PhoneResult {
+    /** Signed in; [finish] then runs on the main thread. */
+    class Done(val finish: () -> Unit) : PhoneResult
+    /** Something to tell the person, on the phone and on the TV. */
+    class Message(val text: String) : PhoneResult
+}
+
 /**
  * TV sign-in from a phone: the TV runs a tiny web page on the local network and shows its address
  * as a QR code. The phone opens it, the person types their details comfortably, and the TV logs in.
  */
 @Composable
-fun PhoneLoginPanel(onLoggedIn: (Account, AuthInfo) -> Unit, modifier: Modifier = Modifier) {
+private fun PhonePanel(page: PhonePage, modifier: Modifier, submit: suspend (LoginForm) -> PhoneResult) {
     val context = LocalContext.current
-    val latestOnLoggedIn by rememberUpdatedState(onLoggedIn)
+    val latestSubmit by rememberUpdatedState(submit)
     var address by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(Unit) {
-        val server = PhoneLoginServer(context) { form ->
+        val server = PhoneLoginServer(context, page) { form ->
             withContext(Dispatchers.Main) { status = context.getString(R.string.phone_signing_in) }
-            when (val result = performLogin(context, form.name, form.username, form.password, form.server)) {
-                is LoginResult.Success -> {
+            when (val result = latestSubmit(form)) {
+                is PhoneResult.Done -> {
                     withContext(Dispatchers.Main) {
                         status = context.getString(R.string.phone_signed_in)
-                        latestOnLoggedIn(result.account, result.auth)
+                        result.finish()
                     }
                     null
                 }
-                is LoginResult.Error -> {
-                    withContext(Dispatchers.Main) { status = result.message }
-                    result.message
+                is PhoneResult.Message -> {
+                    withContext(Dispatchers.Main) { status = result.text }
+                    result.text
                 }
             }
         }
@@ -149,11 +200,19 @@ private fun localIpAddress(): String? = runCatching {
         ?.hostAddress
 }.getOrNull()
 
-data class LoginForm(val name: String, val username: String, val password: String, val server: String)
+/** What was typed on the phone; for a Shasha account, [username] is the email. */
+private data class LoginForm(
+    val name: String = "",
+    val username: String = "",
+    val password: String = "",
+    val server: String = "",
+    val signUp: Boolean = false,
+)
 
 /** Minimal HTTP server for the phone sign-in page. [onSubmit] returns an error message, or null on success. */
 private class PhoneLoginServer(
     private val context: Context,
+    private val page: PhonePage,
     private val onSubmit: suspend (LoginForm) -> String?,
 ) {
     val token: String = buildString {
@@ -241,6 +300,7 @@ private class PhoneLoginServer(
                     username = fields["username"].orEmpty(),
                     password = fields["password"].orEmpty(),
                     server = fields["server"].orEmpty(),
+                    signUp = fields["action"] == "signup",
                 )
                 val error = runBlocking { onSubmit(form) }
                 if (error == null) {
@@ -255,7 +315,7 @@ private class PhoneLoginServer(
                     respond("200 OK", formPage(form, error))
                 }
             } else {
-                respond("200 OK", formPage(LoginForm("", "", "", ""), null))
+                respond("200 OK", formPage(LoginForm(), null))
             }
         }
     }
@@ -285,7 +345,26 @@ private class PhoneLoginServer(
 
     private fun str(id: Int): String = context.getString(id)
 
-    private fun formPage(form: LoginForm, error: String?): String = page(
+    private fun formPage(form: LoginForm, error: String?): String =
+        if (page == PhonePage.CLOUD) cloudPage(form, error) else playlistPage(form, error)
+
+    // The first button is the one the phone's keyboard presses, so signing in comes first.
+    private fun cloudPage(form: LoginForm, error: String?): String = page(
+        str(R.string.cloud_account),
+        """
+        <p class=muted>${esc(str(R.string.web_cloud_intro))}</p>
+        ${if (error != null) "<p class=error>${esc(error)}</p>" else ""}
+        <form method=post>
+          <label>${esc(str(R.string.cloud_email))}<input name=username dir=ltr type=email value="${esc(form.username)}" autocomplete=username autocapitalize=off autocorrect=off required></label>
+          <label>${esc(str(R.string.password))}<input name=password dir=ltr type=password autocomplete=current-password required></label>
+          <button type=submit name=action value=signin>${esc(str(R.string.web_button))}</button>
+          <button type=submit name=action value=signup class=second>${esc(str(R.string.cloud_sign_up))}</button>
+        </form>
+        <p class="muted small">${esc(str(R.string.web_cloud_new))}</p>
+        """.trimIndent(),
+    )
+
+    private fun playlistPage(form: LoginForm, error: String?): String = page(
         str(R.string.web_title),
         """
         <p class=muted>${esc(str(R.string.web_intro))}</p>
@@ -319,6 +398,7 @@ private class PhoneLoginServer(
           input{display:block;box-sizing:border-box;width:100%;margin-top:6px;padding:14px;font-size:17px;border-radius:12px;border:1px solid #3a414b;background:#161a1f;color:#e6e8eb}
           input:focus{outline:2px solid #38bdf8;border-color:#38bdf8}
           button{width:100%;margin-top:10px;padding:15px;font-size:17px;font-weight:600;border:0;border-radius:24px;background:#38bdf8;color:#00121f}
+          .second{background:none;color:#38bdf8;border:1px solid #3a414b}
           .ok{font-size:64px;color:#5eead4;text-align:center;margin-top:24px}
           .center{text-align:center}
         </style></head>
