@@ -151,6 +151,12 @@ final class Store {
         set { defaults.set(newValue, forKey: "downloadWhileWatching") }
     }
 
+    /// Start the trailer, without sound, when a film or series page opens.
+    var autoTrailers: Bool {
+        get { defaults.object(forKey: "autoTrailers") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "autoTrailers") }
+    }
+
     /// How the player turns on iPhone: "landscape", "portrait" or "auto" (with the phone).
     var playerRotation: String {
         get { defaults.string(forKey: "playerRotation") ?? "landscape" }

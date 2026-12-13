@@ -16,8 +16,14 @@ private struct DetailHeader: View {
     let title: String
     let image: String?
     let facts: [String]
+    @ObservedObject var trailer: TrailerState
+    @Environment(\.horizontalSizeClass) private var width
 
     var body: some View {
+        // Above the cover on iPhone, beside the title on iPad.
+        if width != .regular, trailer.playing {
+            TrailerVideo(state: trailer).padding(.horizontal, 16).padding(.top, 8)
+        }
         ZStack(alignment: .bottomLeading) {
             CachedImage(url: image, placeholder: "film")
                 .frame(height: 300)
@@ -41,6 +47,7 @@ private struct DetailHeader: View {
                     }
                 }
                 Spacer(minLength: 0)
+                if width == .regular { TrailerVideo(state: trailer).frame(width: 340) }
             }
             .padding(16)
         }
@@ -55,6 +62,7 @@ struct MovieDetailView: View {
     @ObservedObject private var session = Session.shared
     @ObservedObject private var downloads = Downloads.shared
     @State private var info: VodInfo?
+    @StateObject private var trailer = TrailerState()
     @State private var loading = true
 
     private var entry: WatchEntry? { session.historyEntry(.movie, item.id) }
@@ -63,7 +71,7 @@ struct MovieDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                DetailHeader(title: info?.name ?? item.name, image: info?.cover ?? item.icon, facts: facts)
+                DetailHeader(title: info?.name ?? item.name, image: info?.cover ?? item.icon, facts: facts, trailer: trailer)
 
                 VStack(alignment: .leading, spacing: 12) {
                     if let entry, entry.resumable {
@@ -87,6 +95,7 @@ struct MovieDetailView: View {
                         }
                     }
 
+                    TrailerButton(state: trailer)
                     HStack(spacing: 10) {
                         DownloadButton(kind: .movie, streamId: item.id) {
                             DownloadActions.movie(item.id, title: item.name, image: info?.cover ?? item.icon, ext: ext)
@@ -141,6 +150,7 @@ struct MovieDetailView: View {
             .padding(.bottom, 24)
         }
         .screenBackground()
+        .trailer(trailer, link: info?.trailer)
         .navigationBarTitleDisplayMode(.inline)
         .task {
             guard info == nil, let api = session.api else { return }
@@ -213,13 +223,14 @@ struct SeriesDetailView: View {
     @ObservedObject private var session = Session.shared
     @ObservedObject private var downloads = Downloads.shared
     @State private var info: SeriesInfo?
+    @StateObject private var trailer = TrailerState()
     @State private var failed = false
     @State private var season: Int?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                DetailHeader(title: info?.name ?? item.name, image: info?.cover ?? item.icon, facts: facts)
+                DetailHeader(title: info?.name ?? item.name, image: info?.cover ?? item.icon, facts: facts, trailer: trailer)
 
                 VStack(alignment: .leading, spacing: 12) {
                     if let info {
@@ -242,6 +253,7 @@ struct SeriesDetailView: View {
             .padding(.bottom, 24)
         }
         .screenBackground()
+        .trailer(trailer, link: info?.trailer)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -298,6 +310,8 @@ struct SeriesDetailView: View {
             }
             .buttonStyle(PressableStyle())
         }
+
+        TrailerButton(state: trailer)
 
         if let plot = info.plot {
             Text(plot).font(.body).foregroundStyle(.white.opacity(0.9)).lineLimit(6)

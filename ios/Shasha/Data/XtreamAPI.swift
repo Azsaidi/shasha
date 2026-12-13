@@ -213,7 +213,8 @@ struct XtreamAPI {
             cover: str(info["cover_big"]) ?? str(info["movie_image"]),
             director: str(info["director"]),
             cast: str(info["cast"]) ?? str(info["actors"]),
-            ext: str(data["container_extension"])
+            ext: str(data["container_extension"]),
+            trailer: str(info["youtube_trailer"]) ?? str(info["trailer"])
         )
     }
 
@@ -263,6 +264,7 @@ struct XtreamAPI {
             genre: str(info["genre"]),
             releaseDate: str(info["releaseDate"]) ?? str(info["release_date"]),
             rating: str(info["rating"]),
+            trailer: str(info["youtube_trailer"]) ?? str(info["trailer"]),
             seasons: seasons
         )
     }

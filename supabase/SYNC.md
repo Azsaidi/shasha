@@ -28,7 +28,7 @@ same rows, so **a change here has to be made in all of them**:
 - Settings: `hideAdult` (bool), `downloadWhileWatching` (bool), `autoRefreshDays` (int), `favouriteSort`
   (`NAME, NAME_DESC, NEWEST, OLDEST`), `homeRows` (comma separated `CONTINUE, FAVOURITE_CHANNELS, FAVOURITE_VOD,
   RECENT_CHANNELS, NEW_MOVIES, NEW_SERIES`), `homeHidden` (the rows Home doesn't show, named the same way; empty
-  text when it shows them all), `autoPip` (bool, phones). Things that belong to one device (language,
+  text when it shows them all), `autoPip` (bool, phones), `autoTrailers` (bool). Things that belong to one device (language,
   player, stream format, rotation, downloads) don't sync.
 
 ## Rules

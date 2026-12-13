@@ -11,6 +11,7 @@ struct SettingsView: View {
     @State private var liveFormat = Store.shared.liveFormat
     @State private var player = PlayerChoice.current
     @State private var autoPip = Store.shared.autoPip
+    @State private var autoTrailers = Store.shared.autoTrailers
     @State private var downloadWhileWatching = Store.shared.downloadWhileWatching
     @State private var autoRefresh = Store.shared.autoRefreshDays
     @State private var confirmHistory = false
@@ -140,6 +141,13 @@ struct SettingsView: View {
                         }
                     }
                     .onChange(of: autoPip) { Store.shared.autoPip = $0 }
+                    Toggle(isOn: $autoTrailers) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L("auto_trailers"))
+                            Text(L("auto_trailers_desc")).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .onChange(of: autoTrailers) { Store.shared.autoTrailers = $0 }
                 } footer: {
                     Text(L("live_format_hint"))
                 }
@@ -184,6 +192,7 @@ struct SettingsView: View {
             // Changed on another device while this is open.
             .onChange(of: cloud.lastSync) { _ in
                 autoPip = Store.shared.autoPip
+                autoTrailers = Store.shared.autoTrailers
                 downloadWhileWatching = Store.shared.downloadWhileWatching
                 autoRefresh = Store.shared.autoRefreshDays
             }

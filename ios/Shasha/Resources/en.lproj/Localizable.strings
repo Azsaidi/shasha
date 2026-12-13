@@ -71,6 +71,10 @@
 "hide_adult_desc" = "Hides categories and titles marked adult, XXX or 18+.";
 "auto_pip" = "Picture-in-picture when leaving";
 "auto_pip_desc" = "Keep the video playing in a small window when you go to the home screen during playback.";
+"auto_trailers" = "Play trailers automatically";
+"auto_trailers_desc" = "The trailer starts without sound when you open a film or series that has one. Turn this off to show a Trailer button instead.";
+"trailer" = "Trailer";
+"trailer_sound" = "Turn on sound";
 "live_format" = "Live channel format";
 "format_auto" = "Auto";
 "live_format_hint" = "If channels won’t play or keep buffering, try switching between TS and HLS.";

@@ -78,7 +78,7 @@ final class SyncEngine {
     private static let pushSize = 200
     /// Goes up when the app learns a new kind of row. Rows an older version had no use for are gone from its
     /// notes, so after an update everything is read once more. 2: "hide:" and "setting:homeHidden".
-    private static let format = 2
+    private static let format = 3
 
     let state: SyncState
     private unowned let local: SyncLocal

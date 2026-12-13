@@ -84,6 +84,8 @@ struct SeriesInfo {
     var genre: String?
     var releaseDate: String?
     var rating: String?
+    /// A YouTube id or link.
+    var trailer: String?
     /// Season number → episodes, in order.
     var seasons: [Int: [Episode]]
     var seasonNumbers: [Int] { seasons.keys.sorted() }
@@ -100,6 +102,8 @@ struct VodInfo {
     var director: String?
     var cast: String?
     var ext: String?
+    /// A YouTube id or link.
+    var trailer: String?
 }
 
 struct EpgEntry {

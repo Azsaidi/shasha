@@ -43,6 +43,7 @@ final class AppSyncLocal: SyncLocal {
         setting("downloadWhileWatching", store.downloadWhileWatching, normal: true)
         setting("autoRefreshDays", store.autoRefreshDays, normal: 7)
         setting("autoPip", store.autoPip, normal: true)
+        setting("autoTrailers", store.autoTrailers, normal: true)
         let layout = HomeLayout.shared
         setting("favouriteSort", layout.favouriteSort.syncName, normal: FavouriteSort.name.syncName)
         setting("homeRows", rowText(layout.rows), normal: rowText(HomeLayout.defaultRows))
@@ -226,6 +227,7 @@ final class AppSyncLocal: SyncLocal {
             case "setting:hideAdult": if let flag { Session.shared.setHideAdult(flag) }
             case "setting:downloadWhileWatching": if let flag { store.downloadWhileWatching = flag }
             case "setting:autoPip": if let flag { store.autoPip = flag }
+            case "setting:autoTrailers": if let flag { store.autoTrailers = flag }
             case "setting:autoRefreshDays": if let days = (d["value"] as? NSNumber)?.intValue { store.autoRefreshDays = days }
             case "setting:favouriteSort":
                 if let sort = FavouriteSort.allCases.first(where: { $0.syncName == d["value"] as? String }) {
