@@ -140,7 +140,7 @@ struct HomeView: View {
 
     private func posterLink(_ item: StreamItem) -> some View {
         NavigationLink(value: item) {
-            PosterCard(title: item.name, image: item.icon, subtitle: item.year.map(String.init),
+            PosterCard(title: item.name, image: item.icon, subtitle: yearLabel(item.year, title: item.name),
                        progress: progress(item), favourite: session.isFavourite(item),
                        downloaded: item.type == .movie && Downloads.shared.isDownloaded(.movie, item.id))
                 .frame(width: 118)

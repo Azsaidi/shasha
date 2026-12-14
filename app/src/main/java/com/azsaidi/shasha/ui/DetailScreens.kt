@@ -73,6 +73,7 @@ import com.azsaidi.shasha.data.VodInfo
 import com.azsaidi.shasha.data.WatchEntry
 import com.azsaidi.shasha.data.WatchKind
 import com.azsaidi.shasha.data.tidyEpisodeTitle
+import com.azsaidi.shasha.data.yearLabel
 import com.azsaidi.shasha.player.Playback
 import com.azsaidi.shasha.player.DownloadActions
 import com.azsaidi.shasha.data.DownloadItem
@@ -135,7 +136,9 @@ private fun ExpandableText(text: String, modifier: Modifier = Modifier) {
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
             .focusRing(RoundedCornerShape(6.dp))
-            .clickable { expanded = !expanded },
+            .clickable { expanded = !expanded }
+            // On TV, room for the outline around it.
+            .then(if (rememberIsTv()) Modifier.padding(horizontal = 8.dp, vertical = 6.dp) else Modifier),
     )
 }
 
@@ -211,7 +214,7 @@ fun MovieScreen(id: String, onBack: () -> Unit) {
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    MetaText(listOf(info?.releaseDate?.take(4), info?.duration, (info?.rating ?: item?.rating)?.let { "★ $it" }))
+                    MetaText(listOf(yearLabel(info?.releaseDate, title), info?.duration, (info?.rating ?: item?.rating)?.let { "★ $it" }))
                     info?.genre?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -473,7 +476,7 @@ private fun SeriesHeader(item: StreamItem?, info: SeriesInfo, title: String, bes
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             MetaText(
                 listOf(
-                    info.releaseDate?.take(4),
+                    yearLabel(info.releaseDate, title),
                     LocalContext.current.resources.getQuantityString(R.plurals.seasons, info.seasons.size, info.seasons.size),
                     (info.rating ?: item?.rating)?.let { "★ $it" },
                 )
@@ -561,7 +564,7 @@ private fun EpisodeRow(
         modifier = modifier
             .focusRequester(rowFocus)
             .focusProperties { end = downloadFocus }
-            .focusRing(RoundedCornerShape(10.dp), inside = true)
+            .focusRing(RoundedCornerShape(10.dp))
             .clip(RoundedCornerShape(10.dp))
             .pressable(onClick = onClick, onLongClick = onLongClick),
     )

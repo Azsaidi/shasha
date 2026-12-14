@@ -380,10 +380,12 @@ fun HomeScreen(
                         .focusProperties { enter = { railFocus } }
                         .focusGroup(),
                 )
+                // (Room between the menu and the outline of a row as wide as the page.)
                 Box(
                     Modifier
                         .weight(1f)
                         .fillMaxHeight()
+                        .padding(start = 6.dp)
                 ) { content() }
             }
         }
@@ -1151,7 +1153,7 @@ internal fun LiveRow(item: StreamItem, memory: FocusMemory? = null, onUnfavourit
             .remembered(memory, key)
             .focusRequester(rowFocus)
             .focusProperties { end = starFocus }
-            .focusRing(RoundedCornerShape(10.dp), inside = true)
+            .focusRing(RoundedCornerShape(10.dp))
             .clip(RoundedCornerShape(10.dp))
             .pressable(
                 onClick = {
@@ -1209,7 +1211,7 @@ internal fun PosterCard(
                     )
                 },
             )
-            .padding(4.dp)
+            .padding(cardPadding())
     ) {
         Box {
             Thumb(
@@ -1420,7 +1422,7 @@ private fun HomeRowsDialog(onDismiss: () -> Unit) {
                                     .focusRing(RoundedCornerShape(10.dp))
                                     .clip(RoundedCornerShape(10.dp))
                                     .toggleable(shown, role = Role.Checkbox) { HomeLayout.show(row, it) }
-                                    .padding(vertical = 10.dp),
+                                    .padding(horizontal = 8.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Checkbox(checked = shown, onCheckedChange = null)
@@ -1806,9 +1808,9 @@ private fun SettingsTab(
                     Store.removeAccount(account.id)
                     Session.close()
                     onAccountRemoved()
-                }) { Text(stringResource(R.string.remove)) }
+                }, modifier = Modifier.focusRing(ButtonShape)) { Text(stringResource(R.string.remove)) }
             },
-            dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { TextButton(onClick = { confirmRemove = false }, modifier = Modifier.focusRing(ButtonShape)) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }

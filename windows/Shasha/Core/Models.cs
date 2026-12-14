@@ -48,7 +48,8 @@ public sealed class StreamItem
 
     [JsonIgnore] public string Uid => $"{Type}:{Id}";
     [JsonIgnore] public double RatingValue => double.TryParse(Rating, NumberStyles.Float, CultureInfo.InvariantCulture, out var r) ? r : 0;
-    [JsonIgnore] public string? YearText => Year?.ToString(CultureInfo.InvariantCulture);
+    /// <summary>The year to show beside the name, unless that already says it.</summary>
+    [JsonIgnore] public string? YearText => Text.YearLabel(Year, Name);
 }
 
 public sealed class Library
@@ -114,6 +115,10 @@ public sealed class WatchEntry
 public static class Text
 {
     static readonly Regex YearRx = new(@"\b(19\d{2}|20\d{2})\b", RegexOptions.Compiled);
+
+    /// <summary>The year to show beside a title, unless the title already says it.</summary>
+    public static string? YearLabel(int? year, string title) =>
+        year?.ToString(CultureInfo.InvariantCulture) is { } y && !title.Contains(y) ? y : null;
 
     public static int? FirstYear(string? s)
     {

@@ -99,7 +99,7 @@ struct SearchView: View {
                     LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(items) { item in
                             NavigationLink(value: item) {
-                                PosterCard(title: item.name, image: item.icon, subtitle: item.year.map(String.init),
+                                PosterCard(title: item.name, image: item.icon, subtitle: yearLabel(item.year, title: item.name),
                                            favourite: session.isFavourite(item))
                                     .frame(width: 112)
                             }

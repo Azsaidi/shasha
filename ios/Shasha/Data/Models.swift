@@ -169,6 +169,12 @@ func yearFromTitle(_ name: String?) -> Int? {
     return nil
 }
 
+/// The year to show beside or under a title, unless the title already says it.
+func yearLabel(_ year: Int?, title: String) -> String? {
+    guard let year, !title.contains(String(year)) else { return nil }
+    return String(year)
+}
+
 func firstYear(in text: String?) -> Int? {
     guard let text else { return nil }
     guard let m = anyYear.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),

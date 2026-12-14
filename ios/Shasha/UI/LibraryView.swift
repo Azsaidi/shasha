@@ -78,7 +78,7 @@ private struct FavouritesList: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12, alignment: .top)], spacing: 16) {
                         ForEach(vod) { item in
                             NavigationLink(value: item) {
-                                PosterCard(title: item.name, image: item.icon, subtitle: item.year.map(String.init), favourite: true)
+                                PosterCard(title: item.name, image: item.icon, subtitle: yearLabel(item.year, title: item.name), favourite: true)
                             }
                             .buttonStyle(.plain)
                             .contextMenu { StreamItemMenu(item: item) }

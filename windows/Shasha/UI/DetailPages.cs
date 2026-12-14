@@ -135,7 +135,7 @@ public sealed class MovieDetailPage : DetailPage
         {
             _info = await Session.Api.VodInfo(Item.Id);
             if (!string.IsNullOrWhiteSpace(_info.Cover) && string.IsNullOrWhiteSpace(Item.Icon)) Remote.SetUrl(Poster, _info.Cover);
-            var year = Item.YearText ?? Text.FirstYear(_info.ReleaseDate)?.ToString();
+            var year = Text.YearLabel(Item.Year ?? Text.FirstYear(_info.ReleaseDate), Item.Name);
             var rating = Item.RatingValue > 0 ? Item.RatingValue : _info.Rating.Double() ?? 0;
             Meta.Text = Join(year, _info.Duration, rating > 0 ? $"★ {rating:0.#}" : null, _info.Genre);
             Plot.Text = _info.Plot ?? "";
@@ -266,7 +266,7 @@ public sealed class SeriesDetailPage : DetailPage
         foreach (var b in Below.Children.OfType<Button>().ToList()) Below.Children.Remove(b);
         if (!string.IsNullOrWhiteSpace(_info.Cover) && string.IsNullOrWhiteSpace(Item.Icon)) Remote.SetUrl(Poster, _info.Cover);
         var seasons = _info.SeasonNumbers.Where(s => _info.Seasons[s].Count > 0).ToList();
-        var year = Item.YearText ?? Text.FirstYear(_info.ReleaseDate)?.ToString();
+        var year = Text.YearLabel(Item.Year ?? Text.FirstYear(_info.ReleaseDate), Item.Name);
         var rating = Item.RatingValue > 0 ? Item.RatingValue : _info.Rating.Double() ?? 0;
         Meta.Text = Join(year, seasons.Count > 0 ? L10n.Plural("seasons", seasons.Count, seasons.Count) : null, rating > 0 ? $"★ {rating:0.#}" : null, _info.Genre);
         Plot.Text = _info.Plot ?? "";

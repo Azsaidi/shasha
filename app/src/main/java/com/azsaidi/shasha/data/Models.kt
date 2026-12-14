@@ -181,6 +181,9 @@ fun yearFromTitle(name: String?): Int? {
     return match.groupValues[1].ifEmpty { match.groupValues[2] }.toIntOrNull()
 }
 
+/** The year of [date] to show beside a title, unless the title already says it. */
+fun yearLabel(date: String?, title: String): String? = date?.take(4)?.takeIf { it !in title }
+
 /** Reads a string field, treating missing, JSON null, "null" and blank values as null. */
 internal fun JSONObject.str(key: String): String? {
     if (!has(key) || isNull(key)) return null

@@ -125,48 +125,59 @@ private struct TrailerPage: ViewModifier {
     }
 }
 
-/// The video with its buttons, while it plays on the page.
+/// The video, while it plays on the page. Its buttons are `TrailerTools`.
 struct TrailerVideo: View {
     @ObservedObject var state: TrailerState
 
     var body: some View {
         if let id = state.id, state.playing {
-            VStack(spacing: 10) {
-                ZStack {
-                    TrailerWeb(id: id, muted: state.muted, controls: false, start: 0) { state.handle($0, $1) }
+            ZStack {
+                TrailerWeb(id: id, muted: state.muted, controls: false, start: 0) { state.handle($0, $1) }
+                    .allowsHitTesting(false)
+                if !state.started {
+                    CachedImage(url: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg", placeholder: "film")
                         .allowsHitTesting(false)
-                    if !state.started {
-                        CachedImage(url: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg", placeholder: "film")
-                            .allowsHitTesting(false)
-                    }
                 }
-                .aspectRatio(16 / 9, contentMode: .fit)
-                .background(Color.black)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .contentShape(Rectangle())
-                .onTapGesture { state.openFullScreen() }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(L("trailer"))
-                .accessibilityAddTraits(.isButton)
-                HStack(spacing: 10) {
-                    Button { state.muted.toggle() } label: {
-                        Label(L(state.muted ? "trailer_sound" : "mute"),
-                              systemImage: state.muted ? "speaker.wave.2.fill" : "speaker.slash.fill")
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .pill()
-                    }
-                    Button { state.openFullScreen() } label: {
-                        Label(L("split_full_screen"), systemImage: "arrow.up.left.and.arrow.down.right")
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .pill()
-                    }
-                }
-                .buttonStyle(PressableStyle())
             }
+            .aspectRatio(16 / 9, contentMode: .fit)
+            .background(Color.black)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .contentShape(Rectangle())
+            .onTapGesture { state.openFullScreen() }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(L("trailer"))
+            .accessibilityAddTraits(.isButton)
             .transition(.opacity)
         }
+    }
+}
+
+/// Sound and full screen for the video, beside the Back button: YouTube doesn't allow them on the picture.
+struct TrailerTools: ToolbarContent {
+    @ObservedObject var state: TrailerState
+
+    var body: some ToolbarContent {
+        if state.playing {
+            // Plain icons, without the glass iOS 26 puts behind a toolbar's buttons.
+            if #available(iOS 26.0, *) {
+                ToolbarItemGroup(placement: .navigationBarTrailing) { buttons }
+                    .sharedBackgroundVisibility(.hidden)
+            } else {
+                ToolbarItemGroup(placement: .navigationBarTrailing) { buttons }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var buttons: some View {
+        Button { state.muted.toggle() } label: {
+            Image(systemName: state.muted ? "speaker.slash.fill" : "speaker.wave.2.fill").foregroundStyle(.white)
+        }
+        .accessibilityLabel(L(state.muted ? "trailer_sound" : "mute"))
+        Button { state.openFullScreen() } label: {
+            Image(systemName: "arrow.up.left.and.arrow.down.right").foregroundStyle(.white)
+        }
+        .accessibilityLabel(L("split_full_screen"))
     }
 }
 

@@ -377,7 +377,7 @@ fun AccountsScreen(
                     modifier = Modifier
                         .focusRequester(rowFocus)
                         .focusProperties { end = editFocus }
-                        .focusRing(RoundedCornerShape(10.dp), inside = true)
+                        .focusRing(RoundedCornerShape(10.dp))
                         .clip(RoundedCornerShape(10.dp))
                         .pressable(
                             onClick = { onOpen(account) },
@@ -411,9 +411,9 @@ fun AccountsScreen(
                     accounts = Store.accounts()
                     toDelete = null
                     if (accounts.isEmpty()) onEmpty()
-                }) { Text(stringResource(R.string.remove)) }
+                }, modifier = Modifier.focusRing(ButtonShape)) { Text(stringResource(R.string.remove)) }
             },
-            dismissButton = { TextButton(onClick = { toDelete = null }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { TextButton(onClick = { toDelete = null }, modifier = Modifier.focusRing(ButtonShape)) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }

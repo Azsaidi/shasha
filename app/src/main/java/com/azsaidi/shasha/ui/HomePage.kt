@@ -112,6 +112,7 @@ fun HomePage(onOpen: (StreamItem, List<StreamItem>) -> Unit) {
                 .fillMaxWidth()
                 .padding(start = 16.dp, end = if (isTv) 8.dp else 16.dp, top = if (isTv) 8.dp else 0.dp),
             verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(if (isTv) 8.dp else 0.dp),
         ) {
             if (isTv) {
                 Text(
@@ -369,7 +370,7 @@ private fun ContinueCard(entry: WatchEntry, modifier: Modifier, onClick: () -> U
             .focusRing(RoundedCornerShape(12.dp), focusedScale = 1.04f)
             .clip(RoundedCornerShape(12.dp))
             .pressable(onClick = onClick, onLongClick = onLongClick)
-            .padding(4.dp)
+            .padding(cardPadding())
     ) {
         Box {
             Thumb(
@@ -445,7 +446,7 @@ private fun ChannelTile(name: String, logo: String?, modifier: Modifier, onClick
             .focusRing(RoundedCornerShape(12.dp), focusedScale = 1.04f)
             .clip(RoundedCornerShape(12.dp))
             .pressable(onClick = onClick, onLongClick = onLongClick)
-            .padding(4.dp),
+            .padding(cardPadding()),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Thumb(

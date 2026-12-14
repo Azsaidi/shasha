@@ -11,7 +11,7 @@ struct DetailView: View {
     }
 }
 
-/// Big cover with the title over it, shared by films and series.
+/// The poster beside the title, shared by films and series, with the poster's colours behind both.
 private struct DetailHeader: View {
     let title: String
     let image: String?
@@ -19,22 +19,13 @@ private struct DetailHeader: View {
     @ObservedObject var trailer: TrailerState
     @Environment(\.horizontalSizeClass) private var width
 
-    /// Just the poster's height under a trailer.
-    private var height: CGFloat { width != .regular && trailer.playing ? 212 : 300 }
-
     var body: some View {
-        // Above the cover on iPhone, beside the title on iPad.
-        if width != .regular, trailer.playing {
-            TrailerVideo(state: trailer).padding(.horizontal, 16).padding(.top, 8)
-        }
-        ZStack(alignment: .bottomLeading) {
-            CachedImage(url: image, placeholder: "film")
-                .frame(height: height)
-                .blur(radius: 24)
-                .opacity(0.5)
-                .clipped()
-            LinearGradient(colors: [.clear, Theme.background], startPoint: .top, endPoint: .bottom)
-            HStack(alignment: .bottom, spacing: 16) {
+        VStack(spacing: 0) {
+            // Above the poster on iPhone, beside the title on iPad.
+            if width != .regular, trailer.playing {
+                TrailerVideo(state: trailer).padding(.horizontal, 16).padding(.top, 8)
+            }
+            HStack(spacing: 16) {
                 CachedImage(url: image, placeholder: "film")
                     .frame(width: 120, height: 180)
                     .background(Theme.card)
@@ -54,7 +45,16 @@ private struct DetailHeader: View {
             }
             .padding(16)
         }
-        .frame(height: height)
+        .background {
+            ZStack {
+                CachedImage(url: image, placeholder: "film").blur(radius: 24).opacity(0.5)
+                LinearGradient(colors: [.clear, Theme.background], startPoint: .top, endPoint: .bottom)
+            }
+            .clipped()
+            // Up to the top of the screen, behind the Back button, and a little more for pulling down.
+            .padding(.top, -240)
+            .allowsHitTesting(false)
+        }
     }
 }
 
@@ -155,6 +155,7 @@ struct MovieDetailView: View {
         .screenBackground()
         .trailer(trailer, link: info?.trailer)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar { TrailerTools(state: trailer) }
         .task {
             guard info == nil, let api = session.api else { return }
             info = try? await api.vodInfo(item.id)
@@ -164,7 +165,7 @@ struct MovieDetailView: View {
 
     private var facts: [String] {
         var out: [String] = []
-        if let y = item.year ?? firstYear(in: info?.releaseDate) { out.append(String(y)) }
+        if let y = yearLabel(item.year ?? firstYear(in: info?.releaseDate), title: info?.name ?? item.name) { out.append(y) }
         if let g = info?.genre { out.append(g) }
         if let d = info?.duration { out.append(d) }
         if let r = info?.rating ?? item.rating, let v = Double(r), v > 0 { out.append("★ \(String(format: "%.1f", v))") }
@@ -259,6 +260,7 @@ struct SeriesDetailView: View {
         .trailer(trailer, link: info?.trailer)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            TrailerTools(state: trailer)
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
                     Actions.toggleFavourite(item)
@@ -293,7 +295,7 @@ struct SeriesDetailView: View {
 
     private var facts: [String] {
         var out: [String] = []
-        if let y = item.year ?? firstYear(in: info?.releaseDate) { out.append(String(y)) }
+        if let y = yearLabel(item.year ?? firstYear(in: info?.releaseDate), title: info?.name ?? item.name) { out.append(y) }
         if let n = info?.seasonNumbers.count, n > 0 { out.append(LP("seasons", n)) }
         if let g = info?.genre { out.append(g) }
         if let r = info?.rating ?? item.rating, let v = Double(r), v > 0 { out.append("★ \(String(format: "%.1f", v))") }

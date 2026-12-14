@@ -264,7 +264,7 @@ public sealed class TrailerBox : StackPanel
 
     static Button Small(string label, string glyph, Action onClick)
     {
-        var b = Kit.Button(label, onClick, glyph);
+        var b = Kit.Button(label, onClick, glyph, "FlatButton");
         b.Margin = new Thickness(0, 0, 10, 10);
         return b;
     }

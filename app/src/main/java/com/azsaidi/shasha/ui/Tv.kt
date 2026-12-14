@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.lifecycle.Lifecycle
@@ -58,23 +59,28 @@ fun rememberIsTv(): Boolean {
     return remember { context.isTelevision() }
 }
 
+/** Around the picture and text of a card: on TV, room for [focusRing]. */
+@Composable
+internal fun cardPadding(): Dp = if (rememberIsTv()) 6.dp else 4.dp
+
 /**
- * Draws a bright outline (and optionally grows slightly) when this element or anything
- * inside it has focus. Focus only happens with a remote or keyboard, so phones never see it.
+ * Draws a bright outline (and optionally grows slightly) when this element has focus (not when a
+ * button inside it does: that has its own). Focus only happens with a remote or keyboard, so phones never see it.
  * Put it before `clickable` in the modifier chain.
  *
- * The outline goes around the element with a small gap, so it never covers text or a button's
- * edge. [inside]: for rows as wide as the screen, which have room of their own inside.
+ * The outline stays within the element, so it can't reach a neighbour however close that is. It
+ * takes up 5dp at the edges: keep text and icons further in than that.
  */
 fun Modifier.focusRing(
     shape: CornerBasedShape = RoundedCornerShape(10.dp),
     width: Dp = 3.dp,
     focusedScale: Float = 1f,
-    inside: Boolean = false,
 ): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
     // Nearly white: easy to spot from across the room.
     val color = MaterialTheme.colorScheme.onBackground
+    // A thin dark line within it, or the outline wouldn't show on a light button.
+    val gap = MaterialTheme.colorScheme.background
     val scale by animateFloatAsState(if (focused) focusedScale else 1f, label = "focusScale")
     // On a page: report this item when it gets focus, so coming back from the side menu lands on it.
     val page = LocalPageTop.current
@@ -85,7 +91,7 @@ fun Modifier.focusRing(
     this
         .then(if (page != null) Modifier.focusRequester(self) else Modifier)
         .onFocusChanged {
-            focused = it.hasFocus
+            focused = it.isFocused
             if (it.isFocused) page?.focused(self)
         }
         // Draw the focused item above its neighbours so the enlarged card isn't covered.
@@ -96,17 +102,17 @@ fun Modifier.focusRing(
             scale(scale) {
                 this@drawWithContent.drawContent()
                 if (focused) {
-                    val line = width.toPx()
-                    // From the element's edge to the middle of the line.
-                    val out = if (inside) -line / 2 else 2.dp.toPx() + line / 2
-                    val corner = (shape.topStart.toPx(size, this) + out).coerceAtLeast(0f)
-                    drawRoundRect(
+                    // [inset]: from the element's edge to the middle of the line.
+                    fun line(color: Color, width: Float, inset: Float) = drawRoundRect(
                         color,
-                        topLeft = Offset(-out, -out),
-                        size = Size(size.width + out * 2, size.height + out * 2),
-                        cornerRadius = CornerRadius(corner),
-                        style = Stroke(line),
+                        topLeft = Offset(inset, inset),
+                        size = Size(size.width - inset * 2, size.height - inset * 2),
+                        cornerRadius = CornerRadius((shape.topStart.toPx(size, this) - inset).coerceAtLeast(0f)),
+                        style = Stroke(width),
                     )
+                    val outline = width.toPx()
+                    line(gap, 3.dp.toPx(), outline + 0.5.dp.toPx())
+                    line(color, outline, outline / 2)
                 }
             }
         }

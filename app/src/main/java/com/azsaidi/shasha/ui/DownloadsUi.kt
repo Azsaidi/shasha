@@ -277,7 +277,7 @@ private fun DownloadRow(context: Context, item: DownloadItem, title: String, sub
         modifier = Modifier
             .focusRequester(rowFocus)
             .focusProperties { end = deleteFocus }
-            .focusRing(RoundedCornerShape(10.dp), inside = true)
+            .focusRing(RoundedCornerShape(10.dp))
             .clip(RoundedCornerShape(10.dp))
             .pressable(onClick = open, onLongClick = { showDownloadMenu(context, item) }),
     )

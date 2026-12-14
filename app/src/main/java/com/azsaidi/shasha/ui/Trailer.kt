@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -44,7 +45,10 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -229,13 +233,13 @@ fun TrailerVideo(state: TrailerState, modifier: Modifier = Modifier) {
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TrailerAction(
+            PlainAction(
                 if (state.muted) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
                 stringResource(if (state.muted) R.string.trailer_sound else R.string.mute),
                 // (Left went past the details to the Back arrow.)
                 Modifier.weight(1f).focusProperties { start = FocusRequester.Cancel },
             ) { state.muted = !state.muted }
-            TrailerAction(Icons.Filled.Fullscreen, stringResource(R.string.split_full_screen), Modifier.weight(1f), fullScreen)
+            PlainAction(Icons.Filled.Fullscreen, stringResource(R.string.split_full_screen), Modifier.weight(1f), fullScreen)
         }
     }
 }
@@ -247,6 +251,20 @@ fun TrailerButton(state: TrailerState) {
     if (id == null || state.playing) return
     val context = LocalContext.current
     TrailerAction(Icons.Filled.Movie, stringResource(R.string.trailer), Modifier.fillMaxWidth()) { TrailerActivity.open(context, id, 0) }
+}
+
+/** A button under the video, without a border or background. */
+@Composable
+private fun PlainAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+        modifier = modifier.focusRing(ButtonShape),
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @Composable
