@@ -155,25 +155,34 @@ struct TrailerVideo: View {
 /// Sound and full screen for the video, beside the Back button: YouTube doesn't allow them on the picture.
 struct TrailerTools: ToolbarContent {
     @ObservedObject var state: TrailerState
+    /// Another button comes after these.
+    var more = false
 
     var body: some ToolbarContent {
         if state.playing {
-            // Plain icons, without the glass iOS 26 puts behind a toolbar's buttons.
             if #available(iOS 26.0, *) {
-                ToolbarItemGroup(placement: .navigationBarTrailing) { buttons }
-                    .sharedBackgroundVisibility(.hidden)
+                // The spacers give each its own glass circle; side by side they'd share one.
+                ToolbarItem(placement: .navigationBarTrailing) { sound }
+                ToolbarSpacer(.fixed, placement: .navigationBarTrailing)
+                ToolbarItem(placement: .navigationBarTrailing) { fullScreen }
+                if more { ToolbarSpacer(.fixed, placement: .navigationBarTrailing) }
             } else {
-                ToolbarItemGroup(placement: .navigationBarTrailing) { buttons }
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
+                    sound
+                    fullScreen
+                }
             }
         }
     }
 
-    @ViewBuilder
-    private var buttons: some View {
+    private var sound: some View {
         Button { state.muted.toggle() } label: {
             Image(systemName: state.muted ? "speaker.slash.fill" : "speaker.wave.2.fill").foregroundStyle(.white)
         }
         .accessibilityLabel(L(state.muted ? "trailer_sound" : "mute"))
+    }
+
+    private var fullScreen: some View {
         Button { state.openFullScreen() } label: {
             Image(systemName: "arrow.up.left.and.arrow.down.right").foregroundStyle(.white)
         }

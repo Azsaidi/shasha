@@ -260,7 +260,7 @@ struct SeriesDetailView: View {
         .trailer(trailer, link: info?.trailer)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            TrailerTools(state: trailer)
+            TrailerTools(state: trailer, more: true)
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
                     Actions.toggleFavourite(item)
