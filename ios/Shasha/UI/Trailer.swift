@@ -198,7 +198,7 @@ private struct TrailerScreen: View {
                 Spacer()
                 Button(action: close) {
                     Image(systemName: "xmark")
-                        .font(.body.weight(.semibold))
+                        .font(.app(.body, .semibold))
                         .foregroundStyle(.white)
                         .frame(width: 44, height: 36)
                         .contentShape(Rectangle())

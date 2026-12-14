@@ -41,10 +41,10 @@ private struct DetailHeader: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .shadow(radius: 12)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(title).font(.title2.bold()).lineLimit(3)
+                    Text(title).font(.app(.title2, .bold)).lineLimit(3)
                     if !facts.isEmpty {
                         Text(facts.joined(separator: " · "))
-                            .font(.subheadline)
+                            .font(.app(.subheadline))
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
                     }
@@ -130,7 +130,7 @@ struct MovieDetailView: View {
 
                     if entry?.finished == true {
                         Label(L("watched"), systemImage: "checkmark.circle.fill")
-                            .font(.subheadline)
+                            .font(.app(.subheadline))
                             .foregroundStyle(.green)
                     }
 
@@ -138,13 +138,13 @@ struct MovieDetailView: View {
                         ProgressView().frame(maxWidth: .infinity)
                     }
                     if let plot = info?.plot {
-                        Text(plot).font(.body).foregroundStyle(.white.opacity(0.9))
+                        Text(plot).font(.app(.body)).foregroundStyle(.white.opacity(0.9))
                     }
                     if let director = info?.director {
-                        Text(L("director", director)).font(.subheadline).foregroundStyle(.secondary)
+                        Text(L("director", director)).font(.app(.subheadline)).foregroundStyle(.secondary)
                     }
                     if let cast = info?.cast {
-                        Text(L("cast", cast)).font(.subheadline).foregroundStyle(.secondary)
+                        Text(L("cast", cast)).font(.app(.subheadline)).foregroundStyle(.secondary)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -245,7 +245,7 @@ struct SeriesDetailView: View {
                     } else {
                         VStack(spacing: 10) {
                             ProgressView()
-                            Text(L("loading_episodes")).font(.subheadline).foregroundStyle(.secondary)
+                            Text(L("loading_episodes")).font(.app(.subheadline)).foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.top, 30)
@@ -317,7 +317,7 @@ struct SeriesDetailView: View {
         TrailerButton(state: trailer)
 
         if let plot = info.plot {
-            Text(plot).font(.body).foregroundStyle(.white.opacity(0.9)).lineLimit(6)
+            Text(plot).font(.app(.body)).foregroundStyle(.white.opacity(0.9)).lineLimit(6)
         }
 
         if info.seasonNumbers.isEmpty {
@@ -335,12 +335,12 @@ struct SeriesDetailView: View {
                         }
                     } label: {
                         HStack(spacing: 6) {
-                            Text(L("season_n", current)).font(.headline)
-                            Image(systemName: "chevron.down").font(.caption.bold())
+                            Text(L("season_n", current)).font(.app(.headline))
+                            Image(systemName: "chevron.down").font(.app(.caption, .bold))
                         }
                     }
                 } else {
-                    Text(L("season_n", current)).font(.headline)
+                    Text(L("season_n", current)).font(.app(.headline))
                 }
                 Spacer()
                 Button {
@@ -414,14 +414,14 @@ private struct EpisodeRow: View {
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay {
                 Image(systemName: "play.fill")
-                    .font(.caption)
+                    .font(.app(.caption))
                     .padding(8)
                     .background(.black.opacity(0.5), in: Circle())
             }
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(L("episode_n", episode.number) + (name.map { " · \($0)" } ?? ""))
-                    .font(.subheadline.weight(.semibold))
+                    .font(.app(.subheadline, .semibold))
                     .lineLimit(2)
                 HStack(spacing: 6) {
                     if let d = episode.duration { Text(d) }
@@ -431,7 +431,7 @@ private struct EpisodeRow: View {
                         Text(L("stopped_at", formatTime(entry.position)))
                     }
                 }
-                .font(.caption)
+                .font(.app(.caption))
                 .foregroundStyle(.secondary)
                 if let dl {
                     HStack(spacing: 4) {
@@ -439,11 +439,11 @@ private struct EpisodeRow: View {
                         Text(dl.state == .running ? (dl.fraction.map { L("downloading_pct", Int($0 * 100)) } ?? L("downloading"))
                              : (dl.state == .done ? L("downloaded") : (dl.state == .failed ? L("download_failed") : L("download_queued"))))
                     }
-                    .font(.caption2)
+                    .font(.app(.caption2))
                     .foregroundStyle(dl.state == .done ? .green : (dl.state == .failed ? .orange : Theme.accent))
                 }
                 if let plot = episode.plot {
-                    Text(plot).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    Text(plot).font(.app(.caption)).foregroundStyle(.secondary).lineLimit(2)
                 }
             }
             Spacer(minLength: 0)

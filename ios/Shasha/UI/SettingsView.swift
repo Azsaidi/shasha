@@ -91,10 +91,7 @@ struct SettingsView: View {
 
                 Section {
                     Toggle(isOn: Binding(get: { session.hideAdult }, set: { session.setHideAdult($0) })) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(L("hide_adult"))
-                            Text(L("hide_adult_desc")).font(.caption).foregroundStyle(.secondary)
-                        }
+                        Text(L("hide_adult"))
                     }
                     Picker(L("auto_refresh"), selection: $autoRefresh) {
                         Text(L("refresh_off")).tag(0)
@@ -110,8 +107,6 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text(L("settings_library"))
-                } footer: {
-                    Text(L("auto_refresh_desc"))
                 }
 
                 Section {
@@ -123,8 +118,6 @@ struct SettingsView: View {
                     .onChange(of: player) { Store.shared.player = $0.rawValue }
                 } header: {
                     Text(L("settings_playback"))
-                } footer: {
-                    Text(L("player_hint"))
                 }
 
                 Section {
@@ -135,17 +128,11 @@ struct SettingsView: View {
                     }
                     .onChange(of: liveFormat) { Store.shared.liveFormat = $0 }
                     Toggle(isOn: $autoPip) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(L("auto_pip"))
-                            Text(L("auto_pip_desc")).font(.caption).foregroundStyle(.secondary)
-                        }
+                        Text(L("auto_pip"))
                     }
                     .onChange(of: autoPip) { Store.shared.autoPip = $0 }
                     Toggle(isOn: $autoTrailers) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(L("auto_trailers"))
-                            Text(L("auto_trailers_desc")).font(.caption).foregroundStyle(.secondary)
-                        }
+                        Text(L("auto_trailers"))
                     }
                     .onChange(of: autoTrailers) { Store.shared.autoTrailers = $0 }
                 } footer: {
@@ -156,7 +143,7 @@ struct SettingsView: View {
                     Toggle(isOn: $downloadWhileWatching) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(L("download_while_watching"))
-                            Text(L("download_while_watching_desc")).font(.caption).foregroundStyle(.secondary)
+                            Text(L("download_while_watching_desc")).font(.app(.caption)).foregroundStyle(.secondary)
                         }
                     }
                     .onChange(of: downloadWhileWatching) {
@@ -187,7 +174,8 @@ struct SettingsView: View {
                 }
             }
             .labelStyle(RowLabelStyle())
-            .scrollContentBackground(.hidden)
+            .toggleStyle(SwitchToggleStyle(tint: Theme.on))
+        .scrollContentBackground(.hidden)
             .screenBackground()
             // Changed on another device while this is open.
             .onChange(of: cloud.lastSync) { _ in
@@ -267,14 +255,13 @@ struct HomeRowsView: View {
                     ))
                 }
                 .onMove { layout.move(from: $0, to: $1) }
-            } footer: {
-                Text(L("home_rows_hint"))
             }
             Section {
                 Button(L("reset_order")) { layout.reset() }.buttonStyle(.borderless)
             }
         }
         .environment(\.editMode, .constant(.active))
+        .toggleStyle(SwitchToggleStyle(tint: Theme.on))
         .scrollContentBackground(.hidden)
         .screenBackground()
         .navigationTitle(L("home_rows"))
@@ -299,6 +286,7 @@ struct HiddenTitlesView: View {
                 .buttonStyle(.borderless)
             }
         }
+        .toggleStyle(SwitchToggleStyle(tint: Theme.on))
         .scrollContentBackground(.hidden)
         .screenBackground()
         .navigationTitle(L("hidden_titles"))

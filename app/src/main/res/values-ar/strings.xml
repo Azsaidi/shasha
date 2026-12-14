@@ -86,21 +86,18 @@
     <string name="never">أبدًا</string>
     <string name="connections_in_use">%1$s من %2$s قيد الاستخدام</string>
     <string name="hide_adult">إخفاء فئات البالغين</string>
-    <string name="hide_adult_desc">يخفي الفئات والعناوين الموسومة للبالغين أو XXX أو ‎+18.</string>
     <string name="rotation_landscape">أفقي</string>
     <string name="rotation_portrait">عمودي</string>
     <string name="rotation_auto">تدوير تلقائي</string>
     <string name="auto_pip">صورة داخل صورة عند المغادرة</string>
     <string name="auto_trailers">تشغيل الإعلانات التشويقية تلقائيًا</string>
-    <string name="auto_trailers_desc">يبدأ الإعلان التشويقي بلا صوت عند فتح فيلم أو مسلسل لديه إعلان. أوقف هذا الخيار ليظهر زر «الإعلان التشويقي» بدلًا منه.</string>
     <string name="trailer">الإعلان التشويقي</string>
     <string name="trailer_sound">تشغيل الصوت</string>
     <string name="download_while_watching">التنزيل أثناء المشاهدة</string>
-    <string name="download_while_watching_desc">يستمر التنزيل أثناء المشاهدة. إذا كان اشتراكك يسمح باتصال واحد، يتوقف التنزيل حتى يبدأ الفيديو ثم يحاول مجددًا، وإذا رفض المزوّد ينتظر حتى تنتهي من المشاهدة. أوقف هذا الخيار إذا توقف الفيديو أثناء التنزيل.</string>
-    <string name="auto_pip_desc">يستمر الفيديو في نافذة صغيرة عند الانتقال إلى الشاشة الرئيسية أثناء التشغيل.</string>
+    <string name="download_while_watching_desc">أوقف هذا إذا كانت الفيديوهات تتوقف أثناء التنزيل.</string>
     <string name="live_format">صيغة القنوات المباشرة</string>
     <string name="format_auto">تلقائي</string>
-    <string name="live_format_hint">إذا لم تعمل القنوات أو ظلت تتقطع، جرّب التبديل بين TS وHLS.</string>
+    <string name="live_format_hint">القنوات لا تعمل أو تتقطع؟ جرّب صيغة أخرى.</string>
     <string name="language">اللغة</string>
     <string name="lang_system">لغة النظام</string>
     <string name="lang_en">English (UK)</string>
@@ -250,7 +247,6 @@
     <string name="download_error">تعذّر بدء التنزيل</string>
     <string name="season_all_downloaded">هذا الموسم منزّل بالفعل</string>
     <string name="auto_refresh">تحديث القوائم تلقائيًا</string>
-    <string name="auto_refresh_desc">ينزّل قوائم القنوات والأفلام والمسلسلات الجديدة في الخلفية عندما تصبح قديمة.</string>
     <string name="refresh_off">إيقاف</string>
     <string name="refresh_3_days">كل 3 أيام</string>
     <string name="refresh_week">كل أسبوع</string>
@@ -323,11 +319,10 @@
     <string name="sound_focus">الحوار مقابل الموسيقى</string>
     <string name="sound_tame">تهدئة النغمات الحادة</string>
     <string name="sound_reset">العودة إلى «أوضح»</string>
-    <string name="sound_hint">تُطبَّق التغييرات فور تحريكها وتُحفظ لهذا المسلسل أو الفيلم أو القناة.</string>
+    <string name="sound_hint">يُحفظ لهذا الفيلم أو المسلسل أو القناة.</string>
     <string name="sort_fav_newest">المضافة حديثًا</string>
     <string name="sort_fav_oldest">المضافة أولًا</string>
     <string name="home_rows">صفوف الرئيسية</string>
-    <string name="home_rows_hint">اختر الصفوف التي تظهر في الرئيسية وترتيبها.</string>
     <string name="arrange_home_rows">اختيار الصفوف وترتيبها</string>
     <string name="move_up">نقل لأعلى</string>
     <string name="move_down">نقل لأسفل</string>
@@ -335,12 +330,10 @@
     <string name="settings_playback">التشغيل</string>
     <string name="settings_library">القنوات والأفلام والمسلسلات</string>
     <string name="auto_check_updates">البحث عن التحديثات تلقائيًا</string>
-    <string name="auto_check_updates_desc">يبحث عن إصدار جديد عند فتح شاشة، مرة كل بضع ساعات على الأكثر.</string>
     <string name="auto_install_updates">تثبيت التحديثات تلقائيًا</string>
-    <string name="auto_install_updates_desc">ينزّل الإصدارات الجديدة بنفسه ويثبّتها عند الخروج من التطبيق حتى لا يُقاطع شيء. قد يطلب Android التأكيد.</string>
     <!-- Shasha account -->
     <string name="cloud_account">حساب شاشة</string>
-    <string name="cloud_intro">اختياري. سجّل الدخول لتجد قوائمك ومفضلتك وسجل المشاهدة وإعداداتك على كل أجهزتك.</string>
+    <string name="cloud_intro">يُبقي قوائمك ومفضلتك وسجل مشاهدتك نفسها على كل أجهزتك.</string>
     <string name="cloud_sign_in">تسجيل الدخول</string>
     <string name="cloud_sign_up">إنشاء حساب</string>
     <string name="cloud_have_account">لدي حساب بالفعل</string>
@@ -363,6 +356,19 @@
     <string name="cloud_sign_out_body">يبقى كل شيء في حسابك. ماذا نفعل بالقوائم والمفضلة والسجل على هذا الجهاز؟</string>
     <string name="cloud_keep_here">إبقاؤها على هذا الجهاز</string>
     <string name="cloud_remove_here">إزالتها من هذا الجهاز</string>
+    <string name="cloud_devices">الأجهزة</string>
+    <string name="cloud_this_device">هذا الجهاز</string>
+    <string name="cloud_device_seen">آخر استخدام %1$s</string>
+    <string name="cloud_device_android">جهاز Android</string>
+    <string name="cloud_device_iphone">iPhone أو iPad</string>
+    <string name="cloud_device_windows">كمبيوتر Windows</string>
+    <string name="cloud_device_out">تسجيل الخروج من %1$s؟</string>
+    <string name="cloud_device_out_body">يُسجَّل خروجه فورًا، وتُزال منه قوائمك ومفضلتك وسجل المشاهدة. تبقى كلها في حسابك.</string>
+    <string name="cloud_device_out_old">يُسجَّل خروجه فورًا. عليه إصدار أقدم من شاشة، لذلك تبقى عليه القوائم الموجودة فيه.</string>
+    <string name="cloud_devices_out">تسجيل الخروج من كل الأجهزة الأخرى</string>
+    <string name="cloud_devices_out_body">يُسجَّل خروجها فورًا، وتُزال منها قوائمك ومفضلتك وسجل المشاهدة. الأجهزة التي عليها إصدار أقدم من شاشة تبقى عليها القوائم الموجودة فيها.</string>
+    <string name="cloud_device_done">تم تسجيل الخروج</string>
+    <string name="cloud_was_signed_out">تم تسجيل خروج هذا الجهاز من حسابك في شاشة</string>
     <string name="cloud_delete">حذف حساب شاشة</string>
     <string name="cloud_delete_body">سيُحذف حسابك في شاشة وكل ما هو محفوظ فيه نهائيًا. ما على هذا الجهاز يبقى.</string>
     <string name="cloud_deleted">تم حذف حسابك في شاشة</string>
@@ -387,5 +393,5 @@
     <string name="hidden_from_home">أُخفي «%1$s» من الرئيسية. يمكنك إعادته من الإعدادات.</string>
     <string name="shown_on_home">عاد «%1$s» إلى الرئيسية</string>
     <string name="hidden_titles">المخفي من الرئيسية</string>
-    <string name="hide_hint">لإخفاء فيلم أو مسلسل أو قناة من الرئيسية، اضغط مطولًا عليه.</string>
+    <string name="hide_hint">لإخفاء شيء من الرئيسية، اضغط عليه مطولاً.</string>
 </resources>

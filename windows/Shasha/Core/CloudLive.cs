@@ -20,17 +20,20 @@ public sealed class CloudLive
     readonly string _url, _key;
     /// <summary>Connected (something may have been missed before), or another device saved something.</summary>
     readonly Action _news;
+    /// <summary>A device was signed out, maybe this one.</summary>
+    readonly Action _check;
     CancellationTokenSource? _stop;
 
     /// <summary>Connected: changes elsewhere are heard at once.</summary>
     public bool On { get; private set; }
 
-    public CloudLive(CloudApi api, string url, string key, Action news)
+    public CloudLive(CloudApi api, string url, string key, Action news, Action check)
     {
         _api = api;
         _url = "ws" + url.TrimEnd('/')["http".Length..];
         _key = key;
         _news = news;
+        _check = check;
     }
 
     public void Start()
@@ -143,7 +146,9 @@ public sealed class CloudLive
                         joined();
                         break;
                     case "broadcast" when payload?.Text("event") == "changed":
-                        if ((payload["payload"] as JsonObject)?.Text("from") != _api.Device) _news();
+                        var about = payload["payload"] as JsonObject;
+                        if (about?.Flag("check") == true) _check();
+                        else if (about?.Text("from") != _api.Device) _news();
                         break;
                     case "phx_close" or "phx_error":
                         return;

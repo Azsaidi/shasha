@@ -78,6 +78,16 @@ interface SyncLocal {
 
     /** Puts changes from the account into the app's data. */
     fun apply(rows: List<CloudRow>, state: SyncState)
+
+    /** The playlist that's open: the one to keep when two turn out to be the same. */
+    fun openAccount(): String?
+
+    /**
+     * [other] is the same login as [keep]: takes over its things named in [take], drops [keep]'s own things named in
+     * [take] or [drop], and removes [other]. Row ids are [rid]'s; [state] already has everything under it.
+     * [keep] comes with the details it should have from now on.
+     */
+    fun merge(keep: Account, other: Account, rid: String, take: Set<String>, drop: Set<String>, state: SyncState)
 }
 
 interface SyncServer {
@@ -187,8 +197,10 @@ class SyncEngine(
         match(rows.values)
         if (!scan(first)) return false
         if (!first && state.cursor == null) return sync()
+        val moved = followMerged(rows)
         accept(rows.values)
         if (!first && state.cursor == null) return sync()
+        val merged = mergeSame() || moved
         state.cursor = cursor ?: CloudTime.format(now() - 60_000)
         save()
 
@@ -197,6 +209,11 @@ class SyncEngine(
             if (batch.isEmpty()) break
             sent(batch, server.push(batch))
             save()
+        }
+        // Things from the other copy may have been deleted in this one long ago: the account knows.
+        if (merged) {
+            state.readAll = true
+            return sync()
         }
         return true
     }
@@ -255,12 +272,93 @@ class SyncEngine(
             val data = r.data ?: continue
             if (!isNewProfile(r)) continue
             val same = accounts.firstOrNull {
-                !state.profiles.containsKey(it.id) && it.username == data.optString("username") &&
-                    it.server.trimEnd('/').equals(data.optString("server").trimEnd('/'), ignoreCase = true)
+                !state.profiles.containsKey(it.id) && it.username == data.optString("username") && place(it.server) == place(data.optString("server"))
             } ?: continue
             state.profiles[same.id] = r.id.removePrefix("profile:")
         }
     }
+
+    /**
+     * The same IPTV login can be in the account twice, e.g. typed as "host" on one device and "host:80" on another.
+     * Those are one playlist: everything goes to the one with the lowest id, which every device picks.
+     */
+    private fun mergeSame(): Boolean {
+        var merged = false
+        while (true) {
+            val accounts = local.accounts(state)?.filter { state.profiles.containsKey(it.id) } ?: return merged
+            val same = accounts.groupBy(::loginOf).values.firstOrNull { it.size > 1 }?.sortedBy { state.profiles.getValue(it.id) } ?: return merged
+            merge(same[0], same[1])
+            merged = true
+        }
+    }
+
+    /**
+     * Another device merged two copies, so one of them is deleted in the account. What was only here yet
+     * goes along instead of being deleted with it.
+     */
+    private fun followMerged(rows: Map<String, CloudRow>): Boolean {
+        var moved = false
+        val accounts = local.accounts(state) ?: return false
+        for (other in accounts) {
+            val rid = state.profiles[other.id] ?: continue
+            if (rows["profile:$rid"]?.deleted != true) continue
+            fun live(id: String?) = id != null && id != rid && rows["profile:$id"]?.deleted != true
+            val here = accounts.firstOrNull { it.id != other.id && live(state.profiles[it.id]) && loginOf(it) == loginOf(other) }
+            val there = rows.values.firstOrNull {
+                isNewProfile(it) && it.data != null && loginOf(it.data.optString("server"), it.data.optString("username"), it.data.optString("password")) == loginOf(other)
+            }
+            if (here != null) {
+                merge(here, other)
+            } else if (there != null) {
+                rename(rid, there.id.removePrefix("profile:"))
+                state.profiles[other.id] = there.id.removePrefix("profile:")
+            } else {
+                continue
+            }
+            moved = true
+        }
+        return moved
+    }
+
+    /** Puts everything of [other] into [into], the newest of each, and removes [other]. Call right after a scan. */
+    private fun merge(into: Account, other: Account) {
+        val rid = state.profiles.getValue(into.id)
+        val otherRid = state.profiles.getValue(other.id)
+        // The open one stays open: what's playing or being browsed goes on undisturbed.
+        val stays = if (local.openAccount() == other.id) other else into
+        val goes = if (stays === into) other else into
+        val others = state.rows.keys.filter { profileOf(it) == otherRid && !it.startsWith("profile:") }.mapTo(HashSet()) { moved(it, rid) }
+        val news = rename(otherRid, rid)
+        val ids = state.rows.keys.filterTo(HashSet()) { profileOf(it) == rid && !it.startsWith("profile:") }
+        // What [stays] has to get from [goes], and what it has that was deleted in the other copy since.
+        val take = if (stays === into) news else ids - news
+        val drop = if (stays === into) emptySet() else others - ids
+        state.profiles.remove(goes.id)
+        state.profiles[stays.id] = rid
+        local.merge(into.copy(id = stays.id), goes, rid, take, drop, state)
+        save()
+    }
+
+    /** Moves the rows of playlist [from] to [to], where they're newer. Returns the new ids of those. */
+    private fun rename(from: String, to: String): Set<String> {
+        val time = now()
+        val news = HashSet<String>()
+        for (id in state.rows.keys.filter { profileOf(it) == from }) {
+            val row = state.rows.remove(id) ?: continue
+            state.dirty.remove(id)
+            state.gone[id] = maxOf(time, row.at + 1)
+            if (id.startsWith("profile:")) continue
+            val target = moved(id, to)
+            if (row.at <= (state.rows[target]?.at ?: state.gone[target] ?: -1L)) continue
+            state.gone.remove(target)
+            state.rows[target] = row
+            state.dirty.add(target)
+            news.add(target)
+        }
+        return news
+    }
+
+    private fun moved(id: String, rid: String) = id.split(':', limit = 3).let { "${it[0]}:$rid:${it.getOrElse(2) { "" }}" }
 
     private fun accept(rows: Collection<CloudRow>) {
         val accepted = ArrayList<CloudRow>()
@@ -308,6 +406,18 @@ class SyncEngine(
 
         /** A playlist's id in the account, the same on every device. */
         fun profileId(server: String, username: String): String = sha256(server.lowercase(Locale.ROOT) + "\n" + username).take(24)
+
+        /** Where a playlist comes from, however it was typed: "http://Host:80/" and "host" are the same place. */
+        fun place(server: String): String {
+            val s = server.trim().lowercase(Locale.ROOT).trimEnd('/')
+            val rest = s.substringAfter("://")
+            val host = rest.substringBefore('/')
+            return host.removeSuffix(if (s.startsWith("https://")) ":443" else ":80") + rest.substring(host.length)
+        }
+
+        fun loginOf(server: String, username: String, password: String) = place(server) + "\n" + username + "\n" + password
+
+        fun loginOf(a: Account) = loginOf(a.server, a.username, a.password)
 
         /** The playlist part of a row id ("fav:RID:…"), or null for rows that aren't about a playlist. */
         fun profileOf(id: String): String? {

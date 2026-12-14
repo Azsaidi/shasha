@@ -88,21 +88,18 @@
     <string name="never">Never</string>
     <string name="connections_in_use">%1$s of %2$s in use</string>
     <string name="hide_adult">Hide adult categories</string>
-    <string name="hide_adult_desc">Hides categories and titles marked adult, XXX or 18+.</string>
     <string name="rotation_landscape">Landscape</string>
     <string name="rotation_portrait">Portrait</string>
     <string name="rotation_auto">Auto-rotate</string>
     <string name="auto_pip">Picture-in-picture when leaving</string>
     <string name="auto_trailers">Play trailers automatically</string>
-    <string name="auto_trailers_desc">The trailer starts without sound when you open a film or series that has one. Turn this off to show a Trailer button instead.</string>
     <string name="trailer">Trailer</string>
     <string name="trailer_sound">Turn on sound</string>
     <string name="download_while_watching">Download while watching</string>
-    <string name="download_while_watching_desc">Keep downloads going while you watch. If your plan allows one connection, the download stops while the video starts, then tries again; if your provider refuses, it waits until you stop watching. Turn this off if videos stop when a download runs.</string>
-    <string name="auto_pip_desc">Keep the video playing in a small window when you go to the home screen during playback.</string>
+    <string name="download_while_watching_desc">Turn this off if videos stop while something downloads.</string>
     <string name="live_format">Live channel format</string>
     <string name="format_auto">Auto</string>
-    <string name="live_format_hint">If channels won’t play or keep buffering, try switching between TS and HLS.</string>
+    <string name="live_format_hint">Channels won’t play or keep buffering? Try another format.</string>
     <string name="language">Language</string>
     <string name="lang_system">System default</string>
     <string name="lang_en">English (UK)</string>
@@ -249,7 +246,6 @@
     <string name="download_error">Couldn’t start the download</string>
     <string name="season_all_downloaded">This season is already downloaded</string>
     <string name="auto_refresh">Refresh lists automatically</string>
-    <string name="auto_refresh_desc">Downloads fresh channel, film and series lists in the background when they get old.</string>
     <string name="refresh_off">Off</string>
     <string name="refresh_3_days">Every 3 days</string>
     <string name="refresh_week">Every week</string>
@@ -322,11 +318,10 @@
     <string name="sound_focus">Dialogue vs music</string>
     <string name="sound_tame">Tame high notes</string>
     <string name="sound_reset">Reset to Clearer</string>
-    <string name="sound_hint">Changes apply as you move them and are saved for this series, film or channel.</string>
+    <string name="sound_hint">Saved for this film, series or channel.</string>
     <string name="sort_fav_newest">Recently favourited</string>
     <string name="sort_fav_oldest">First favourited</string>
     <string name="home_rows">Rows on Home</string>
-    <string name="home_rows_hint">Choose which rows Home shows, and their order.</string>
     <string name="arrange_home_rows">Choose and arrange rows</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
@@ -334,12 +329,10 @@
     <string name="settings_playback">Playback</string>
     <string name="settings_library">Channels, films &amp; series</string>
     <string name="auto_check_updates">Check for updates automatically</string>
-    <string name="auto_check_updates_desc">Looks for a new version when you open Shasha, every few hours at most.</string>
     <string name="auto_install_updates">Install updates automatically</string>
-    <string name="auto_install_updates_desc">Downloads new versions by itself and installs them when you leave the app, so nothing is interrupted. Android may ask you to confirm.</string>
     <!-- Shasha account -->
     <string name="cloud_account">Shasha account</string>
-    <string name="cloud_intro">Optional. Sign in to have your playlists, favourites, watch history and settings on all your devices.</string>
+    <string name="cloud_intro">Keeps your playlists, favourites and history the same on all your devices.</string>
     <string name="cloud_sign_in">Sign in</string>
     <string name="cloud_sign_up">Create account</string>
     <string name="cloud_have_account">I already have an account</string>
@@ -362,6 +355,19 @@
     <string name="cloud_sign_out_body">Your account keeps everything. What should happen to the playlists, favourites and history on this device?</string>
     <string name="cloud_keep_here">Keep on this device</string>
     <string name="cloud_remove_here">Remove from this device</string>
+    <string name="cloud_devices">Devices</string>
+    <string name="cloud_this_device">This device</string>
+    <string name="cloud_device_seen">Last used %1$s</string>
+    <string name="cloud_device_android">Android device</string>
+    <string name="cloud_device_iphone">iPhone or iPad</string>
+    <string name="cloud_device_windows">Windows computer</string>
+    <string name="cloud_device_out">Sign out %1$s?</string>
+    <string name="cloud_device_out_body">It’s signed out straight away, and your playlists, favourites and history are removed from it. They stay in your account.</string>
+    <string name="cloud_device_out_old">It’s signed out straight away. It has an older version of Shasha, so the playlists already on it stay there.</string>
+    <string name="cloud_devices_out">Sign out all other devices</string>
+    <string name="cloud_devices_out_body">They’re signed out straight away, and your playlists, favourites and history are removed from them. Devices with an older version of Shasha keep the playlists already on them.</string>
+    <string name="cloud_device_done">Signed out</string>
+    <string name="cloud_was_signed_out">This device was signed out of your Shasha account</string>
     <string name="cloud_delete">Delete Shasha account</string>
     <string name="cloud_delete_body">Your Shasha account and everything stored in it will be deleted for good. What’s on this device stays.</string>
     <string name="cloud_deleted">Your Shasha account was deleted</string>
@@ -386,5 +392,5 @@
     <string name="hidden_from_home">%1$s is hidden from Home. Bring it back in Settings.</string>
     <string name="shown_on_home">%1$s is back on Home</string>
     <string name="hidden_titles">Hidden from Home</string>
-    <string name="hide_hint">To hide one film, series or channel from Home, press and hold it.</string>
+    <string name="hide_hint">To hide something from Home, press and hold it.</string>
 </resources>

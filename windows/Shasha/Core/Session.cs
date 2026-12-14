@@ -79,7 +79,7 @@ public static class Session
         // (Edited on another device: its details weren't just checked here.)
         Auth = auth ?? Auth;
         if (auth == null) RefreshAuth();
-        if (old.Server != updated.Server || old.Username != updated.Username || old.Password != updated.Password)
+        if (SyncEngine.LoginOf(old) != SyncEngine.LoginOf(updated))
         {
             CatalogCache.Clear(updated.Id);
             ResetLists();

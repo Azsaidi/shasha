@@ -2,13 +2,13 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- Colours (same palette as the phone apps) -->
-    <Color x:Key="BgColor">#0B1320</Color>
-    <Color x:Key="PanelColor">#101A2A</Color>
-    <Color x:Key="CardColor">#152236</Color>
-    <Color x:Key="CardHighColor">#1E2E46</Color>
-    <Color x:Key="AccentColor">#38BDF8</Color>
-    <Color x:Key="TextColor">#F1F5F9</Color>
-    <Color x:Key="SubtleColor">#94A3B8</Color>
+    <Color x:Key="BgColor">#111214</Color>
+    <Color x:Key="PanelColor">#0B0C0D</Color>
+    <Color x:Key="CardColor">#1A1C1E</Color>
+    <Color x:Key="CardHighColor">#2B2E32</Color>
+    <Color x:Key="AccentColor">#D5D8DC</Color>
+    <Color x:Key="TextColor">#F1F2F4</Color>
+    <Color x:Key="SubtleColor">#A6AAB0</Color>
 
     <SolidColorBrush x:Key="Bg" Color="{StaticResource BgColor}" />
     <SolidColorBrush x:Key="Panel" Color="{StaticResource PanelColor}" />
@@ -18,9 +18,9 @@
     <SolidColorBrush x:Key="Fg" Color="{StaticResource TextColor}" />
     <SolidColorBrush x:Key="Subtle" Color="{StaticResource SubtleColor}" />
     <!-- Text boxes: darker than the card they sit on, with an outline that shows on the page too -->
-    <SolidColorBrush x:Key="Field" Color="#0D1726" />
-    <SolidColorBrush x:Key="FieldEdge" Color="#3D5270" />
-    <SolidColorBrush x:Key="FieldEdgeHover" Color="#64809F" />
+    <SolidColorBrush x:Key="Field" Color="#0D0E0F" />
+    <SolidColorBrush x:Key="FieldEdge" Color="#5A5F66" />
+    <SolidColorBrush x:Key="FieldEdgeHover" Color="#8B9198" />
     <SolidColorBrush x:Key="Hover" Color="#26FFFFFF" />
     <SolidColorBrush x:Key="Pressed" Color="#40FFFFFF" />
     <SolidColorBrush x:Key="Danger" Color="#F87171" />
@@ -29,7 +29,7 @@
     <SolidColorBrush x:Key="Gold" Color="#FACC15" />
 
     <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
-    <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+    <FontFamily x:Key="UiFont">/Shasha;component/Assets/Fonts/#Overpass, Segoe UI Variable Text, Segoe UI</FontFamily>
 
     <!-- Text colour and font come from the window (inherited), so text inside buttons and icon
          buttons keeps the button's own colour and icon font. -->
@@ -108,7 +108,7 @@
 
     <Style x:Key="AccentButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background" Value="{StaticResource Accent}" />
-        <Setter Property="Foreground" Value="#0B1320" />
+        <Setter Property="Foreground" Value="#131416" />
         <Setter Property="Height" Value="46" />
     </Style>
 
@@ -205,7 +205,7 @@
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{StaticResource Accent}" />
-                            <Setter Property="Foreground" Value="#0B1320" />
+                            <Setter Property="Foreground" Value="#131416" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -305,7 +305,7 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Track" Property="Background" Value="{StaticResource Accent}" />
-                            <Setter TargetName="Knob" Property="Fill" Value="#0B1320" />
+                            <Setter TargetName="Knob" Property="Fill" Value="#131416" />
                             <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right" />
                         </Trigger>
                     </ControlTemplate.Triggers>

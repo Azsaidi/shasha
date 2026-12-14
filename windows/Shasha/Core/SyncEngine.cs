@@ -51,6 +51,15 @@ public interface ISyncLocal
     List<SyncItem>? Snapshot(SyncState state);
     /// <summary>Puts changes from the account into the app's data.</summary>
     void Apply(IReadOnlyList<CloudRow> rows, SyncState state);
+    /// <summary>The playlist that's open: the one to keep when two turn out to be the same.</summary>
+    string? OpenAccount { get; }
+    /// <summary>
+    /// <paramref name="other"/> is the same login as <paramref name="keep"/>: takes over its things named in
+    /// <paramref name="take"/>, drops keep's own things named in take or <paramref name="drop"/>, and removes other.
+    /// Row ids are <paramref name="rid"/>'s; the state already has everything under it. Keep comes with the details
+    /// it should have from now on.
+    /// </summary>
+    void Merge(Account keep, Account other, string rid, IReadOnlySet<string> take, IReadOnlySet<string> drop, SyncState state);
 }
 
 public interface ISyncServer
@@ -103,6 +112,21 @@ public sealed class SyncEngine
     /// <summary>A playlist's id in the account, the same on every device.</summary>
     public static string ProfileId(string server, string username) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(server.ToLowerInvariant() + "\n" + username))).ToLowerInvariant()[..24];
+
+    /// <summary>Where a playlist comes from, however it was typed: "http://Host:80/" and "host" are the same place.</summary>
+    public static string Place(string server)
+    {
+        var s = server.Trim().ToLowerInvariant().TrimEnd('/');
+        var start = s.IndexOf("://", StringComparison.Ordinal);
+        var rest = start < 0 ? s : s[(start + 3)..];
+        var slash = rest.IndexOf('/');
+        var host = slash < 0 ? rest : rest[..slash];
+        var port = s.StartsWith("https://", StringComparison.Ordinal) ? ":443" : ":80";
+        return (host.EndsWith(port, StringComparison.Ordinal) ? host[..^port.Length] : host) + rest[host.Length..];
+    }
+
+    public static string LoginOf(string server, string username, string password) => Place(server) + "\n" + username + "\n" + password;
+    public static string LoginOf(Account a) => LoginOf(a.Server, a.Username, a.Password);
 
     static string Hash(string json) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json)))[..20];
 
@@ -208,8 +232,10 @@ public sealed class SyncEngine
         Match(rows.Values);
         if (!Scan(first)) return false;
         if (!first && State.Cursor == null) return await Sync();
+        var merged = FollowMerged(rows);
         Accept(rows.Values);
         if (!first && State.Cursor == null) return await Sync();
+        merged |= MergeSame();
         State.Cursor = cursor ?? CloudTime.Format(_now() - 60_000);
         _save();
 
@@ -220,7 +246,10 @@ public sealed class SyncEngine
             Sent(batch, await _server.Push(batch));
             _save();
         }
-        return true;
+        // Things from the other copy may have been deleted in this one long ago: the account knows.
+        if (!merged) return true;
+        State.ReadAll = true;
+        return await Sync();
     }
 
     /// <summary>The rows changed since last time, or all of them, and the server time they go up to.</summary>
@@ -286,10 +315,102 @@ public sealed class SyncEngine
             var rid = r.Id["profile:".Length..];
             if (State.Profiles.ContainsValue(rid)) continue;
             var same = accounts.FirstOrDefault(a => !State.Profiles.ContainsKey(a.Id) &&
-                string.Equals(a.Server.TrimEnd('/'), r.Data.Text("server")?.TrimEnd('/'), StringComparison.OrdinalIgnoreCase) &&
-                a.Username == r.Data.Text("username"));
+                Place(a.Server) == Place(r.Data.Text("server") ?? "") && a.Username == r.Data.Text("username"));
             if (same != null) State.Profiles[same.Id] = rid;
         }
+    }
+
+    /// <summary>
+    /// The same IPTV login can be in the account twice, e.g. typed as "host" on one device and "host:80" on another.
+    /// Those are one playlist: everything goes to the one with the lowest id, which every device picks.
+    /// </summary>
+    bool MergeSame()
+    {
+        for (var merged = false; ; merged = true)
+        {
+            var same = _local.Accounts(State)?.Where(a => State.Profiles.ContainsKey(a.Id)).GroupBy(LoginOf).FirstOrDefault(g => g.Count() > 1)?
+                .OrderBy(a => State.Profiles[a.Id], StringComparer.Ordinal).ToList();
+            if (same == null) return merged;
+            Merge(same[0], same[1]);
+        }
+    }
+
+    /// <summary>
+    /// Another device merged two copies, so one of them is deleted in the account. What was only here yet
+    /// goes along instead of being deleted with it.
+    /// </summary>
+    bool FollowMerged(Dictionary<string, CloudRow> rows)
+    {
+        var moved = false;
+        bool Deleted(string rid) => rows.TryGetValue("profile:" + rid, out var r) && r.Deleted;
+        var accounts = _local.Accounts(State);
+        if (accounts == null) return false;
+        foreach (var other in accounts)
+        {
+            if (!State.Profiles.TryGetValue(other.Id, out var rid) || !Deleted(rid)) continue;
+            var here = accounts.FirstOrDefault(a => a.Id != other.Id && State.Profiles.TryGetValue(a.Id, out var id) && id != rid && !Deleted(id) && LoginOf(a) == LoginOf(other));
+            var there = rows.Values.FirstOrDefault(r => NewProfile(r) && r.Data != null &&
+                LoginOf(r.Data.Text("server") ?? "", r.Data.Text("username") ?? "", r.Data.Text("password") ?? "") == LoginOf(other));
+            if (here != null) Merge(here, other);
+            else if (there != null)
+            {
+                var to = there.Id["profile:".Length..];
+                Rename(rid, to);
+                State.Profiles[other.Id] = to;
+            }
+            else continue;
+            moved = true;
+        }
+        return moved;
+    }
+
+    /// <summary>Puts everything of one playlist into another, the newest of each, and removes it. Call right after a scan.</summary>
+    void Merge(Account into, Account other)
+    {
+        string rid = State.Profiles[into.Id], otherRid = State.Profiles[other.Id];
+        // The open one stays open: what's playing or being browsed goes on undisturbed.
+        var swap = _local.OpenAccount == other.Id;
+        var (stays, goes) = swap ? (other, into) : (into, other);
+        HashSet<string> Things(string of) => State.Rows.Keys.Where(id => ProfileOf(id) == of && !id.StartsWith("profile:", StringComparison.Ordinal)).ToHashSet();
+        var others = Things(otherRid).Select(id => Moved(id, rid)).ToHashSet();
+        var news = Rename(otherRid, rid);
+        var ids = Things(rid);
+        // What the one that stays has to get from the one that goes, and what it has that was deleted in the other copy since.
+        var take = swap ? ids.Where(id => !news.Contains(id)).ToHashSet() : news;
+        var drop = swap ? others.Where(id => !ids.Contains(id)).ToHashSet() : new HashSet<string>();
+        State.Profiles.Remove(goes.Id);
+        State.Profiles[stays.Id] = rid;
+        _local.Merge(new Account { Id = stays.Id, Name = into.Name, Server = into.Server, Username = into.Username, Password = into.Password },
+            goes, rid, take, drop, State);
+        _save();
+    }
+
+    /// <summary>Moves the rows of one playlist to another, where they're newer. Returns the new ids of those.</summary>
+    HashSet<string> Rename(string from, string to)
+    {
+        var now = _now();
+        var news = new HashSet<string>();
+        foreach (var id in State.Rows.Keys.Where(id => ProfileOf(id) == from).ToList())
+        {
+            State.Rows.Remove(id, out var row);
+            State.Dirty.Remove(id);
+            State.Gone[id] = Math.Max(now, row!.At + 1);
+            if (id.StartsWith("profile:", StringComparison.Ordinal)) continue;
+            var target = Moved(id, to);
+            var have = State.Rows.TryGetValue(target, out var mine) ? mine.At : State.Gone.GetValueOrDefault(target, -1);
+            if (row.At <= have) continue;
+            State.Gone.Remove(target);
+            State.Rows[target] = row;
+            State.Dirty.Add(target);
+            news.Add(target);
+        }
+        return news;
+    }
+
+    static string Moved(string id, string rid)
+    {
+        var parts = id.Split(':', 3);
+        return $"{parts[0]}:{rid}:{(parts.Length > 2 ? parts[2] : "")}";
     }
 
     void Accept(IEnumerable<CloudRow> rows)

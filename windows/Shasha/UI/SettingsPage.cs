@@ -8,13 +8,17 @@ namespace Shasha.UI;
 
 public sealed class SettingsPage : Page
 {
-    readonly StackPanel _col = new() { MaxWidth = 820, HorizontalAlignment = HorizontalAlignment.Left };
+    readonly StackPanel _col = new();
 
     public SettingsPage()
     {
         var all = new StackPanel { Margin = new Thickness(32, 28, 32, 40) };
         all.Children.Add(Kit.WithProfile(Kit.Text(L("tab_settings"), "H1")));
-        all.Children.Add(_col);
+        // As wide as the page up to 820, whatever the texts are.
+        var sized = new Grid();
+        sized.ColumnDefinitions.Add(new ColumnDefinition { MaxWidth = 820 });
+        sized.Children.Add(_col);
+        all.Children.Add(sized);
         Content = new ScrollViewer { Content = all, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Session.AccountChanged += Build;
         Session.HiddenChanged += Build;
@@ -81,7 +85,6 @@ public sealed class SettingsPage : Page
 
         // Home screen
         var r = Section(L("settings_home"));
-        r.Children.Add(Caption(L("home_rows_hint")));
         var rows = HomeLayout.Rows;
         for (var i = 0; i < rows.Count; i++) r.Children.Add(HomeRowLine(rows[i], i, rows.Count));
         r.Children.Add(Kit.SettingRow("\uE72C", L("reset_order"), null, HomeLayout.Reset));
@@ -96,8 +99,8 @@ public sealed class SettingsPage : Page
 
         // Channels, films and series
         var c = Section(L("settings_library"));
-        c.Children.Add(Padded(Kit.Switch(L("hide_adult"), L("hide_adult_desc"), Session.HideAdult, Session.SetHideAdult)));
-        c.Children.Add(Choice("\uE823", L("auto_refresh"), L("auto_refresh_desc"),
+        c.Children.Add(Padded(Kit.Switch(L("hide_adult"), null, Session.HideAdult, Session.SetHideAdult)));
+        c.Children.Add(Choice("\uE823", L("auto_refresh"), null,
             new[] { (0, L("refresh_off")), (3, L("refresh_3_days")), (7, L("refresh_week")) },
             Store.Settings.AutoRefreshDays, v => { Store.Settings.AutoRefreshDays = v; Store.SaveSettings(); }));
         c.Children.Add(Kit.SettingRow("\uE72C", L("refresh_all"), null, () => Session.RefreshAll()));
@@ -107,7 +110,7 @@ public sealed class SettingsPage : Page
         p.Children.Add(Choice("\uE7F4", L("live_format"), L("live_format_hint"),
             new[] { ("auto", L("format_auto")), ("ts", "TS"), ("m3u8", "HLS") },
             Store.Settings.LiveFormat, v => { Store.Settings.LiveFormat = v; Store.SaveSettings(); }));
-        p.Children.Add(Padded(Kit.Switch(L("auto_trailers"), L("auto_trailers_desc"), Store.Settings.AutoTrailers, v =>
+        p.Children.Add(Padded(Kit.Switch(L("auto_trailers"), null, Store.Settings.AutoTrailers, v =>
         {
             Store.Settings.AutoTrailers = v;
             Store.SaveSettings();

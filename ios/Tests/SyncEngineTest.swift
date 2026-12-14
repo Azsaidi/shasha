@@ -180,6 +180,23 @@ final class Device: SyncLocal, SyncServer {
         for r in rows where r.id.hasPrefix("setting:") && (updated || r.id != "setting:unknown") { settings[String(r.id.dropFirst(8))] = r.data?["value"] as? String }
     }
 
+    var openAccount: String?
+
+    func merge(_ keep: Account, _ other: Account, rid: String, take: Set<String>, drop: Set<String>, _ state: SyncState) {
+        var h = history[keep.id] ?? [:]
+        var f = favourites[keep.id] ?? []
+        for id in take.union(drop) {
+            h[id.replacingOccurrences(of: "hist:\(rid):", with: "")] = nil
+            f.removeAll { id == "fav:\(rid):\($0)" }
+        }
+        for (k, d) in history[other.id] ?? [:] where take.contains("hist:\(rid):\(k)") { h[k] = d }
+        f += (favourites[other.id] ?? []).filter { take.contains("fav:\(rid):\($0)") }
+        history[keep.id] = h
+        favourites[keep.id] = f.sorted { (state.rows["fav:\(rid):\($0)"]?.at ?? 0) > (state.rows["fav:\(rid):\($1)"]?.at ?? 0) }
+        if let i = accounts.firstIndex(where: { $0.id == keep.id }) { accounts[i] = keep }
+        remove(other)
+    }
+
     func pull(since: String?, limit: Int) async throws -> [CloudRow] {
         if !online { throw Offline() }
         return server.pull(since, limit)
@@ -284,6 +301,41 @@ func sameLogin() async {
     check(a.history[a.accounts[0].id]?["MOVIE:1"] != nil, "its history is merged")
 }
 
+/// Typed in two ways, so in the account twice: becomes one playlist with everything in it.
+@MainActor
+func typedTwoWays(open: String) async {
+    let server = FakeServer()
+    let phone = Device(server), tv = Device(server), old = Device(server)
+    let p80 = phone.add("http://x:80")
+    phone.add("http://x/", "other")
+    for d in [phone, tv, old] { await d.sync() }
+    check(phone.accounts.count == 2, "different passwords stay apart")
+    func of(_ d: Device, _ s: String) -> Account { d.accounts.first { $0.server == s || $0.server == s + "/" }! }
+    tv.openAccount = of(tv, open).id
+    tv.watch(of(tv, "http://x"), "EPISODE:5", 1776)
+    tv.watch(of(tv, "http://x"), "EPISODE:4", 462)
+    tv.change(); await tv.sync()
+    phone.watch(p80, "EPISODE:5", 3000)
+    phone.watch(p80, "EPISODE:6", 0)
+    phone.change(); await phone.sync()
+    old.watch(of(old, "http://x"), "MOVIE:9", 9); old.change()
+    for d in [phone, tv, old] {
+        for i in d.accounts.indices { d.accounts[i].password = "p" }
+        d.change()
+    }
+    await phone.sync(); await tv.sync(); await phone.sync()
+    check(tv.accounts.count == 1 && tv.accounts[0].id == tv.openAccount, "typed two ways, \(open) open: one playlist, still open")
+    same(phone.dump(), tv.dump(), "the same on both")
+    let h = tv.history[tv.accounts[0].id] ?? [:]
+    check((h["EPISODE:5"]?["pos"] as? NSNumber)?.intValue == 3000 && h["EPISODE:4"] != nil && h["EPISODE:6"] != nil, "the newest of each")
+    await old.sync(); await phone.sync(); await tv.sync()
+    check(phone.history[phone.accounts[0].id]?["MOVIE:9"] != nil, "one that was offline brings what it had")
+    same(phone.dump(), old.dump(), "and is the same too")
+    let sent = server.pushed
+    for d in [phone, tv, old, phone] { d.restart(); await d.sync() }
+    check(sent == server.pushed, "then it's quiet")
+}
+
 @MainActor
 func random(_ seed: Int) async {
     var rnd = Seeded(state: UInt64(seed))
@@ -295,8 +347,8 @@ func random(_ seed: Int) async {
         let acc = x.accounts.randomElement(using: &rnd)
         switch Int.random(in: 0..<12, using: &rnd) {
         case 0:
-            let s = "http://s\(Int.random(in: 0..<3, using: &rnd))"
-            if !x.accounts.contains(where: { $0.server == s }) { x.add(s) }
+            let s = "http://s\(Int.random(in: 0..<3, using: &rnd))" + ["", ":80", "/"].randomElement(using: &rnd)!
+            if !x.accounts.contains(where: { $0.server == s }) { x.openAccount = x.add(s).id }
         case 1: if let acc, Int.random(in: 0..<4, using: &rnd) == 0 { x.remove(acc) }
         case 2, 3, 4: if let acc { x.watch(acc, "MOVIE:\(Int.random(in: 0..<6, using: &rnd))", Int.random(in: 0..<1000, using: &rnd)) }
         case 5: if let acc { x.history[acc.id]?["MOVIE:\(Int.random(in: 0..<6, using: &rnd))"] = nil }
@@ -344,8 +396,12 @@ struct Tests {
         await lostData()
         await sameLogin()
         await updatedApp()
+        await typedTwoWays(open: "http://x")
+        await typedTwoWays(open: "http://x:80")
         for seed in 0..<1000 where failures < 5 { await random(seed) }
         check(failures == 0, "1000 random runs on three devices end up the same")
+        check(SyncEngine.place(" HTTP://Example.com:80/ ") == "example.com" && SyncEngine.place("https://example.com:443/a") == "example.com/a"
+            && SyncEngine.place("http://example.com:8080") == "example.com:8080", "the same place, however it's typed")
         // The same values are checked in the Android test.
         check(SyncEngine.profileId(server: "HTTP://Example.com:8080", username: "Joe") == "555782909cce667da825fcff", "playlist ids match the other apps")
         check(CloudTime.parse("2027-01-15T08:00:00.123456+00:00") == 1_800_000_000_123, "server time")

@@ -94,7 +94,7 @@ struct CachedImage: View {
                         .aspectRatio(contentMode: contentMode)
                 } else {
                     Image(systemName: placeholder)
-                        .font(.title3)
+                        .font(.app(.title3))
                         .foregroundStyle(.white.opacity(0.25))
                 }
             }
@@ -147,7 +147,7 @@ struct PosterCard: View {
                 .overlay(alignment: .topLeading) {
                     if let badge {
                         Text(badge)
-                            .font(.caption2.bold())
+                            .font(.app(.caption2, .bold))
                             .padding(.horizontal, 6)
                             .padding(.vertical, 3)
                             .background(Theme.accent, in: Capsule())
@@ -157,12 +157,12 @@ struct PosterCard: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 10))
             Text(title)
-                .font(.caption.weight(.semibold))
+                .font(.app(.caption, .semibold))
                 .lineLimit(2, reservesSpace: true)
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text(subtitle ?? " ")
-                .font(.caption2)
+                .font(.app(.caption2))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
@@ -171,10 +171,18 @@ struct PosterCard: View {
 
     private func cornerIcon(_ name: String, _ color: Color = .white) -> some View {
         Image(systemName: name)
-            .font(.caption)
+            .font(.app(.caption))
             .foregroundStyle(color)
             .padding(5)
             .background(.black.opacity(0.55), in: Circle())
+    }
+}
+
+extension WatchEntry {
+    /// "46m left"; nil when it hasn't been started or its length isn't known.
+    var timeLeft: String? {
+        guard !upNext, duration > 0, duration > position else { return nil }
+        return L("time_left", formatDuration(duration - position))
     }
 }
 
@@ -182,6 +190,7 @@ struct PosterCard: View {
 struct WideCard: View {
     let title: String
     let subtitle: String?
+    var timeLeft: String? = nil
     let image: String?
     var progress: Double = 0
     var badge: String? = nil
@@ -200,7 +209,7 @@ struct WideCard: View {
                 .overlay(alignment: .topLeading) {
                     if let badge {
                         Text(badge)
-                            .font(.caption2.bold())
+                            .font(.app(.caption2, .bold))
                             .padding(.horizontal, 6)
                             .padding(.vertical, 3)
                             .background(Theme.accent, in: Capsule())
@@ -210,12 +219,18 @@ struct WideCard: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 10))
             Text(title)
-                .font(.caption.weight(.semibold))
+                .font(.app(.caption, .semibold))
                 .lineLimit(1)
-            Text(subtitle ?? " ")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+            // A long episode name is cut short, never the time.
+            HStack(spacing: 0) {
+                Text(subtitle ?? (timeLeft == nil ? " " : ""))
+                if let timeLeft {
+                    Text(subtitle == nil ? timeLeft : " · " + timeLeft).fixedSize().layoutPriority(1)
+                }
+            }
+            .font(.app(.caption2))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
         }
         .contentShape(Rectangle())
     }
@@ -234,12 +249,12 @@ struct ChannelCard: View {
                 .overlay { CachedImage(url: image, contentMode: .fit, placeholder: "tv").padding(12) }
                 .overlay(alignment: .topTrailing) {
                     if favourite {
-                        Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow).padding(6)
+                        Image(systemName: "star.fill").font(.app(.caption2)).foregroundStyle(.yellow).padding(6)
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 10))
             Text(title)
-                .font(.caption.weight(.medium))
+                .font(.app(.caption, .medium))
                 .lineLimit(1)
         }
         .contentShape(Rectangle())
@@ -255,7 +270,7 @@ struct PillLabel: ViewModifier {
     func body(content: Content) -> some View {
         let height: CGFloat = compact ? 38 : 50
         content
-            .font(compact ? .subheadline.weight(.semibold) : .body.weight(.semibold))
+            .font(compact ? .app(.subheadline, .semibold) : .app(.body, .semibold))
             .lineLimit(1)
             .foregroundStyle(prominent ? Color.black : Color.white)
             .padding(.horizontal, square ? 0 : 16)
@@ -263,6 +278,19 @@ struct PillLabel: ViewModifier {
             .frame(width: square ? height : nil, height: height)
             .background(prominent ? Theme.accent : Theme.cardHigh, in: Capsule())
             .contentShape(Capsule())
+    }
+}
+
+/// The main button of a card: dark text on the light gray (the system's version writes in white).
+struct FilledStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.app(.body, .semibold))
+            .foregroundStyle(.black)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 9)
+            .background(Theme.accent, in: Capsule())
+            .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
 
@@ -302,10 +330,10 @@ struct SectionHeader: View {
 
     var body: some View {
         HStack {
-            Text(title).font(.title3.bold())
+            Text(title).font(.app(.title3, .bold))
             Spacer()
             if let action {
-                Button(L("see_all"), action: action).font(.subheadline)
+                Button(L("see_all"), action: action).font(.app(.subheadline))
             }
         }
         .padding(.horizontal, 16)
@@ -321,12 +349,12 @@ struct EmptyState: View {
     var body: some View {
         VStack(spacing: 12) {
             Image(systemName: icon).font(.system(size: 44)).foregroundStyle(.secondary)
-            Text(title).font(.headline).multilineTextAlignment(.center)
+            Text(title).font(.app(.headline)).multilineTextAlignment(.center)
             if let message {
-                Text(message).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text(message).font(.app(.subheadline)).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             if let action {
-                Button(action.title, action: action.run).buttonStyle(.borderedProminent).padding(.top, 4)
+                Button(action.title, action: action.run).buttonStyle(FilledStyle()).padding(.top, 4)
             }
         }
         .padding(32)
@@ -344,7 +372,7 @@ struct ToastOverlay: View {
             Spacer()
             if let message = toast.message {
                 Text(message)
-                    .font(.subheadline.weight(.medium))
+                    .font(.app(.subheadline, .medium))
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.white)
                     .padding(.horizontal, 18)
@@ -373,16 +401,16 @@ struct Banners: View {
         VStack(spacing: 8) {
             if !connectivity.isOnline {
                 HStack(spacing: 12) {
-                    Image(systemName: "wifi.slash").font(.title3)
+                    Image(systemName: "wifi.slash").font(.app(.title3))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(L("offline_title")).font(.subheadline.bold())
-                        Text(L("offline_body")).font(.caption).foregroundStyle(.secondary)
+                        Text(L("offline_title")).font(.app(.subheadline, .bold))
+                        Text(L("offline_body")).font(.app(.caption)).foregroundStyle(.secondary)
                     }
                     Spacer()
                     if nav.tab != .library || !nav.libraryShowsDownloads {
                         Button(L("go_downloads")) { nav.goToDownloads() }
-                            .font(.caption.bold())
-                            .buttonStyle(.borderedProminent)
+                            .font(.app(.caption, .bold))
+                            .buttonStyle(FilledStyle())
                     }
                 }
                 .padding(12)
@@ -394,12 +422,12 @@ struct Banners: View {
             if !multi.items.isEmpty {
                 HStack(spacing: 10) {
                     Image(systemName: "square.grid.2x2.fill").foregroundStyle(Theme.accent)
-                    Text(L("split_banner", multi.items.count)).font(.subheadline.weight(.semibold))
+                    Text(L("split_banner", multi.items.count)).font(.app(.subheadline, .semibold))
                     Spacer()
-                    Button(L("clear")) { multi.clear() }.font(.caption)
+                    Button(L("clear")) { multi.clear() }.font(.app(.caption))
                     Button(L("watch")) { multi.open() }
-                        .font(.caption.bold())
-                        .buttonStyle(.borderedProminent)
+                        .font(.app(.caption, .bold))
+                        .buttonStyle(FilledStyle())
                 }
                 .padding(12)
                 .background(Theme.cardHigh, in: RoundedRectangle(cornerRadius: 12))
@@ -422,15 +450,15 @@ struct RefreshBanner: View {
             if state.done {
                 Label(state.error.map { L("refresh_failed", $0) } ?? L("refresh_done"),
                       systemImage: state.error == nil ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                    .font(.subheadline)
+                    .font(.app(.subheadline))
                     .foregroundStyle(state.error == nil ? .green : .orange)
             } else {
                 HStack {
                     Text(L("refresh_progress", L(state.type.nounKey), state.step, state.total))
-                        .font(.subheadline.weight(.semibold))
+                        .font(.app(.subheadline, .semibold))
                     Spacer()
                     if bytes > 0 {
-                        Text(L("downloaded_mb", megabytes(bytes))).font(.caption).foregroundStyle(.secondary)
+                        Text(L("downloaded_mb", megabytes(bytes))).font(.app(.caption)).foregroundStyle(.secondary)
                     }
                 }
                 ProgressView(value: Double(state.step - 1) / Double(max(state.total, 1)))
@@ -546,7 +574,7 @@ struct RecentSearchChips: View {
                         onPick(s)
                     } label: {
                         Label(s, systemImage: "clock.arrow.circlepath")
-                            .font(.subheadline)
+                            .font(.app(.subheadline))
                             .lineLimit(1)
                             .padding(.horizontal, 12)
                             .frame(height: 34)

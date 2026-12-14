@@ -168,6 +168,13 @@ object Downloads {
         prefs.edit().putString("items", arr.toString()).apply()
     }
 
+    /** Two playlists turned out to be the same one: what came from [from] is [to]'s now. */
+    fun accountMerged(from: String, to: String) {
+        if (items.none { it.accountId == from }) return
+        for (i in items.indices) if (items[i].accountId == from) items[i] = items[i].copy(accountId = to)
+        save()
+    }
+
     private fun dir(): File? = app.getExternalFilesDir("downloads") ?: File(app.filesDir, "downloads").apply { mkdirs() }
 
     fun file(item: DownloadItem): File? = dir()?.let { File(it, item.fileName) }

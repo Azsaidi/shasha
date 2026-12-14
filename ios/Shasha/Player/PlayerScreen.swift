@@ -377,14 +377,14 @@ struct PlayerScreen: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(model.current?.title ?? "")
-                    .font(.headline)
+                    .font(.app(.headline))
                     .lineLimit(1)
                 if let current = model.current, current.isLive {
                     ForEach(model.epgLines, id: \.self) { line in
-                        Text(line).font(.caption).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
+                        Text(line).font(.app(.caption)).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
                     }
                 } else if let sub = model.current?.subtitle {
-                    Text(sub).font(.subheadline).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
+                    Text(sub).font(.app(.subheadline)).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
                 }
             }
             .padding(.top, 8)
@@ -524,7 +524,7 @@ struct PlayerScreen: View {
                     Text(model.duration > 0 ? "-" + formatTime(max(model.duration - (model.scrubbing ?? model.position), 0)) : "--:--")
                     rotateButton
                 }
-                .font(.caption.monospacedDigit())
+                .font(.app(.caption).monospacedDigit())
                 .foregroundStyle(.white.opacity(0.85))
             }
             .environment(\.layoutDirection, .leftToRight)
@@ -532,7 +532,7 @@ struct PlayerScreen: View {
             HStack {
                 HStack(spacing: 6) {
                     Circle().fill(.red).frame(width: 8, height: 8)
-                    Text("LIVE").font(.caption.bold())
+                    Text("LIVE").font(.app(.caption, .bold))
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
@@ -569,11 +569,11 @@ struct PlayerScreen: View {
 
     private func errorCard(_ message: String) -> some View {
         VStack(spacing: 14) {
-            Image(systemName: "exclamationmark.triangle.fill").font(.largeTitle).foregroundStyle(.yellow)
+            Image(systemName: "exclamationmark.triangle.fill").font(.app(.largeTitle)).foregroundStyle(.yellow)
             Text(message).multilineTextAlignment(.center).foregroundStyle(.white)
             HStack(spacing: 12) {
                 Button(L("try_again")) { model.retry() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(FilledStyle())
                 if model.canZap {
                     Button(L("next")) { model.change(1) }
                         .buttonStyle(.bordered)
@@ -588,17 +588,17 @@ struct PlayerScreen: View {
     private func upNextCard(_ remaining: Double, _ next: PlayItem) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(L("next_episode_in", max(Int(remaining.rounded(.up)), 1)))
-                .font(.caption.bold())
+                .font(.app(.caption, .bold))
                 .foregroundStyle(Color.accentColor)
             Text(episodeLine(next))
-                .font(.headline)
+                .font(.app(.headline))
                 .lineLimit(2)
             ProgressView(value: min(max(1 - remaining / PlayerModel.upNextSeconds, 0), 1))
                 .tint(Color.accentColor)
                 .frame(width: 240)
             HStack(spacing: 10) {
                 Button(L("play_now")) { model.playNextNow() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(FilledStyle())
                 Button(L("cancel")) { model.cancelUpNext() }
                     .buttonStyle(.bordered)
             }
@@ -612,10 +612,10 @@ struct PlayerScreen: View {
     private func announceCard(_ item: PlayItem) -> some View {
         VStack(spacing: 6) {
             Text(L("next_episode").uppercased())
-                .font(.caption.bold())
+                .font(.app(.caption, .bold))
                 .foregroundStyle(Color.accentColor)
             Text(episodeLine(item))
-                .font(.title2.bold())
+                .font(.app(.title2, .bold))
                 .multilineTextAlignment(.center)
         }
         .foregroundStyle(.white)
@@ -826,7 +826,7 @@ struct QueueSheet: View {
                                     .clipShape(RoundedRectangle(cornerRadius: 6))
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(item.title).lineLimit(1).foregroundStyle(.primary)
-                                    if let s = item.subtitle { Text(s).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                                    if let s = item.subtitle { Text(s).font(.app(.caption)).foregroundStyle(.secondary).lineLimit(1) }
                                 }
                                 Spacer()
                                 if i == model.index {
@@ -877,7 +877,7 @@ private struct SkipFeedback: View {
                     }
                 }
                 Text(formatDuration(Double(seconds)))
-                    .font(.subheadline.weight(.semibold))
+                    .font(.app(.subheadline, .semibold))
                     .monospacedDigit()
             }
             .foregroundStyle(.white)

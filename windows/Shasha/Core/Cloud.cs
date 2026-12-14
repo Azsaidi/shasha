@@ -27,6 +27,7 @@ public static class Cloud
     static readonly TimeSpan AfterChange = TimeSpan.FromMilliseconds(300);
     /// <summary>While watching, the place is sent this often. Pausing or leaving sends it at once.</summary>
     static readonly TimeSpan Between = TimeSpan.FromSeconds(15);
+    static readonly TimeSpan NoteEvery = TimeSpan.FromMinutes(30);
 
     static CloudApi? _api;
     static CloudData? _data;
@@ -34,7 +35,7 @@ public static class Cloud
     static CloudLive? _live;
     static DispatcherTimer? _poll, _notice, _soon;
     static Task? _running;
-    static DateTime _lastTry, _lastOk, _lastSent, _soonDue;
+    static DateTime _lastTry, _lastOk, _lastSent, _soonDue, _lastNoted;
     /// <summary>Another device changed something that hasn't been read yet.</summary>
     static bool _behind = true, _catchingUp;
     static readonly SyncLocal Local = new();
@@ -44,6 +45,9 @@ public static class Cloud
     public static CloudStatus Status { get; private set; } = CloudStatus.SignedOut;
     public static DateTime? LastSync => _data is { LastSync: > 0 } d ? DateTimeOffset.FromUnixTimeMilliseconds(d.LastSync).LocalDateTime : null;
     public static event Action? Changed;
+    /// <summary>Everywhere the account is signed in, this device first; null until <see cref="LoadDevices"/> got them.</summary>
+    public static List<CloudDevice>? Devices { get; private set; }
+    public static event Action? DevicesChanged;
 
     public static void Start()
     {
@@ -56,13 +60,14 @@ public static class Cloud
             _data.Login = _api.Login;
             Save();
         });
-        _live = new CloudLive(_api, url, key, CatchUp);
+        _live = new CloudLive(_api, url, key, CatchUp, CheckDevice);
         _poll = new DispatcherTimer { Interval = WhenNot };
         _poll.Tick += (_, _) =>
         {
             var inFront = System.Windows.Application.Current?.Windows.OfType<System.Windows.Window>().Any(w => w.IsActive) == true;
             var every = _live.On || !inFront ? WhenLive : WhenNot;
             if (DateTime.UtcNow - _lastTry > every - TimeSpan.FromSeconds(1)) SyncSoon();
+            if (inFront && _data is { Ended: false } && DateTime.UtcNow - _lastNoted > NoteEvery) CheckDevice();
         };
         _notice = new DispatcherTimer { Interval = AfterChange };
         _notice.Tick += (_, _) => Notice();
@@ -82,6 +87,7 @@ public static class Cloud
         _live!.Stop();
         if (!data.Ended) _live.Start();
         _poll!.Start();
+        CheckDevice();
         SyncSoon();
     }
 
@@ -213,12 +219,82 @@ public static class Cloud
         {
             if (_data != data) return;
             _behind = true;
-            data.Ended = e is CloudException { Code: "session_ended" };
-            if (data.Ended) _live!.Stop();
-            Save();
-            SetStatus(data.Ended ? CloudStatus.Ended : CloudStatus.Offline);
+            if (e is CloudException { Code: "session_ended" }) HasEnded(data);
+            else
+            {
+                // The server takes nothing from a device that was signed out.
+                if (e is CloudException { Status: 403 }) CheckDevice();
+                Save();
+                SetStatus(CloudStatus.Offline);
+            }
             throw;
         }
+    }
+
+    /// <summary>The sign-in stopped working: the password was changed, or this device was signed out from another one.</summary>
+    static void HasEnded(CloudData data)
+    {
+        data.Ended = true;
+        _behind = true;
+        _live!.Stop();
+        Save();
+        SetStatus(CloudStatus.Ended);
+        CheckDevice();
+    }
+
+    // Devices
+
+    static async void CheckDevice() => await NoteDevice();
+
+    /// <summary>
+    /// Puts this computer in the account's list. If it was signed out from another device, the account's
+    /// playlists and history are removed from it, as if that was chosen here.
+    /// </summary>
+    static async Task NoteDevice()
+    {
+        if (_data is not { } data || _api == null) return;
+        try
+        {
+            if (!data.Ended)
+            {
+                _lastNoted = DateTime.UtcNow;
+                if (await _api.NoteDevice(Environment.MachineName, "computer", Updater.CurrentVersion)) return;
+                if (_data == data) HasEnded(data);
+            }
+            else if (await _api.SignedOutElsewhere(data.Login) && _data == data && data.Ended)
+            {
+                Forget(true);
+                Toast.Show(L("cloud_was_signed_out"));
+            }
+        }
+        catch (Exception e)
+        {
+            Trace.Write("device: " + e.Message);
+            if (_data == data && !data.Ended && e is CloudException { Code: "session_ended" }) HasEnded(data);
+        }
+    }
+
+    /// <summary>Gets the list of devices; it stays as it was when that isn't possible.</summary>
+    public static async Task LoadDevices()
+    {
+        if (_data is not { } data || _api == null) return;
+        await NoteDevice();
+        if (_data != data || data.Ended) return;
+        try
+        {
+            var list = await _api.Devices();
+            if (_data != data) return;
+            Devices = list.Count > 0 ? list : null;
+            DevicesChanged?.Invoke();
+        }
+        catch (Exception e) { Trace.Write("devices: " + e.Message); }
+    }
+
+    /// <summary>Signs out one of the other devices, or all of them (null).</summary>
+    public static async Task SignOutDevice(string? id)
+    {
+        await _api!.SignOutDevice(id);
+        await LoadDevices();
     }
 
     // Signing in and out
@@ -276,6 +352,7 @@ public static class Cloud
         _data = null;
         _engine = null;
         _running = null;
+        Devices = null;
         if (_api != null) _api.Login = null;
         Store.Cloud = null;
         if (removeData)

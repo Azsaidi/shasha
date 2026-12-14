@@ -475,6 +475,7 @@ class PlayerActivity : ComponentActivity() {
 
         val back = ImageButton(this).apply {
             setImageResource(R.drawable.ic_back)
+            imageTintList = darkWhenFocused
             background = buttonBackground(0x00FFFFFF, dp(22).toFloat())
             isFocusable = true
             contentDescription = getString(R.string.back)
@@ -576,7 +577,7 @@ class PlayerActivity : ComponentActivity() {
         }
         titleCard.addView(TextView(this).apply {
             text = getString(R.string.next_episode)
-            setTextColor(0xFF5EEAD4.toInt())
+            setTextColor(0xFFD5D8DC.toInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             gravity = Gravity.CENTER
         })
@@ -600,7 +601,7 @@ class PlayerActivity : ComponentActivity() {
             visibility = View.GONE
         }
         upNextCountdown = TextView(this).apply {
-            setTextColor(0xFF5EEAD4.toInt())
+            setTextColor(0xFFD5D8DC.toInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         }
         upNextTitle = TextView(this).apply {
@@ -612,7 +613,7 @@ class PlayerActivity : ComponentActivity() {
         }
         upNextProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 1000
-            progressTintList = android.content.res.ColorStateList.valueOf(0xFF38BDF8.toInt())
+            progressTintList = android.content.res.ColorStateList.valueOf(0xFFD5D8DC.toInt())
         }
         val upNextButtons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -814,8 +815,7 @@ class PlayerActivity : ComponentActivity() {
         view.background = StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_focused), GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(0xE638BDF8.toInt())
-                setStroke(dp(3), Color.WHITE)
+                setColor(Color.WHITE)
             })
             addState(intArrayOf(android.R.attr.state_pressed), GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
@@ -823,11 +823,18 @@ class PlayerActivity : ComponentActivity() {
             })
             addState(intArrayOf(), GradientDrawable().apply { setColor(Color.TRANSPARENT) })
         }
+        if (view is android.widget.ImageView) view.imageTintList = darkWhenFocused else (view as TextView).setTextColor(darkWhenFocused)
         if (zoom) view.setOnFocusChangeListener { v, focused ->
             val scale = if (focused) 1.18f else 1f
             v.animate().scaleX(scale).scaleY(scale).setDuration(120).start()
         }
     }
+
+    /** White, and dark on the white fill of the button the remote is on. */
+    private val darkWhenFocused = android.content.res.ColorStateList(
+        arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf()),
+        intArrayOf(DARK, Color.WHITE),
+    )
 
     private fun pillParams() =
         LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -907,12 +914,13 @@ class PlayerActivity : ComponentActivity() {
     private fun setRoundLabel(button: ImageButton, label: String, active: Boolean) {
         button.contentDescription = label
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) button.tooltipText = label
-        button.background = buttonBackground(if (active) 0x9938BDF8.toInt() else 0x33FFFFFF, dp(22).toFloat())
+        button.background = buttonBackground(if (active) LIT else 0x33FFFFFF, dp(22).toFloat())
+        button.imageTintList = if (active) android.content.res.ColorStateList.valueOf(DARK) else darkWhenFocused
     }
 
     private fun pill(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
         text = label
-        setTextColor(Color.WHITE)
+        setTextColor(darkWhenFocused)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         setPadding(dp(14), dp(7), dp(14), dp(7))
         background = buttonBackground(0x33FFFFFF, dp(18).toFloat())
@@ -920,15 +928,15 @@ class PlayerActivity : ComponentActivity() {
         setOnClickListener { onClick() }
     }
 
-    /** Normal fill, plus a bright outline when selected with the remote. */
+    /** Normal fill; solid white with an outline when selected with the remote. */
     private fun buttonBackground(fill: Int, radius: Float): StateListDrawable {
         fun shape(color: Int, stroke: Boolean) = GradientDrawable().apply {
             cornerRadius = radius
             setColor(color)
-            if (stroke) setStroke(dp(3), Color.WHITE)
+            if (stroke) setStroke(dp(2), LIT)
         }
         return StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_focused), shape(0xE638BDF8.toInt(), true))
+            addState(intArrayOf(android.R.attr.state_focused), shape(Color.WHITE, true))
             addState(intArrayOf(android.R.attr.state_pressed), shape(0x55FFFFFF, false))
             addState(intArrayOf(), shape(fill, false))
         }
@@ -985,8 +993,8 @@ class PlayerActivity : ComponentActivity() {
         fun refresh() {
             for ((view, preset) in presetViews) {
                 val on = preset == current
-                view.background = buttonBackground(if (on) 0xFF38BDF8.toInt() else 0x33FFFFFF, dp(18).toFloat())
-                view.setTextColor(if (on) 0xFF0B1320.toInt() else Color.WHITE)
+                view.background = buttonBackground(if (on) LIT else 0x33FFFFFF, dp(18).toFloat())
+                if (on) view.setTextColor(DARK) else view.setTextColor(darkWhenFocused)
             }
             sliders.forEach { it() }
         }
@@ -1007,7 +1015,7 @@ class PlayerActivity : ComponentActivity() {
         column.addView(presets)
         column.addView(TextView(this).apply {
             text = getString(R.string.sound_hint)
-            setTextColor(0xFF94A3B8.toInt())
+            setTextColor(0xFFB4BAC2.toInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setPadding(0, dp(8), 0, dp(4))
         })
@@ -1626,6 +1634,10 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private companion object {
+        /** A setting that's on, and progress. */
+        val LIT = 0xFFD5D8DC.toInt()
+        /** Icons and text on it. */
+        val DARK = 0xFF131416.toInt()
         const val ACTION_PIP = "com.azsaidi.shasha.PIP_CONTROL"
         const val EXTRA_COMMAND = "command"
         const val CMD_PLAY_PAUSE = "play_pause"

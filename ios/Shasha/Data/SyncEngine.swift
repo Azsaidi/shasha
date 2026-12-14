@@ -60,6 +60,12 @@ protocol SyncLocal: AnyObject {
     func snapshot(_ state: SyncState) -> [SyncItem]?
     /// Puts changes from the account into the app's data.
     func apply(_ rows: [CloudRow], _ state: SyncState)
+    /// The playlist that's open: the one to keep when two turn out to be the same.
+    var openAccount: String? { get }
+    /// `other` is the same login as `keep`: takes over its things named in `take`, drops keep's own things
+    /// named in `take` or `drop`, and removes `other`. Row ids are `rid`'s; `state` already has everything
+    /// under it. `keep` comes with the details it should have from now on.
+    func merge(_ keep: Account, _ other: Account, rid: String, take: Set<String>, drop: Set<String>, _ state: SyncState)
 }
 
 @MainActor
@@ -181,8 +187,10 @@ final class SyncEngine {
         match(rows)
         if !scan(first: first) { return false }
         if !first && state.cursor == nil { return try await sync() }
+        let moved = followMerged(rows)
         accept(rows)
         if !first && state.cursor == nil { return try await sync() }
+        let merged = mergeSame() || moved
         state.cursor = cursor ?? CloudTime.format(now() - 60_000)
         save()
 
@@ -191,6 +199,11 @@ final class SyncEngine {
             if batch.isEmpty { break }
             sent(batch, try await server.push(batch))
             save()
+        }
+        // Things from the other copy may have been deleted in this one long ago: the account knows.
+        if merged {
+            state.readAll = true
+            return try await sync()
         }
         return true
     }
@@ -254,17 +267,102 @@ final class SyncEngine {
     /// The same IPTV login on both sides is one playlist.
     private func match(_ rows: [CloudRow]) {
         guard let accounts = local.accounts(state) else { return }
-        func bare(_ server: String?) -> String {
-            var s = (server ?? "").lowercased()
-            while s.hasSuffix("/") { s.removeLast() }
-            return s
-        }
         for r in rows where isNewProfile(r) {
             guard let data = r.data, let same = accounts.first(where: {
-                state.profiles[$0.id] == nil && $0.username == data["username"] as? String && bare($0.server) == bare(data["server"] as? String)
+                state.profiles[$0.id] == nil && $0.username == data["username"] as? String
+                    && Self.place($0.server) == Self.place(data["server"] as? String ?? "")
             }) else { continue }
             state.profiles[same.id] = String(r.id.dropFirst(8))
         }
+    }
+
+    /// The same IPTV login can be in the account twice, e.g. typed as "host" on one device and "host:80" on
+    /// another. Those are one playlist: everything goes to the one with the lowest id, which every device picks.
+    private func mergeSame() -> Bool {
+        var merged = false
+        while true {
+            let accounts = (local.accounts(state) ?? []).filter { state.profiles[$0.id] != nil }
+            let groups = Dictionary(grouping: accounts) { Self.login(of: $0) }
+            guard let group = groups.values.first(where: { $0.count > 1 }) else { return merged }
+            let same = group.sorted { (state.profiles[$0.id] ?? "") < (state.profiles[$1.id] ?? "") }
+            merge(same[0], same[1])
+            merged = true
+        }
+    }
+
+    /// Another device merged two copies, so one of them is deleted in the account. What was only here yet
+    /// goes along instead of being deleted with it.
+    private func followMerged(_ rows: [CloudRow]) -> Bool {
+        let deleted = Set(rows.filter { $0.deleted && $0.id.hasPrefix("profile:") }.map { String($0.id.dropFirst(8)) })
+        guard !deleted.isEmpty, let accounts = local.accounts(state) else { return false }
+        var moved = false
+        for other in accounts {
+            guard let rid = state.profiles[other.id], deleted.contains(rid) else { continue }
+            let login = Self.login(of: other)
+            let here = accounts.first { a in
+                guard a.id != other.id, let id = state.profiles[a.id], id != rid, !deleted.contains(id) else { return false }
+                return Self.login(of: a) == login
+            }
+            let there = rows.first { r in
+                guard isNewProfile(r), let d = r.data else { return false }
+                return Self.login(d["server"] as? String ?? "", d["username"] as? String ?? "", d["password"] as? String ?? "") == login
+            }
+            if let here {
+                merge(here, other)
+            } else if let there {
+                let to = String(there.id.dropFirst(8))
+                rename(rid, to)
+                state.profiles[other.id] = to
+            } else {
+                continue
+            }
+            moved = true
+        }
+        return moved
+    }
+
+    /// Puts everything of `other` into `into`, the newest of each, and removes it. Call right after a scan.
+    private func merge(_ into: Account, _ other: Account) {
+        guard let rid = state.profiles[into.id], let otherRid = state.profiles[other.id] else { return }
+        // The open one stays open: what's playing or being browsed goes on undisturbed.
+        let swap = local.openAccount == other.id
+        let stays = swap ? other : into
+        let goes = swap ? into : other
+        func things(_ of: String) -> Set<String> {
+            Set(state.rows.keys.filter { Self.profile(of: $0) == of && !$0.hasPrefix("profile:") })
+        }
+        let others = Set(things(otherRid).map { Self.moved($0, rid) })
+        let news = rename(otherRid, rid)
+        let ids = things(rid)
+        // What the one that stays has to get from the one that goes, and what it has that was deleted in the other copy since.
+        let take = swap ? ids.subtracting(news) : news
+        let drop = swap ? others.subtracting(ids) : []
+        state.profiles[goes.id] = nil
+        state.profiles[stays.id] = rid
+        var keep = into
+        keep.id = stays.id
+        local.merge(keep, goes, rid: rid, take: take, drop: drop, state)
+        save()
+    }
+
+    /// Moves the rows of playlist `from` to `to`, where they're newer. Returns the new ids of those.
+    @discardableResult
+    private func rename(_ from: String, _ to: String) -> Set<String> {
+        let time = now()
+        var news = Set<String>()
+        for (id, row) in state.rows where Self.profile(of: id) == from {
+            state.rows[id] = nil
+            state.dirty.remove(id)
+            state.gone[id] = max(time, row.at + 1)
+            if id.hasPrefix("profile:") { continue }
+            let target = Self.moved(id, to)
+            if row.at <= state.rows[target]?.at ?? state.gone[target] ?? -1 { continue }
+            state.gone[target] = nil
+            state.rows[target] = row
+            state.dirty.insert(target)
+            news.insert(target)
+        }
+        return news
     }
 
     private func accept(_ rows: [CloudRow]) {
@@ -313,6 +411,28 @@ final class SyncEngine {
     /// A playlist's id in the account, the same on every device.
     nonisolated static func profileId(server: String, username: String) -> String {
         String(sha256(Data("\(server.lowercased())\n\(username)".utf8)).prefix(24))
+    }
+
+    /// Where a playlist comes from, however it was typed: "http://Host:80/" and "host" are the same place.
+    nonisolated static func place(_ server: String) -> String {
+        var s = server.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        while s.hasSuffix("/") { s.removeLast() }
+        let port = s.hasPrefix("https://") ? ":443" : ":80"
+        if let start = s.range(of: "://") { s = String(s[start.upperBound...]) }
+        let host = s.prefix { $0 != "/" }
+        let path = s.dropFirst(host.count)
+        return (host.hasSuffix(port) ? String(host.dropLast(port.count)) : String(host)) + String(path)
+    }
+
+    nonisolated static func login(_ server: String, _ username: String, _ password: String) -> String {
+        "\(place(server))\n\(username)\n\(password)"
+    }
+
+    nonisolated static func login(of a: Account) -> String { login(a.server, a.username, a.password) }
+
+    private nonisolated static func moved(_ id: String, _ rid: String) -> String {
+        let parts = id.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
+        return "\(parts[0]):\(rid):\(parts.count > 2 ? String(parts[2]) : "")"
     }
 
     /// The playlist part of a row id ("fav:RID:…"), or nil for rows that aren't about a playlist.

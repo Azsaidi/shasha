@@ -171,7 +171,7 @@ struct MultiViewScreen: View {
                 .buttonStyle(BarButtonStyle())
                 if let max = Int(session.auth?.maxConnections ?? ""), max < model.tiles.count {
                     Text(L("split_connections", "\(max)"))
-                        .font(.caption)
+                        .font(.app(.caption))
                         .foregroundStyle(.yellow)
                         .lineLimit(2)
                 }
@@ -215,7 +215,7 @@ struct MultiViewScreen: View {
 struct BarButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.subheadline.weight(.semibold))
+            .font(.app(.subheadline, .semibold))
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
             .background(.ultraThinMaterial, in: Capsule())
@@ -236,7 +236,7 @@ private struct TileView: View {
             }
             if case .failed(let message) = tile.state {
                 Text(message)
-                    .font(.caption)
+                    .font(.app(.caption))
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.white)
                     .padding()
@@ -245,9 +245,9 @@ private struct TileView: View {
             if showUI {
                 HStack(spacing: 6) {
                     Image(systemName: tile.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .font(.caption)
+                        .font(.app(.caption))
                     Text(tile.item.title)
-                        .font(.caption.weight(.semibold))
+                        .font(.app(.caption, .semibold))
                         .lineLimit(1)
                 }
                 .foregroundStyle(.white)

@@ -244,6 +244,93 @@ public sealed class CloudPanel : UserControl
     }
 }
 
+/// <summary>Everywhere the account is signed in; clicking another device signs it out.</summary>
+public sealed class DevicesPanel : UserControl
+{
+    readonly StackPanel _rows = new();
+
+    public DevicesPanel()
+    {
+        var title = Kit.Text(L("cloud_devices"), "H2");
+        title.Margin = new Thickness(0, 26, 0, 12);
+        var col = new StackPanel();
+        col.Children.Add(title);
+        col.Children.Add(Kit.Card(_rows, padding: 10));
+        Content = col;
+        Loaded += (_, _) =>
+        {
+            Cloud.Changed -= StatusChanged;
+            Cloud.DevicesChanged -= Build;
+            Cloud.Changed += StatusChanged;
+            Cloud.DevicesChanged += Build;
+            Build();
+            _ = Cloud.LoadDevices();
+        };
+        Unloaded += (_, _) => { Cloud.Changed -= StatusChanged; Cloud.DevicesChanged -= Build; };
+        Build();
+    }
+
+    void StatusChanged()
+    {
+        Build();
+        // Signed in just now.
+        if (Cloud.Devices == null && Cloud.Status == CloudStatus.Ok) _ = Cloud.LoadDevices();
+    }
+
+    void Build()
+    {
+        _rows.Children.Clear();
+        var devices = Cloud.Email == null || Cloud.Status == CloudStatus.Ended ? null : Cloud.Devices;
+        Visibility = devices == null ? Visibility.Collapsed : Visibility.Visible;
+        if (devices == null) return;
+        foreach (var device in devices)
+        {
+            var name = NameOf(device);
+            var glyph = device.Kind switch { "tv" => "\uE7F4", "tablet" => "\uE70A", "computer" => "\uE7F8", _ => "\uE8EA" };
+            if (device.IsThis)
+            {
+                var row = Kit.SettingRow(glyph, name, L("cloud_this_device"), () => { });
+                row.IsHitTestVisible = false;
+                row.Focusable = false;
+                _rows.Children.Add(row);
+                continue;
+            }
+            var seen = DateTimeOffset.FromUnixTimeMilliseconds(device.SeenAt).LocalDateTime.ToString("g", L10n.Culture);
+            var other = Kit.SettingRow(glyph, name, L("cloud_device_seen", seen), () =>
+            {
+                var body = L(device.Version == null ? "cloud_device_out_old" : "cloud_device_out_body");
+                if (Kit.Confirm(L("cloud_device_out", name), body, L("cloud_sign_out"), danger: true)) SignOut(device.Id);
+            });
+            other.ToolTip = L("cloud_sign_out");
+            _rows.Children.Add(other);
+        }
+        if (devices.Count(d => !d.IsThis) < 2) return;
+        var all = Kit.SettingRow("\uF3B1", L("cloud_devices_out"), null, () =>
+        {
+            if (Kit.Confirm(L("cloud_devices_out"), L("cloud_devices_out_body"), L("cloud_sign_out"), danger: true)) SignOut(null);
+        });
+        all.Foreground = Kit.Brush("Danger");
+        _rows.Children.Add(all);
+    }
+
+    static string NameOf(CloudDevice device) => device.Name ?? L(device.Kind switch
+    {
+        "android" => "cloud_device_android",
+        "computer" => "cloud_device_windows",
+        _ => "cloud_device_iphone",
+    });
+
+    static async void SignOut(string? id)
+    {
+        try
+        {
+            await Cloud.SignOutDevice(id);
+            Toast.Show(L("cloud_device_done"));
+        }
+        catch (Exception e) { Toast.Show(Cloud.Friendly(e)); }
+    }
+}
+
 /// <summary>The account page behind the button at the top right.</summary>
 public sealed class ProfilePage : Page
 {
@@ -257,6 +344,7 @@ public sealed class ProfilePage : Page
         col.Children.Add(logo);
         col.Children.Add(title);
         col.Children.Add(new CloudPanel());
+        col.Children.Add(new DevicesPanel());
         Content = new ScrollViewer { Content = col, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
 

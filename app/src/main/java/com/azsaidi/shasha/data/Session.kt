@@ -94,7 +94,7 @@ object Session {
         api = XtreamApi(updated)
         // (Edited on another device: its details weren't just checked here.)
         if (newAuth != null) auth = newAuth else refreshAuth()
-        if (old == null || old.server != updated.server || old.username != updated.username || old.password != updated.password) {
+        if (old == null || SyncEngine.loginOf(old) != SyncEngine.loginOf(updated)) {
             categories.clear()
             streams.clear()
             loading.clear()

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -79,9 +80,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -172,17 +170,15 @@ internal enum class HomeTab(@StringRes val label: Int, val icon: ImageVector) {
     LIVE(R.string.tab_live, Icons.Filled.LiveTv),
     MOVIES(R.string.tab_movies, Icons.Filled.Movie),
     SERIES(R.string.tab_series, Icons.Filled.VideoLibrary),
-    FAVOURITES(R.string.tab_favourites, Icons.Filled.Favorite),
-    DOWNLOADS(R.string.tab_downloads, Icons.Filled.Download),
-    SETTINGS(R.string.tab_settings, Icons.Filled.Settings),
-    LIBRARY(R.string.library, Icons.Filled.CollectionsBookmark);
+    LIBRARY(R.string.library, Icons.Filled.CollectionsBookmark),
+    SETTINGS(R.string.tab_settings, Icons.Filled.Settings);
 
     companion object {
-        /** The side menu on TVs. */
-        val tv = listOf(HOME, LIVE, MOVIES, SERIES, FAVOURITES, DOWNLOADS, SETTINGS)
-
-        /** The floating bar on phones: favourites and downloads together, Settings at the top right. */
+        /** The floating bar on phones (Settings is at the top right). */
         val phone = listOf(HOME, LIVE, MOVIES, SERIES, LIBRARY)
+
+        /** The side menu on TVs: the same, and Settings. */
+        val tv = phone + SETTINGS
     }
 }
 
@@ -198,6 +194,21 @@ enum class SortOrder(@StringRes val label: Int) {
 }
 
 internal val ButtonShape = RoundedCornerShape(24.dp)
+
+/** A filled button that isn't the page's main one: it has to stand out from the dark page, on a TV too. */
+@Composable
+internal fun SoftButton(onClick: () -> Unit, modifier: Modifier = Modifier, danger: Boolean = false, content: @Composable RowScope.() -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Button(
+        onClick = onClick,
+        modifier = modifier,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (danger) colors.error.copy(alpha = 0.16f) else colors.primary.copy(alpha = 0.18f),
+            contentColor = if (danger) colors.error else colors.onSurface,
+        ),
+        content = content,
+    )
+}
 internal val FavoriteYellow = Color(0xFFFFC107)
 internal val FavoritePink = Color(0xFFFF5A79)
 
@@ -247,6 +258,7 @@ fun HomeScreen(
     val isTv = rememberIsTv()
     // Phones and tablets.
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    // Which half of the Library shows.
     var libraryDownloads by rememberSaveable { mutableStateOf(false) }
     val railFocus = remember { FocusRequester() }
     var railFocused by remember { mutableStateOf(false) }
@@ -298,14 +310,14 @@ fun HomeScreen(
                     },
                 )
         ) {
-            OfflineBanner(showButton = tab != HomeTab.DOWNLOADS && !(tab == HomeTab.LIBRARY && libraryDownloads)) {
+            OfflineBanner(showButton = !(tab == HomeTab.LIBRARY && libraryDownloads)) {
                 libraryDownloads = true
-                tab = if (isTv) HomeTab.DOWNLOADS else HomeTab.LIBRARY
+                tab = HomeTab.LIBRARY
             }
             RefreshBanner()
             SplitScreenBanner()
-            // Pages without a row of buttons at the top.
-            if (isTv && (tab == HomeTab.SETTINGS || tab == HomeTab.DOWNLOADS || (tab == HomeTab.FAVOURITES && Session.favorites.isEmpty()))) {
+            // The one page without a row of buttons at the top.
+            if (isTv && tab == HomeTab.SETTINGS) {
                 Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         stringResource(tab.label),
@@ -328,8 +340,6 @@ fun HomeScreen(
                         HomeTab.LIVE -> ContentTab(ContentType.LIVE, open)
                         HomeTab.MOVIES -> ContentTab(ContentType.MOVIE, open)
                         HomeTab.SERIES -> ContentTab(ContentType.SERIES, open)
-                        HomeTab.FAVOURITES -> FavouritesTab(open)
-                        HomeTab.DOWNLOADS -> DownloadsTab()
                         HomeTab.SETTINGS -> SettingsTab(onSwitchAccount, onEditAccount, onAccountRemoved, onCloud)
                         HomeTab.LIBRARY -> LibraryTab(libraryDownloads, { libraryDownloads = it }) { FavouritesTab(open) }
                     }
@@ -358,33 +368,18 @@ fun HomeScreen(
                     .padding(padding)
                     .padding(horizontal = 12.dp)
             ) {
-                NavigationRail(
+                SideMenu(
+                    tab = tab,
+                    onTab = { tab = it },
+                    current = railFocus,
+                    page = contentFocus,
                     modifier = Modifier
                         .onFocusChanged { railFocused = it.hasFocus }
                         // Left from the page lands on the current tab (it went to whatever
                         // button was level, e.g. Home from the top of Settings).
                         .focusProperties { enter = { railFocus } }
                         .focusGroup(),
-                    header = {
-                        AppLogo(Modifier.padding(top = 12.dp).size(44.dp))
-                    },
-                ) {
-                    Spacer(Modifier.weight(1f))
-                    HomeTab.tv.forEach { t ->
-                        NavigationRailItem(
-                            selected = tab == t,
-                            onClick = { tab = t },
-                            icon = { Icon(t.icon, contentDescription = null) },
-                            label = { Text(stringResource(t.label), maxLines = 1) },
-                            modifier = Modifier
-                                .then(if (t == tab) Modifier.focusRequester(railFocus) else Modifier)
-                                // Into the page (towards the content, on either side in Arabic).
-                                .focusProperties { end = contentFocus }
-                                .focusRing(RoundedCornerShape(16.dp)),
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                }
+                )
                 Box(
                     Modifier
                         .weight(1f)
@@ -1156,7 +1151,7 @@ internal fun LiveRow(item: StreamItem, memory: FocusMemory? = null, onUnfavourit
             .remembered(memory, key)
             .focusRequester(rowFocus)
             .focusProperties { end = starFocus }
-            .focusRing(RoundedCornerShape(10.dp))
+            .focusRing(RoundedCornerShape(10.dp), inside = true)
             .clip(RoundedCornerShape(10.dp))
             .pressable(
                 onClick = {
@@ -1291,10 +1286,6 @@ private fun FavouritesTab(onOpen: (StreamItem, List<StreamItem>) -> Unit) {
                     .focusRequester(sortFocus)
                     .focusRing(RoundedCornerShape(8.dp)),
             )
-            if (isTv) {
-                Spacer(Modifier.weight(1f))
-                ProfileButton()
-            }
         }
         LazyColumn(
             Modifier.fillMaxSize().upExitTo(if (isTv) sortFocus else null).pageTop(),
@@ -1413,12 +1404,6 @@ private fun HomeRowsDialog(onDismiss: () -> Unit) {
         title = { Text(stringResource(R.string.home_rows)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(
-                    stringResource(R.string.home_rows_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
                 rows.forEachIndexed { index, row ->
                     key(row) {
                         Row(
@@ -1519,7 +1504,7 @@ private fun HiddenTitlesDialog(onDismiss: () -> Unit) {
 /** A button as wide as the settings page. */
 @Composable
 private fun SettingButton(icon: ImageVector, text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, modifier = modifier.fillMaxWidth().focusRing(ButtonShape)) {
+    SoftButton(onClick = onClick, modifier = modifier.fillMaxWidth().focusRing(ButtonShape)) {
         Icon(icon, contentDescription = null)
         Spacer(Modifier.width(8.dp))
         Text(text)
@@ -1644,9 +1629,9 @@ private fun SettingsTab(
         }
         SettingButton(Icons.Filled.Edit, stringResource(R.string.edit_playlist)) { onEditAccount(account.id) }
         SettingButton(Icons.Filled.SwapHoriz, stringResource(R.string.switch_account)) { onSwitchAccount() }
-        TextButton(
+        SoftButton(
             onClick = { confirmRemove = true },
-            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            danger = true,
             modifier = Modifier.fillMaxWidth().focusRing(ButtonShape),
         ) {
             Icon(Icons.Filled.Delete, contentDescription = null)
@@ -1664,7 +1649,6 @@ private fun SettingsTab(
         SettingsHeader(stringResource(R.string.settings_library))
         SettingSwitch(
             title = stringResource(R.string.hide_adult),
-            description = stringResource(R.string.hide_adult_desc),
             checked = Session.hideAdult,
             onChange = { Session.updateHideAdult(it) },
         )
@@ -1682,11 +1666,6 @@ private fun SettingsTab(
                 )
             }
         }
-        Text(
-            stringResource(R.string.auto_refresh_desc),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         SettingButton(Icons.Filled.Refresh, stringResource(R.string.refresh_all)) { refreshContent() }
 
         SettingsHeader(stringResource(R.string.settings_playback))
@@ -1711,7 +1690,6 @@ private fun SettingsTab(
         )
         SettingSwitch(
             title = stringResource(R.string.auto_pip),
-            description = stringResource(R.string.auto_pip_desc),
             checked = autoPip,
             onChange = {
                 autoPip = it
@@ -1720,7 +1698,6 @@ private fun SettingsTab(
         )
         SettingSwitch(
             title = stringResource(R.string.auto_trailers),
-            description = stringResource(R.string.auto_trailers_desc),
             checked = autoTrailers,
             onChange = {
                 autoTrailers = it
@@ -1767,7 +1744,6 @@ private fun SettingsTab(
         SettingsHeader(stringResource(R.string.settings_about))
         SettingSwitch(
             title = stringResource(R.string.auto_check_updates),
-            description = stringResource(R.string.auto_check_updates_desc),
             checked = autoCheckUpdates,
             onChange = {
                 autoCheckUpdates = it
@@ -1776,7 +1752,6 @@ private fun SettingsTab(
         )
         SettingSwitch(
             title = stringResource(R.string.auto_install_updates),
-            description = stringResource(R.string.auto_install_updates_desc),
             checked = autoInstallUpdates,
             onChange = {
                 autoInstallUpdates = it
@@ -1862,19 +1837,19 @@ internal fun ConfirmDialog(title: String, body: String, confirm: String, onConfi
 }
 
 @Composable
-private fun SettingSwitch(title: String, description: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun SettingSwitch(title: String, checked: Boolean, description: String? = null, onChange: (Boolean) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .focusRing(RoundedCornerShape(12.dp))
             .clip(RoundedCornerShape(12.dp))
             .clickable { onChange(!checked) }
-            .padding(vertical = 8.dp, horizontal = 4.dp),
+            .padding(vertical = 8.dp, horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (description != null) Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.width(12.dp))
         Switch(checked = checked, onCheckedChange = null)
@@ -1900,7 +1875,7 @@ private fun UpdateSection() {
     val scope = rememberCoroutineScope()
     val state = Updater.state
 
-    OutlinedButton(
+    SoftButton(
         // Stays enabled while checking: a disabled button loses focus, which then jumped to
         // the side menu. Presses while it is busy are ignored instead.
         onClick = {

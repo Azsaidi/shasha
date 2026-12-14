@@ -4,7 +4,7 @@ import android.app.UiModeManager
 import android.content.Context
 import android.content.res.Configuration
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -31,13 +31,16 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
@@ -59,15 +62,19 @@ fun rememberIsTv(): Boolean {
  * Draws a bright outline (and optionally grows slightly) when this element or anything
  * inside it has focus. Focus only happens with a remote or keyboard, so phones never see it.
  * Put it before `clickable` in the modifier chain.
+ *
+ * The outline goes around the element with a small gap, so it never covers text or a button's
+ * edge. [inside]: for rows as wide as the screen, which have room of their own inside.
  */
 fun Modifier.focusRing(
-    shape: Shape = RoundedCornerShape(10.dp),
-    width: Dp = 4.dp,
+    shape: CornerBasedShape = RoundedCornerShape(10.dp),
+    width: Dp = 3.dp,
     focusedScale: Float = 1f,
+    inside: Boolean = false,
 ): Modifier = composed {
     var focused by remember { mutableStateOf(false) }
-    // Solid white: easy to spot on any background from across the room.
-    val color = androidx.compose.ui.graphics.Color.White
+    // Nearly white: easy to spot from across the room.
+    val color = MaterialTheme.colorScheme.onBackground
     val scale by animateFloatAsState(if (focused) focusedScale else 1f, label = "focusScale")
     // On a page: report this item when it gets focus, so coming back from the side menu lands on it.
     val page = LocalPageTop.current
@@ -86,13 +93,23 @@ fun Modifier.focusRing(
         // Scale only when drawing. A graphicsLayer scale changes the item's measured bounds, so
         // lists kept re-scrolling to "bring it into view" while the zoom animated (the jitter).
         .drawWithContent {
-            if (scale == 1f) {
-                drawContent()
-            } else {
-                scale(scale) { this@drawWithContent.drawContent() }
+            scale(scale) {
+                this@drawWithContent.drawContent()
+                if (focused) {
+                    val line = width.toPx()
+                    // From the element's edge to the middle of the line.
+                    val out = if (inside) -line / 2 else 2.dp.toPx() + line / 2
+                    val corner = (shape.topStart.toPx(size, this) + out).coerceAtLeast(0f)
+                    drawRoundRect(
+                        color,
+                        topLeft = Offset(-out, -out),
+                        size = Size(size.width + out * 2, size.height + out * 2),
+                        cornerRadius = CornerRadius(corner),
+                        style = Stroke(line),
+                    )
+                }
             }
         }
-        .then(if (focused) Modifier.border(width, color, shape) else Modifier)
 }
 
 /**

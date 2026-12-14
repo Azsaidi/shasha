@@ -55,7 +55,7 @@ public static class Kit
         return b;
     }
 
-    /// <summary>The app's own icon.</summary>
+    /// <summary>The TV of the app's icon, without the icon's background.</summary>
     public static Image Logo(double size)
     {
         var image = new Image { Source = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/Assets/logo.png")), Width = size, Height = size };

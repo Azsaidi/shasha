@@ -32,6 +32,12 @@ public sealed class CloudLogin
     public long ExpiresAt { get; set; }
 }
 
+/// <summary>
+/// A device signed in to the account. One with an older Shasha has no name.
+/// <paramref name="Kind"/>: "tv", "phone", "tablet", "computer" or "android".
+/// </summary>
+public sealed record CloudDevice(string Id, string? Name, string Kind, string? Version, long SeenAt, bool IsThis);
+
 public sealed class CloudException : Exception
 {
     /// <summary>The server's error code, e.g. "invalid_credentials".</summary>
@@ -139,6 +145,37 @@ public sealed class CloudApi : ISyncServer
 
     /// <summary>Deletes the account and everything in it.</summary>
     public Task DeleteAccount() => Authorized(t => Send(HttpMethod.Post, "/rest/v1/rpc/delete_my_account", new JsonObject(), t));
+
+    /// <summary>Puts this device's name on its sign-in. False when it was signed out from another device.</summary>
+    public async Task<bool> NoteDevice(string name, string kind, string version) => await Authorized(t => Send(HttpMethod.Post,
+        "/rest/v1/rpc/note_device", new JsonObject { ["p_name"] = name, ["p_kind"] = kind, ["p_version"] = version }, t)) is not JsonValue v
+        || !v.TryGetValue(out bool known) || known;
+
+    /// <summary>Everywhere the account is signed in, this device first.</summary>
+    public async Task<List<CloudDevice>> Devices() =>
+        (await Authorized(t => Send(HttpMethod.Post, "/rest/v1/rpc/my_devices", new JsonObject(), t)) as JsonArray)?.OfType<JsonObject>()
+        .Select(o => new CloudDevice(o.Text("id") ?? "", o.Text("name"), o.Text("kind") ?? "", o.Text("version"),
+            o.Text("seen_at") is { } at ? CloudTime.Parse(at) : 0, o.Flag("this_one") ?? false)).ToList() ?? new();
+
+    /// <summary>Signs out one of the account's other devices, or all of them (null).</summary>
+    public Task SignOutDevice(string? id) =>
+        Authorized(t => Send(HttpMethod.Post, "/rest/v1/rpc/sign_out_device", new JsonObject { ["p_id"] = id }, t));
+
+    /// <summary>Whether <paramref name="login"/> ended because it was signed out from another device.</summary>
+    public async Task<bool> SignedOutElsewhere(CloudLogin login)
+    {
+        string? session;
+        try
+        {
+            var part = login.AccessToken.Split('.')[1].Replace('-', '+').Replace('_', '/');
+            part += new string('=', (4 - part.Length % 4) % 4);
+            session = (JsonNode.Parse(Convert.FromBase64String(part)) as JsonObject)?.Text("session_id");
+        }
+        catch (Exception e) when (e is FormatException or IndexOutOfRangeException or JsonException) { return false; }
+        if (session == null) return false;
+        return await Send(HttpMethod.Post, "/rest/v1/rpc/device_signed_out", new JsonObject { ["p_session"] = session }) is JsonValue v
+            && v.TryGetValue(out bool yes) && yes;
+    }
 
     /// <summary>Runs a request with a valid sign-in, renewing it when it ran out.</summary>
     async Task<T> Authorized<T>(Func<string, Task<T>> request)

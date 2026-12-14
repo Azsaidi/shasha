@@ -83,7 +83,7 @@ final class Session: ObservableObject {
         api = XtreamAPI(account: updated)
         // (Edited on another device: its details weren't just checked here.)
         if let newAuth { auth = newAuth } else { refreshAuth() }
-        if old?.server != updated.server || old?.username != updated.username || old?.password != updated.password {
+        if old.map({ SyncEngine.login(of: $0) }) != SyncEngine.login(of: updated) {
             CatalogCache.clear(updated.id)
             resetLists()
         }

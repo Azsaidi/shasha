@@ -16,7 +16,7 @@
         android:pathData="M36,36 h36 a6,6 0 0 1 6,6 v22 a6,6 0 0 1 -6,6 h-36 a6,6 0 0 1 -6,-6 v-22 a6,6 0 0 1 6,-6 z" />
     <!-- play triangle -->
     <path
-        android:fillColor="#FF0F1B2D"
+        android:fillColor="#FF111214"
         android:pathData="M49,45 L49,61 L62,53 Z" />
     <!-- stand -->
     <path

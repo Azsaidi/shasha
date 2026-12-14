@@ -8,7 +8,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.9"
-    MARKETING_VERSION: "1.0.0"
+    MARKETING_VERSION: "1.1.0"
     CURRENT_PROJECT_VERSION: "1"
     VERSIONING_SYSTEM: apple-generic
 targets:
@@ -39,11 +39,12 @@ targets:
         CFBundleLocalizations: [en, ar]
         LSRequiresIPhoneOS: true
         UILaunchScreen:
-          UIColorName: AccentColor
+          UIColorName: Background
           UIImageRespectsSafeAreaInsets: true
         UIApplicationSupportsIndirectInputEvents: true
         UIStatusBarStyle: UIStatusBarStyleLightContent
         UIUserInterfaceStyle: Dark
+        UIAppFonts: [Overpass-Regular.ttf, Overpass-Medium.ttf, Overpass-SemiBold.ttf, Overpass-Bold.ttf]
         ITSAppUsesNonExemptEncryption: false
         # IPTV servers are usually plain http. Only NSAllowsArbitraryLoads: adding
         # NSAllowsArbitraryLoadsForMedia makes iOS ignore it and block http again.

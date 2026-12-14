@@ -58,7 +58,7 @@ private struct FavouritesList: View {
                         }
                     } label: {
                         Label(L(layout.favouriteSort.labelKey), systemImage: "arrow.up.arrow.down")
-                            .font(.subheadline.weight(.medium))
+                            .font(.app(.subheadline, .medium))
                             .padding(.horizontal, 12)
                             .padding(.vertical, 7)
                             .background(Theme.card, in: Capsule())
@@ -66,7 +66,7 @@ private struct FavouritesList: View {
                     .padding(.horizontal, 16)
                 }
                 if !channels.isEmpty {
-                    Text(L("favourite_channels")).font(.title3.bold()).padding(.horizontal, 16)
+                    Text(L("favourite_channels")).font(.app(.title3, .bold)).padding(.horizontal, 16)
                     ForEach(channels) { item in
                         ChannelRow(item: item, favourite: true) { Actions.open(item, list: channels) }
                             .contextMenu { StreamItemMenu(item: item, list: channels) }
@@ -74,7 +74,7 @@ private struct FavouritesList: View {
                     }
                 }
                 if !vod.isEmpty {
-                    Text(L("favourite_vod")).font(.title3.bold()).padding(.horizontal, 16).padding(.top, 8)
+                    Text(L("favourite_vod")).font(.app(.title3, .bold)).padding(.horizontal, 16).padding(.top, 8)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12, alignment: .top)], spacing: 16) {
                         ForEach(vod) { item in
                             NavigationLink(value: item) {
@@ -129,7 +129,7 @@ private struct DownloadsList: View {
             Section {
                 Banners().listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 Text(L("storage_line", formatBytes(downloads.usedBytes), formatBytes(downloads.freeBytes)))
-                    .font(.caption)
+                    .font(.app(.caption))
                     .foregroundStyle(.secondary)
                     .listRowBackground(Color.clear)
             }
@@ -190,7 +190,7 @@ private struct DownloadRow: View {
                     CachedImage(url: item.image, placeholder: item.kind == .movie ? "film" : "play.rectangle")
                     if status?.state == .done {
                         Image(systemName: "play.fill")
-                            .font(.caption)
+                            .font(.app(.caption))
                             .padding(7)
                             .background(.black.opacity(0.5), in: Circle())
                     }
@@ -200,11 +200,11 @@ private struct DownloadRow: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.kind == .episode ? (item.subtitle ?? item.title) : item.title)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.app(.subheadline, .semibold))
                         .lineLimit(2)
                         .foregroundStyle(.primary)
                     Text(downloadStatusText(status, item: item))
-                        .font(.caption)
+                        .font(.app(.caption))
                         .foregroundStyle(status?.state == .failed ? .orange : .secondary)
                         .lineLimit(2)
                     if let status, status.state == .running || (status.state == .paused && status.bytes > 0) {

@@ -16,7 +16,7 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <!-- Version comes from the build (1.0.<run number>). -->
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Product>Shasha</Product>
     <Company>Azsaidi</Company>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
@@ -40,6 +40,7 @@
     <EmbeddedResource Include="Strings\ar.json" LogicalName="Shasha.Strings.ar.json" />
     <None Remove="Strings\extra.*.json" />
     <Resource Include="Assets\logo.png" />
+    <Resource Include="Assets\Fonts\*.ttf" />
     <Resource Include="Assets\shasha.ico" />
   </ItemGroup>
 

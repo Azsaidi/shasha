@@ -165,6 +165,29 @@ final class AppSyncLocal: SyncLocal {
         }
     }
 
+    var openAccount: String? { Session.shared.account?.id }
+
+    func merge(_ keep: Account, _ other: Account, rid: String, take: Set<String>, drop: Set<String>, _ state: SyncState) {
+        let session = Session.shared
+        let theirs = store.load(other.id)
+        func both<T>(_ mine: [T], _ others: [T], _ id: (T) -> String) -> [T] {
+            mine.filter { !take.contains(id($0)) && !drop.contains(id($0)) } + others.filter { take.contains(id($0)) }
+        }
+        func newest(_ list: [StreamItem], _ id: (StreamItem) -> String) -> [StreamItem] {
+            list.sorted { (state.rows[id($0)]?.at ?? 0) > (state.rows[id($1)]?.at ?? 0) }
+        }
+        session.dataSynced(keep.id) { data in
+            data.favourites = newest(both(data.favourites, theirs.favourites) { self.favId(rid, $0) }) { self.favId(rid, $0) }
+            data.hidden = newest(both(data.hidden ?? [], theirs.hidden ?? []) { self.hideId(rid, $0) }) { self.hideId(rid, $0) }
+            data.history = both(data.history, theirs.history) { self.histId(rid, $0) }.sorted { $0.updatedAt > $1.updatedAt }
+        }
+        Downloads.shared.accountMerged(from: other.id, to: keep.id)
+        store.upsert(keep)
+        store.remove(other)
+        session.accountEdited(keep, auth: nil)
+        Cloud.shared.playlistsChanged()
+    }
+
     /// A favourite or a title hidden from Home.
     private func title(_ r: CloudRow, _ prefix: String) -> StreamItem? {
         guard !r.deleted, let d = r.data, let (kind, id) = split(r.id.dropFirst(prefix.count)),

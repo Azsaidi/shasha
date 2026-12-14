@@ -39,7 +39,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -64,12 +63,21 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.TabletAndroid
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.res.painterResource
 import com.azsaidi.shasha.R
 import com.azsaidi.shasha.data.Cloud
+import com.azsaidi.shasha.data.CloudDevice
 import com.azsaidi.shasha.data.CloudStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -134,10 +142,126 @@ fun ProfileScreen(onBack: () -> Unit, onCloud: (signUp: Boolean) -> Unit) {
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
                 CloudSettings(onCloud)
+                CloudDevices()
             }
         }
     }
 }
+
+/** Everywhere the account is signed in; pressing another device signs it out. */
+@Composable
+private fun CloudDevices() {
+    if (!cloudSignedIn) return
+    LaunchedEffect(Cloud.email) { Cloud.loadDevices() }
+    val devices = Cloud.devices ?: return
+    val context = LocalContext.current
+    // Not this screen's scope: it goes on when the page is closed.
+    val scope = remember { kotlinx.coroutines.MainScope() }
+    var leaving by remember { mutableStateOf<CloudDevice?>(null) }
+    var leavingAll by remember { mutableStateOf(false) }
+
+    fun signOut(id: String?) {
+        scope.launch {
+            val message = try {
+                Cloud.signOutDevice(id)
+                context.getString(R.string.cloud_device_done)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Cloud.friendly(context, e)
+            }
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    Text(
+        stringResource(R.string.cloud_devices),
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 12.dp),
+    )
+    val shape = RoundedCornerShape(16.dp)
+    for (device in devices) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .focusRing(shape)
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                // (This device can be reached with the remote too, so the list scrolls.)
+                .clickable { if (!device.isThis) leaving = device }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                when (device.kind) {
+                    "tv" -> Icons.Filled.Tv
+                    "tablet" -> Icons.Filled.TabletAndroid
+                    "computer" -> Icons.Filled.Computer
+                    else -> Icons.Filled.PhoneAndroid
+                },
+                contentDescription = null,
+                tint = if (device.isThis) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(deviceName(device), style = MaterialTheme.typography.titleSmall)
+                Text(
+                    if (device.isThis) {
+                        stringResource(R.string.cloud_this_device)
+                    } else {
+                        stringResource(
+                            R.string.cloud_device_seen,
+                            DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(device.seenAt)),
+                        )
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (device.isThis) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (!device.isThis) {
+                Icon(
+                    Icons.AutoMirrored.Filled.Logout,
+                    contentDescription = stringResource(R.string.cloud_sign_out),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+    if (devices.count { !it.isThis } > 1) {
+        SoftButton(onClick = { leavingAll = true }, danger = true, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) {
+            Text(stringResource(R.string.cloud_devices_out))
+        }
+    }
+
+    leaving?.let { device ->
+        ConfirmDialog(
+            title = stringResource(R.string.cloud_device_out, deviceName(device)),
+            body = stringResource(if (device.version == null) R.string.cloud_device_out_old else R.string.cloud_device_out_body),
+            confirm = stringResource(R.string.cloud_sign_out),
+            onConfirm = { signOut(device.id) },
+            onDismiss = { leaving = null },
+        )
+    }
+    if (leavingAll) {
+        ConfirmDialog(
+            title = stringResource(R.string.cloud_devices_out),
+            body = stringResource(R.string.cloud_devices_out_body),
+            confirm = stringResource(R.string.cloud_sign_out),
+            onConfirm = { signOut(null) },
+            onDismiss = { leavingAll = false },
+        )
+    }
+}
+
+@Composable
+private fun deviceName(device: CloudDevice): String = device.name ?: stringResource(
+    when (device.kind) {
+        "android" -> R.string.cloud_device_android
+        "computer" -> R.string.cloud_device_windows
+        else -> R.string.cloud_device_iphone
+    },
+)
 
 private enum class CloudMode { SIGN_IN, SIGN_UP, FORGOT, CODE }
 
@@ -384,7 +508,7 @@ internal fun CloudIntroCard(onOpen: (signUp: Boolean) -> Unit, modifier: Modifie
 private fun CloudSignInButtons(onOpen: (signUp: Boolean) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = { onOpen(false) }, modifier = Modifier.focusRing(ButtonShape)) { Text(stringResource(R.string.cloud_sign_in)) }
-        OutlinedButton(onClick = { onOpen(true) }, modifier = Modifier.focusRing(ButtonShape)) { Text(stringResource(R.string.cloud_sign_up)) }
+        SoftButton(onClick = { onOpen(true) }, modifier = Modifier.focusRing(ButtonShape)) { Text(stringResource(R.string.cloud_sign_up)) }
     }
 }
 
@@ -408,7 +532,7 @@ internal fun CloudSettings(onOpen: (signUp: Boolean) -> Unit) {
         if (email == null) return
     } else {
         Text(email, style = MaterialTheme.typography.titleSmall)
-        OutlinedButton(
+        SoftButton(
             onClick = {
                 scope.launch {
                     try {
@@ -447,15 +571,15 @@ internal fun CloudSettings(onOpen: (signUp: Boolean) -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    OutlinedButton(onClick = { signingOut = true }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) {
+    SoftButton(onClick = { signingOut = true }, modifier = Modifier.fillMaxWidth().focusRing(ButtonShape)) {
         Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
         Spacer(Modifier.width(8.dp))
         Text(stringResource(R.string.cloud_sign_out))
     }
     if (Cloud.status != CloudStatus.ENDED) {
-        TextButton(
+        SoftButton(
             onClick = { deleting = true },
-            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            danger = true,
             modifier = Modifier.fillMaxWidth().focusRing(ButtonShape),
         ) { Text(stringResource(R.string.cloud_delete)) }
     }

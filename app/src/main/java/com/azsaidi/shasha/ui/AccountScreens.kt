@@ -377,7 +377,7 @@ fun AccountsScreen(
                     modifier = Modifier
                         .focusRequester(rowFocus)
                         .focusProperties { end = editFocus }
-                        .focusRing(RoundedCornerShape(10.dp))
+                        .focusRing(RoundedCornerShape(10.dp), inside = true)
                         .clip(RoundedCornerShape(10.dp))
                         .pressable(
                             onClick = { onOpen(account) },

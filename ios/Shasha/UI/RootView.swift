@@ -114,13 +114,13 @@ struct AccountsView: View {
                     } label: {
                         HStack(spacing: 14) {
                             Image(systemName: "play.square.stack")
-                                .font(.title2)
+                                .font(.app(.title2))
                                 .frame(width: 34)
                                 .foregroundStyle(Theme.accent)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(acc.name).font(.headline).foregroundStyle(.primary)
+                                Text(acc.name).font(.app(.headline)).foregroundStyle(.primary)
                                 Text("\(acc.username) · \(URL(string: acc.server)?.host ?? acc.server)")
-                                    .font(.caption)
+                                    .font(.app(.caption))
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             }
@@ -209,9 +209,9 @@ struct LoginView: View {
             Section {
                 VStack(alignment: .leading, spacing: 10) {
                     AppLogo(size: 72)
-                    Text(existing == nil ? L("app_name") : L("edit_account")).font(.largeTitle.bold())
+                    Text(existing == nil ? L("app_name") : L("edit_account")).font(.app(.largeTitle, .bold))
                     Text(existing == nil ? L("login_subtitle") : L("edit_tip"))
-                        .font(.subheadline)
+                        .font(.app(.subheadline))
                         .foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 8)

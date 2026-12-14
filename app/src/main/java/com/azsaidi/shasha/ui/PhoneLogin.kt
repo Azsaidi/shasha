@@ -388,18 +388,18 @@ private class PhoneLoginServer(
         <meta name=viewport content="width=device-width,initial-scale=1">
         <title>${esc(title)}</title>
         <style>
-          body{margin:0;font-family:system-ui,-apple-system,Roboto,sans-serif;background:#0e1013;color:#e6e8eb}
+          body{margin:0;font-family:system-ui,-apple-system,Roboto,sans-serif;background:#111214;color:#f1f2f4}
           main{max-width:440px;margin:0 auto;padding:28px 20px}
           h1{font-size:24px;margin:0 0 8px}
-          .muted{color:#a9b1bc;font-size:15px;line-height:1.4}
+          .muted{color:#a6aab0;font-size:15px;line-height:1.4}
           .small{font-size:13px}
           .error{background:#3b1d1d;color:#fca5a5;padding:12px;border-radius:10px}
-          label{display:block;margin:14px 0;font-size:14px;color:#a9b1bc}
-          input{display:block;box-sizing:border-box;width:100%;margin-top:6px;padding:14px;font-size:17px;border-radius:12px;border:1px solid #3a414b;background:#161a1f;color:#e6e8eb}
-          input:focus{outline:2px solid #38bdf8;border-color:#38bdf8}
-          button{width:100%;margin-top:10px;padding:15px;font-size:17px;font-weight:600;border:0;border-radius:24px;background:#38bdf8;color:#00121f}
-          .second{background:none;color:#38bdf8;border:1px solid #3a414b}
-          .ok{font-size:64px;color:#5eead4;text-align:center;margin-top:24px}
+          label{display:block;margin:14px 0;font-size:14px;color:#a6aab0}
+          input{display:block;box-sizing:border-box;width:100%;margin-top:6px;padding:14px;font-size:17px;border-radius:12px;border:1px solid #5a5f66;background:#1a1c1e;color:#f1f2f4}
+          input:focus{outline:2px solid #d5d8dc;border-color:#d5d8dc}
+          button{width:100%;margin-top:10px;padding:15px;font-size:17px;font-weight:600;border:0;border-radius:24px;background:#d5d8dc;color:#131416}
+          .second{background:none;color:#f1f2f4;border:1px solid #5a5f66}
+          .ok{font-size:64px;color:#d5d8dc;text-align:center;margin-top:24px}
           .center{text-align:center}
         </style></head>
         <body><main><h1>${esc(title)}</h1>$body</main></body></html>

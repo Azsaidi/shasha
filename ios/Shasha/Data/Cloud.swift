@@ -17,6 +17,7 @@ final class Cloud: ObservableObject {
     private static let afterChange: TimeInterval = 0.3
     /// While watching, the place is sent this often. Pausing or leaving sends it at once.
     private static let between: TimeInterval = 15
+    private static let noteEvery: TimeInterval = 30 * 60
 
     /// What's kept about the account between runs.
     private final class Saved: Codable {
@@ -35,6 +36,8 @@ final class Cloud: ObservableObject {
     @Published private(set) var email: String?
     /// When everything was last the same here and in the account.
     @Published private(set) var lastSync: Date?
+    /// Everywhere the account is signed in, this device first; nil until `loadDevices` got them.
+    @Published private(set) var devices: [CloudDevice]?
     /// Bumped when playlists came, changed or went because of the account.
     @Published private(set) var playlistsVersion = 0
 
@@ -42,7 +45,11 @@ final class Cloud: ObservableObject {
     private let local = AppSyncLocal()
     private var data: Saved?
     private var engine: SyncEngine?
-    private lazy var live = CloudLive(api: api) { [weak self] in self?.catchUp() }
+    private lazy var live = CloudLive(
+        api: api,
+        news: { [weak self] in self?.catchUp() },
+        check: { [weak self] in self?.checkSoon() }
+    )
     private var running: Task<Void, Error>?
     private var runs = 0
     private var notice: Task<Void, Never>?
@@ -57,6 +64,7 @@ final class Cloud: ObservableObject {
     private var loaded = false
     private var lastTry = Date.distantPast
     private var lastSent = Date.distantPast
+    private var lastNoted = Date.distantPast
 
     private let file: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("cloud.json")
@@ -197,6 +205,7 @@ final class Cloud: ObservableObject {
         shown = true
         loadSaved()
         if engine != nil, data?.ended == false { live.start() }
+        if data?.ended == true || Date().timeIntervalSince(lastNoted) > Self.noteEvery { checkSoon() }
         poll?.cancel()
         poll = Task {
             if Date().timeIntervalSince(lastTry) > 3 { try? await syncNow() }
@@ -255,12 +264,69 @@ final class Cloud: ObservableObject {
         } catch {
             guard data === d else { return }
             behind = true
-            d.ended = (error as? CloudError)?.code == "session_ended"
-            if d.ended { live.stop() }
-            save()
-            status = d.ended ? .ended : .offline
+            let e = error as? CloudError
+            if e?.code == "session_ended" {
+                hasEnded(d)
+            } else {
+                // The server takes nothing from a device that was signed out.
+                if e?.status == 403 { checkSoon() }
+                save()
+                status = .offline
+            }
             throw error
         }
+    }
+
+    /// The sign-in stopped working: the password was changed, or this device was signed out from another one.
+    private func hasEnded(_ d: Saved) {
+        d.ended = true
+        behind = true
+        live.stop()
+        save()
+        status = .ended
+        checkSoon()
+    }
+
+    // MARK: Devices
+
+    private func checkSoon() {
+        Task { await checkDevice() }
+    }
+
+    /// Puts this device in the account's list. If it was signed out from another one, the account's
+    /// playlists and history are removed from it, as if that was chosen here.
+    private func checkDevice() async {
+        guard let d = data else { return }
+        do {
+            if !d.ended {
+                lastNoted = Date()
+                let phone = UIDevice.current
+                let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+                let kind = phone.userInterfaceIdiom == .pad ? "tablet" : "phone"
+                let known = try await api.noteDevice(name: phone.name, kind: kind, version: version)
+                if known || data !== d { return }
+                hasEnded(d)
+            } else if try await api.signedOutElsewhere(d.login), data === d, d.ended {
+                forget(removeData: true)
+                Toast.shared.show(L("cloud_was_signed_out"))
+            }
+        } catch {
+            if data === d, !d.ended, (error as? CloudError)?.code == "session_ended" { hasEnded(d) }
+        }
+    }
+
+    /// Gets the list of devices; it stays as it was when that isn't possible.
+    func loadDevices() async {
+        guard let d = data else { return }
+        await checkDevice()
+        guard data === d, !d.ended, let list = try? await api.devices(), data === d else { return }
+        devices = list.isEmpty ? nil : list
+    }
+
+    /// Signs out one of the other devices, or all of them (nil).
+    func signOutDevice(_ id: String?) async throws {
+        try await api.signOutDevice(id)
+        await loadDevices()
     }
 
     // MARK: Signing in and out
@@ -292,6 +358,7 @@ final class Cloud: ObservableObject {
         running = nil
         use(d)
         save()
+        checkSoon()
         try? await syncNow()
     }
 
@@ -327,6 +394,7 @@ final class Cloud: ObservableObject {
         api.login = nil
         try? FileManager.default.removeItem(at: file)
         email = nil
+        devices = nil
         lastSync = nil
         status = .signedOut
         if removeData {

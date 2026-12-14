@@ -11,6 +11,8 @@ final class CloudLive {
     private let api: CloudAPI
     /// Connected (something may have been missed before), or another device saved something.
     private let news: () -> Void
+    /// A device was signed out, maybe this one.
+    private let check: () -> Void
     private let session = URLSession(configuration: .ephemeral)
     private var job: Task<Void, Never>?
     private var socket: URLSessionWebSocketTask?
@@ -20,9 +22,10 @@ final class CloudLive {
     /// Connected: changes elsewhere are heard at once.
     private(set) var on = false
 
-    init(api: CloudAPI, news: @escaping () -> Void) {
+    init(api: CloudAPI, news: @escaping () -> Void, check: @escaping () -> Void) {
         self.api = api
         self.news = news
+        self.check = check
     }
 
     func start() {
@@ -90,7 +93,12 @@ final class CloudLive {
                     on = true
                     news()
                 case "broadcast" where payload["event"] as? String == "changed":
-                    if (payload["payload"] as? JSONObject)?["from"] as? String != api.device { news() }
+                    let about = payload["payload"] as? JSONObject
+                    if about?["check"] as? Bool == true {
+                        check()
+                    } else if about?["from"] as? String != api.device {
+                        news()
+                    }
                 case "phx_close", "phx_error":
                     return joined
                 default:

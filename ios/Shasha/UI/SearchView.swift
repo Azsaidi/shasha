@@ -51,9 +51,9 @@ struct SearchView: View {
     private var recentSearches: some View {
         if !session.searches.isEmpty {
             HStack {
-                Text(L("recent_searches")).font(.headline)
+                Text(L("recent_searches")).font(.app(.headline))
                 Spacer()
-                Button(L("clear")) { session.clearSearches() }.font(.subheadline)
+                Button(L("clear")) { session.clearSearches() }.font(.app(.subheadline))
             }
             .padding(.horizontal, 16)
             ForEach(session.searches, id: \.self) { s in
@@ -82,7 +82,7 @@ struct SearchView: View {
     @ViewBuilder
     private var resultSections: some View {
         if let live = results[.live], !live.isEmpty {
-            Text(L("tab_live")).font(.title3.bold()).padding(.horizontal, 16)
+            Text(L("tab_live")).font(.app(.title3, .bold)).padding(.horizontal, 16)
             ForEach(Array(live.enumerated()), id: \.element.id) { i, item in
                 ChannelRow(item: item, favourite: session.isFavourite(item)) {
                     session.rememberSearch(query)
@@ -94,7 +94,7 @@ struct SearchView: View {
         }
         ForEach([ContentType.movie, .series], id: \.self) { type in
             if let items = results[type], !items.isEmpty {
-                Text(L(type.titleKey)).font(.title3.bold()).padding(.horizontal, 16).padding(.top, 8)
+                Text(L(type.titleKey)).font(.app(.title3, .bold)).padding(.horizontal, 16).padding(.top, 8)
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(alignment: .top, spacing: 12) {
                         ForEach(items) { item in

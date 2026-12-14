@@ -77,7 +77,7 @@ struct HomeView: View {
                 shelf(L("continue_watching")) {
                     ForEach(resume) { entry in
                         Button { Actions.play(entry) } label: {
-                            WideCard(title: entry.title, subtitle: entry.displaySubtitle, image: entry.image,
+                            WideCard(title: entry.title, subtitle: entry.displaySubtitle, timeLeft: entry.timeLeft, image: entry.image,
                                      progress: entry.progress, badge: entry.upNext ? L("up_next") : nil)
                                 .frame(width: 220)
                         }
@@ -200,10 +200,10 @@ struct ExpiryBanner: View {
             let text = date.formatted(.dateTime.day().month(.wide).year().locale(L10n.shared.locale))
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: days < 0 ? "exclamationmark.octagon.fill" : "clock.badge.exclamationmark")
-                    .font(.title3)
+                    .font(.app(.title3))
                     .foregroundStyle(days < 0 ? .red : .orange)
                 Text(days < 0 ? L("expired", text) : (days < 1 ? L("expires_today", text) : LP("expires_in", days, text)))
-                    .font(.subheadline)
+                    .font(.app(.subheadline))
                 Spacer(minLength: 0)
             }
             .padding(14)

@@ -68,16 +68,13 @@
 "never" = "Never";
 "connections_in_use" = "%1$@ of %2$@ in use";
 "hide_adult" = "Hide adult categories";
-"hide_adult_desc" = "Hides categories and titles marked adult, XXX or 18+.";
 "auto_pip" = "Picture-in-picture when leaving";
-"auto_pip_desc" = "Keep the video playing in a small window when you go to the home screen during playback.";
 "auto_trailers" = "Play trailers automatically";
-"auto_trailers_desc" = "The trailer starts without sound when you open a film or series that has one. Turn this off to show a Trailer button instead.";
 "trailer" = "Trailer";
 "trailer_sound" = "Turn on sound";
 "live_format" = "Live channel format";
 "format_auto" = "Auto";
-"live_format_hint" = "If channels won’t play or keep buffering, try switching between TS and HLS.";
+"live_format_hint" = "Channels won’t play or keep buffering? Try another format.";
 "language" = "Language";
 "lang_system" = "System default";
 "lang_en" = "English (UK)";
@@ -204,7 +201,6 @@
 "download_error" = "Couldn’t start the download";
 "season_all_downloaded" = "This season is already downloaded";
 "auto_refresh" = "Refresh lists automatically";
-"auto_refresh_desc" = "Downloads fresh channel, film and series lists in the background when they get old.";
 "refresh_off" = "Off";
 "refresh_3_days" = "Every 3 days";
 "refresh_week" = "Every week";
@@ -265,7 +261,6 @@
 "player_auto" = "Automatic";
 "player_apple" = "Apple player";
 "player_vlc" = "VLC";
-"player_hint" = "Automatic uses Apple’s player when it can and VLC for everything else. Apple’s player can’t play some films (like .mkv). Both support picture-in-picture.";
 "open_series" = "Go to series";
 "clarity_0" = "Sound: normal";
 "clarity_1" = "Sound: clearer";
@@ -284,22 +279,21 @@
 "sound_focus" = "Dialogue vs music";
 "sound_tame" = "Tame high notes";
 "sound_reset" = "Reset to Clearer";
-"sound_hint" = "Changes apply as you move them and are saved for this series, film or channel.";
+"sound_hint" = "Saved for this film, series or channel.";
 "sort_fav_newest" = "Recently favourited";
 "sort_fav_oldest" = "First favourited";
 "home_rows" = "Rows on Home";
-"home_rows_hint" = "Turn a row off to hide it. Drag to change the order.";
 "arrange_home_rows" = "Choose and arrange rows";
 "reset_order" = "Reset";
 "download_while_watching" = "Download while watching";
-"download_while_watching_desc" = "Keep downloads going while you watch. If your plan allows one connection, the download stops while the video starts, then tries again; if your provider refuses, it waits until you stop watching. Turn this off if videos stop when a download runs.";
+"download_while_watching_desc" = "Turn this off if videos stop while something downloads.";
 "rotation_landscape" = "Landscape";
 "rotation_portrait" = "Portrait";
 "rotation_auto" = "Auto-rotate";
 
 /* Shasha account */
 "cloud_account" = "Shasha account";
-"cloud_intro" = "Optional. Sign in to have your playlists, favourites, watch history and settings on all your devices.";
+"cloud_intro" = "Keeps your playlists, favourites and history the same on all your devices.";
 "cloud_sign_in" = "Sign in";
 "cloud_sign_up" = "Create account";
 "cloud_have_account" = "I already have an account";
@@ -322,6 +316,19 @@
 "cloud_sign_out_body" = "Your account keeps everything. What should happen to the playlists, favourites and history on this device?";
 "cloud_keep_here" = "Keep on this device";
 "cloud_remove_here" = "Remove from this device";
+"cloud_devices" = "Devices";
+"cloud_this_device" = "This device";
+"cloud_device_seen" = "Last used %@";
+"cloud_device_android" = "Android device";
+"cloud_device_iphone" = "iPhone or iPad";
+"cloud_device_windows" = "Windows computer";
+"cloud_device_out" = "Sign out %@?";
+"cloud_device_out_body" = "It’s signed out straight away, and your playlists, favourites and history are removed from it. They stay in your account.";
+"cloud_device_out_old" = "It’s signed out straight away. It has an older version of Shasha, so the playlists already on it stay there.";
+"cloud_devices_out" = "Sign out all other devices";
+"cloud_devices_out_body" = "They’re signed out straight away, and your playlists, favourites and history are removed from them. Devices with an older version of Shasha keep the playlists already on them.";
+"cloud_device_done" = "Signed out";
+"cloud_was_signed_out" = "This device was signed out of your Shasha account";
 "cloud_delete" = "Delete Shasha account";
 "cloud_delete_body" = "Your Shasha account and everything stored in it will be deleted for good. What’s on this device stays.";
 "cloud_deleted" = "Your Shasha account was deleted";
@@ -346,6 +353,6 @@
 "hidden_from_home" = "%1$@ is hidden from Home. Bring it back in Settings.";
 "shown_on_home" = "%1$@ is back on Home";
 "hidden_titles" = "Hidden from Home";
-"hide_hint" = "To hide one film, series or channel from Home, press and hold it.";
+"hide_hint" = "To hide something from Home, press and hold it.";
 "settings_playback" = "Playback";
 "settings_library" = "Channels, films & series";

@@ -241,7 +241,7 @@ struct BrowserView: View {
                     showCategories = true
                 } label: {
                     Label(L("categories"), systemImage: "line.3.horizontal.decrease.circle")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.app(.subheadline, .semibold))
                         .padding(.horizontal, 12)
                         .frame(height: 36)
                         .background(Theme.cardHigh, in: Capsule())
@@ -260,7 +260,7 @@ struct BrowserView: View {
     private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.subheadline)
+                .font(.app(.subheadline))
                 .lineLimit(1)
                 .padding(.horizontal, 12)
                 .frame(height: 36)
@@ -285,9 +285,9 @@ private struct LoadingList: View {
             Banners()
             Spacer()
             ProgressView().controlSize(.large)
-            Text(L("loading_x", L(type.nounKey))).font(.headline)
+            Text(L("loading_x", L(type.nounKey))).font(.app(.headline))
             if let bytes = progress.bytes[type], bytes > 0 {
-                Text(L("downloaded_mb", megabytes(bytes))).font(.caption).foregroundStyle(.secondary)
+                Text(L("downloaded_mb", megabytes(bytes))).font(.app(.caption)).foregroundStyle(.secondary)
             }
             Spacer()
         }
@@ -309,7 +309,7 @@ struct ChannelRow: View {
                         .overlay { CachedImage(url: item.icon, contentMode: .fit, placeholder: "tv").padding(6) }
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                     Text(item.name)
-                        .font(.body.weight(.medium))
+                        .font(.app(.body, .medium))
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
@@ -370,7 +370,7 @@ struct CategoryPicker: View {
             HStack {
                 Text(title).foregroundStyle(.primary)
                 Spacer()
-                Text("\(count)").foregroundStyle(.secondary).font(.caption)
+                Text("\(count)").foregroundStyle(.secondary).font(.app(.caption))
                 if isSelected { Image(systemName: "checkmark").foregroundStyle(Theme.accent) }
             }
         }

@@ -186,6 +186,31 @@ public sealed class SyncLocal : ISyncLocal
         Session.DataSynced(localId, data);
     }
 
+    public string? OpenAccount => Session.Account?.Id;
+
+    public void Merge(Account keep, Account other, string rid, IReadOnlySet<string> take, IReadOnlySet<string> drop, SyncState state)
+    {
+        Applying = true;
+        try
+        {
+            AccountData mine = Store.LoadAccountData(keep.Id), theirs = Store.LoadAccountData(other.Id);
+            IEnumerable<T> Both<T>(List<T> a, List<T> b, Func<T, string> id) =>
+                a.Where(x => !take.Contains(id(x)) && !drop.Contains(id(x))).Concat(b.Where(x => take.Contains(id(x))));
+            List<StreamItem> Newest(List<StreamItem> a, List<StreamItem> b, Func<StreamItem, string> id) =>
+                Both(a, b, id).OrderByDescending(f => state.Rows.TryGetValue(id(f), out var row) ? row.At : 0).ToList();
+            mine.Favourites = Newest(mine.Favourites, theirs.Favourites, f => FavId(rid, f));
+            mine.Hidden = Newest(mine.Hidden, theirs.Hidden, f => HideId(rid, f));
+            mine.History = Session.Trimmed(Both(mine.History, theirs.History, h => HistId(rid, h)).OrderByDescending(h => h.UpdatedAt).ToList());
+            Store.SaveAccountData(keep.Id, mine);
+            Session.DataSynced(keep.Id, mine);
+            Downloads.AccountMerged(other.Id, keep.Id);
+            Store.Upsert(keep);
+            Store.Remove(other);
+            Session.AccountEdited(keep, null);
+        }
+        finally { Applying = false; }
+    }
+
     /// <summary>"MOVIE:123" → its two parts.</summary>
     static bool Split<T>(string id, string prefix, out T kind, out string streamId) where T : struct, Enum
     {

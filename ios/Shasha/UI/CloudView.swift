@@ -26,9 +26,9 @@ struct CloudView: View {
             Section {
                 VStack(alignment: .leading, spacing: 10) {
                     AppLogo(size: 72)
-                    Text(L("cloud_account")).font(.largeTitle.bold())
+                    Text(L("cloud_account")).font(.app(.largeTitle, .bold))
                     Text(note ?? L(mode == .forgot ? "cloud_forgot_body" : "cloud_intro"))
-                        .font(.subheadline)
+                        .font(.app(.subheadline))
                         .foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 8)
@@ -189,12 +189,14 @@ struct ProfileView: View {
                             .listRowBackground(Color.clear)
                     }
                     CloudSettingsSection()
+                    CloudDevicesSection()
                 }
                 .labelStyle(RowLabelStyle())
                 .scrollContentBackground(.hidden)
                 .screenBackground()
                 .navigationTitle(L("cloud_account"))
                 .navigationBarTitleDisplayMode(.inline)
+                .task { await Cloud.shared.loadDevices() }
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) { Button(L("done")) { dismiss() } }
                 }
@@ -302,6 +304,97 @@ struct CloudSettingsSection: View {
             do {
                 try await cloud.deleteAccount()
                 Toast.shared.show(L("cloud_deleted"))
+            } catch {
+                Toast.shared.show(Cloud.friendly(error))
+            }
+        }
+    }
+}
+
+/// Everywhere the account is signed in; another device can be signed out from here.
+struct CloudDevicesSection: View {
+    @ObservedObject private var cloud = Cloud.shared
+    @ObservedObject private var l10n = L10n.shared
+    @State private var leaving: CloudDevice?
+    @State private var leavingAll = false
+
+    var body: some View {
+        if cloud.email != nil, cloud.status != .ended {
+            Section {
+                ForEach(cloud.devices ?? []) { row($0) }
+                if (cloud.devices ?? []).filter({ !$0.isThis }).count > 1 {
+                    Button(role: .destructive) { leavingAll = true } label: {
+                        Label(L("cloud_devices_out"), systemImage: "arrow.forward.circle").labelStyle(RowLabelStyle(tint: .red))
+                    }
+                    .confirmationDialog(L("cloud_devices_out"), isPresented: $leavingAll, titleVisibility: .visible) {
+                        Button(L("cloud_sign_out"), role: .destructive) { signOut(nil) }
+                    } message: {
+                        Text(L("cloud_devices_out_body"))
+                    }
+                }
+            } header: {
+                if cloud.devices != nil { Text(L("cloud_devices")) }
+            }
+        }
+    }
+
+    @ViewBuilder private func row(_ device: CloudDevice) -> some View {
+        HStack {
+            Label {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name(device))
+                    Text(device.isThis ? L("cloud_this_device") : L("cloud_device_seen", seen(device)))
+                        .font(.app(.caption))
+                        .foregroundStyle(device.isThis ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                }
+            } icon: {
+                Image(systemName: symbol(device))
+            }
+            Spacer()
+            if !device.isThis {
+                Button(L("cloud_sign_out")) { leaving = device }
+                    .buttonStyle(.borderless)
+                    .font(.app(.subheadline))
+                    .confirmationDialog(
+                        L("cloud_device_out", name(device)),
+                        isPresented: Binding(get: { leaving == device }, set: { if !$0 { leaving = nil } }),
+                        titleVisibility: .visible
+                    ) {
+                        Button(L("cloud_sign_out"), role: .destructive) { signOut(device.id) }
+                    } message: {
+                        Text(L(device.version == nil ? "cloud_device_out_old" : "cloud_device_out_body"))
+                    }
+            }
+        }
+    }
+
+    private func seen(_ device: CloudDevice) -> String {
+        device.seenAt.formatted(.dateTime.day().month().hour().minute().locale(l10n.locale))
+    }
+
+    private func symbol(_ device: CloudDevice) -> String {
+        switch device.kind {
+        case "tv": return "tv"
+        case "tablet": return "ipad"
+        case "computer": return "desktopcomputer"
+        default: return "iphone"
+        }
+    }
+
+    private func name(_ device: CloudDevice) -> String {
+        if let name = device.name { return name }
+        switch device.kind {
+        case "android": return L("cloud_device_android")
+        case "computer": return L("cloud_device_windows")
+        default: return L("cloud_device_iphone")
+        }
+    }
+
+    private func signOut(_ id: String?) {
+        Task {
+            do {
+                try await cloud.signOutDevice(id)
+                Toast.shared.show(L("cloud_device_done"))
             } catch {
                 Toast.shared.show(Cloud.friendly(error))
             }

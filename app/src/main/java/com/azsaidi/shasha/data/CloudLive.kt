@@ -23,8 +23,9 @@ import java.util.concurrent.TimeUnit
  * something changed; a sync then reads it. Keeps trying to connect until stopped. Main thread only.
  *
  * [news]: connected (something may have been missed before), or another device saved something.
+ * [check]: a device was signed out, maybe this one.
  */
-class CloudLive(private val api: CloudApi, private val scope: CoroutineScope, private val news: () -> Unit) {
+class CloudLive(private val api: CloudApi, private val scope: CoroutineScope, private val check: () -> Unit, private val news: () -> Unit) {
     private val client by lazy {
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
@@ -147,9 +148,10 @@ class CloudLive(private val api: CloudApi, private val scope: CoroutineScope, pr
                             if (payload.optString("status") != "ok") throw IOException("refused ${payload.opt("response")}")
                             joined()
                         }
-                        "broadcast" -> if (payload.optString("event") == "changed" &&
-                            payload.optJSONObject("payload")?.optString("from") != api.device
-                        ) news()
+                        "broadcast" -> if (payload.optString("event") == "changed") {
+                            val message = payload.optJSONObject("payload")
+                            if (message?.optBoolean("check") == true) check() else if (message?.optString("from") != api.device) news()
+                        }
                         "phx_close", "phx_error" -> throw IOException("channel closed")
                     }
                 }

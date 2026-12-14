@@ -16,6 +16,7 @@ struct ShashaApp: App {
                 .id(l10n.language)
                 .preferredColorScheme(.dark)
                 .tint(Theme.accent)
+                .font(.app(.body))
         }
     }
 }
@@ -29,6 +30,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // Keep sound playing with the silent switch on, and allow picture-in-picture.
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
+        AppFont.useInBars()
         _ = Connectivity.shared
         _ = Downloads.shared
         return true
@@ -49,10 +51,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 }
 
 enum Theme {
-    static let accent = Color(red: 0x38 / 255, green: 0xBD / 255, blue: 0xF8 / 255)
-    static let background = Color(red: 0x0B / 255, green: 0x13 / 255, blue: 0x20 / 255)
-    static let card = Color(red: 0x15 / 255, green: 0x22 / 255, blue: 0x36 / 255)
-    static let cardHigh = Color(red: 0x1E / 255, green: 0x2E / 255, blue: 0x46 / 255)
+    static let accent = Color(red: 0xD5 / 255, green: 0xD8 / 255, blue: 0xDC / 255)
+    /// A switch that is on: its white knob has to show.
+    static let on = Color(red: 0x8B / 255, green: 0x91 / 255, blue: 0x98 / 255)
+    static let background = Color(red: 0x11 / 255, green: 0x12 / 255, blue: 0x14 / 255)
+    static let card = Color(red: 0x1A / 255, green: 0x1C / 255, blue: 0x1E / 255)
+    static let cardHigh = Color(red: 0x2B / 255, green: 0x2E / 255, blue: 0x32 / 255)
 }
 
 /// Which tab is showing, so banners and buttons can switch tabs.

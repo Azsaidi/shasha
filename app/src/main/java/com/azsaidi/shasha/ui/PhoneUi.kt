@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -66,6 +68,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
@@ -101,7 +107,7 @@ import com.azsaidi.shasha.data.Session
 /*
  * The phone and tablet layout, the same as on the iPhone: round buttons along the top, a large
  * title that shrinks as the page scrolls, and a floating glass tab bar the page scrolls behind.
- * (TVs keep their side menu, see HomeScreen.)
+ * TVs have the same tabs in the same glass, down the side.
  */
 
 /** Room the last item of a page needs so it can scroll clear of the floating tab bar (0 on TV). */
@@ -359,6 +365,70 @@ private fun FloatingTabBar(tab: HomeTab, onTab: (HomeTab) -> Unit, backdrop: Bac
     }
 }
 
+/**
+ * TV: the tabs and Settings down the side. The one the remote is on is filled in, so nothing is drawn
+ * over its icon. [current] goes to the chosen tab; [page] is what's beside the menu.
+ */
+@Composable
+internal fun SideMenu(tab: HomeTab, onTab: (HomeTab) -> Unit, current: FocusRequester, page: FocusRequester, modifier: Modifier) {
+    val tabs = HomeTab.tv
+    val labels = tabs.map { stringResource(it.label) }
+    val accent = MaterialTheme.colorScheme.primary
+    val plain = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
+    val width = 80.dp
+    val shape = RoundedCornerShape(26.dp)
+    val style = fitAll(labels, MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp), width - 10.dp)
+    Column(modifier.fillMaxHeight().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        AppLogo(Modifier.size(44.dp))
+        Spacer(Modifier.weight(1f))
+        Column(
+            Modifier
+                .clip(RoundedCornerShape(32.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .background(GlassLight)
+                .border(1.dp, GlassEdge, RoundedCornerShape(32.dp))
+                .padding(6.dp)
+                .selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            tabs.forEachIndexed { i, t ->
+                val selected = t == tab
+                var focused by remember { mutableStateOf(false) }
+                val fill by animateColorAsState(
+                    if (focused) MaterialTheme.colorScheme.onBackground else accent.copy(alpha = if (selected) 0.20f else 0f),
+                    label = "fill",
+                )
+                val color = if (focused) MaterialTheme.colorScheme.background else if (selected) accent else plain
+                Column(
+                    Modifier
+                        .width(width)
+                        .then(if (selected) Modifier.focusRequester(current) else Modifier)
+                        // Into the page (towards the content, on either side in Arabic).
+                        .focusProperties { end = page }
+                        .onFocusChanged { focused = it.isFocused }
+                        .clip(shape)
+                        .background(fill)
+                        .selectable(
+                            selected = selected,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            role = Role.Tab,
+                        ) { onTab(t) }
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(t.icon, contentDescription = null, modifier = Modifier.size(26.dp), tint = color)
+                    Spacer(Modifier.height(3.dp))
+                    Text(labels[i], style = style, color = color, maxLines = 1, softWrap = false)
+                }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        // As tall as the logo, so the menu is in the middle.
+        Spacer(Modifier.height(44.dp))
+    }
+}
+
 /** [style], smaller if needed so every label fits in [width] (they all get the same size). */
 @Composable
 private fun fitAll(labels: List<String>, style: TextStyle, width: Dp): TextStyle {
@@ -374,37 +444,58 @@ private fun fitAll(labels: List<String>, style: TextStyle, width: Dp): TextStyle
 /** Favourites and Downloads on one page, as on the iPhone. */
 @Composable
 internal fun LibraryTab(showsDownloads: Boolean, onShowDownloads: (Boolean) -> Unit, favourites: @Composable () -> Unit) {
-    val accent = MaterialTheme.colorScheme.primary
+    if (rememberIsTv()) {
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                LibrarySwitch(showsDownloads, onShowDownloads, Modifier.width(340.dp))
+                Spacer(Modifier.weight(1f))
+                ProfileButton()
+            }
+            Box(Modifier.weight(1f)) { if (showsDownloads) DownloadsTab() else favourites() }
+        }
+        return
+    }
     Column(Modifier.fillMaxSize()) {
-        Row(
+        LibrarySwitch(
+            showsDownloads,
+            onShowDownloads,
             Modifier
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 8.dp)
-                .fillMaxWidth()
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .border(1.dp, GlassEdge, CircleShape)
-                .padding(4.dp)
-                .selectableGroup(),
-        ) {
-            for (downloads in listOf(false, true)) {
-                val selected = downloads == showsDownloads
-                Text(
-                    stringResource(if (downloads) R.string.tab_downloads else R.string.tab_favourites),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(CircleShape)
-                        .background(if (selected) accent.copy(alpha = 0.20f) else Color.Transparent)
-                        .selectable(selected = selected, role = Role.Tab) { onShowDownloads(downloads) }
-                        .padding(vertical = 9.dp),
-                )
-            }
-        }
+                .fillMaxWidth(),
+        )
         Box(Modifier.weight(1f)) { if (showsDownloads) DownloadsTab() else favourites() }
+    }
+}
+
+@Composable
+private fun LibrarySwitch(showsDownloads: Boolean, onShowDownloads: (Boolean) -> Unit, modifier: Modifier) {
+    val accent = MaterialTheme.colorScheme.primary
+    Row(
+        modifier
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(1.dp, GlassEdge, CircleShape)
+            .padding(4.dp)
+            .selectableGroup(),
+    ) {
+        for (downloads in listOf(false, true)) {
+            val selected = downloads == showsDownloads
+            Text(
+                stringResource(if (downloads) R.string.tab_downloads else R.string.tab_favourites),
+                style = MaterialTheme.typography.labelLarge,
+                color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRing(CircleShape)
+                    .clip(CircleShape)
+                    .background(if (selected) accent.copy(alpha = 0.20f) else Color.Transparent)
+                    .selectable(selected = selected, role = Role.Tab) { onShowDownloads(downloads) }
+                    .padding(vertical = 9.dp),
+            )
+        }
     }
 }
 

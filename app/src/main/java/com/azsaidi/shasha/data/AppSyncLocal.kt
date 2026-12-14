@@ -151,6 +151,27 @@ internal class AppSyncLocal : SyncLocal {
         }
     }
 
+    override fun openAccount(): String? = Session.account?.id ?: Store.lastAccountId
+
+    override fun merge(keep: Account, other: Account, rid: String, take: Set<String>, drop: Set<String>, state: SyncState) {
+        applying = true
+        try {
+            fun <T> both(mine: List<T>, theirs: List<T>, id: (T) -> String) =
+                mine.filter { id(it) !in take && id(it) !in drop } + theirs.filter { id(it) in take }
+            fun newest(list: List<StreamItem>, id: (StreamItem) -> String) = list.sortedByDescending { state.rows[id(it)]?.at ?: 0L }
+            Session.favoritesSynced(keep.id, newest(both(Store.favorites(keep.id), Store.favorites(other.id)) { favId(rid, it) }) { favId(rid, it) })
+            Session.hiddenSynced(keep.id, newest(both(Store.hidden(keep.id), Store.hidden(other.id)) { hideId(rid, it) }) { hideId(rid, it) })
+            Session.historySynced(keep.id, both(Store.history(keep.id), Store.history(other.id)) { histId(rid, it) }.sortedByDescending { it.updatedAt })
+            Downloads.accountMerged(other.id, keep.id)
+            Store.addAccount(keep)
+            Store.removeAccount(other.id)
+            Session.accountEdited(keep, null)
+            Cloud.playlistsChanged()
+        } finally {
+            applying = false
+        }
+    }
+
     /** A favourite or a title hidden from Home. */
     private fun title(r: CloudRow, prefix: String): StreamItem? {
         val d = r.data

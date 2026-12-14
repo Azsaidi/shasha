@@ -32,6 +32,9 @@ data class CloudLogin(val userId: String, val email: String, val accessToken: St
     }
 }
 
+/** A device signed in to the account. One with an older Shasha has no name. [kind]: "tv", "phone", "tablet", "computer" or "android". */
+class CloudDevice(val id: String, val name: String?, val kind: String, val version: String?, val seenAt: Long, val isThis: Boolean)
+
 /** [code] is the server's error code, e.g. "invalid_credentials". */
 class CloudException(val code: String, val status: Int, message: String? = null) : Exception(message ?: code)
 
@@ -57,7 +60,7 @@ class CloudApi(private val onLoginChanged: (CloudLogin) -> Unit) : SyncServer {
     private var clockOffset = 0L
     val now: Long get() = System.currentTimeMillis() + clockOffset
 
-    /** The answer's JSON: an object, an array, or null when it's empty. */
+    /** The answer's JSON: an object, an array, a yes or no, or null when it's empty. */
     private suspend fun send(method: String, path: String, body: Any? = null, token: String? = null, prefer: String? = null): Any? =
         withContext(Dispatchers.IO) {
             val request = Request.Builder().url(CloudConfig.URL + path).header("apikey", CloudConfig.KEY).header("x-shasha-device", device)
@@ -76,6 +79,7 @@ class CloudApi(private val onLoginChanged: (CloudLogin) -> Unit) : SyncServer {
                     when {
                         text.startsWith("{") -> JSONObject(text)
                         text.startsWith("[") -> JSONArray(text)
+                        text == "true" || text == "false" -> text == "true"
                         else -> null
                     }
                 }.getOrNull()
@@ -135,6 +139,36 @@ class CloudApi(private val onLoginChanged: (CloudLogin) -> Unit) : SyncServer {
     /** Deletes the account and everything in it. */
     suspend fun deleteAccount() {
         authorized { send("POST", "/rest/v1/rpc/delete_my_account", JSONObject(), it) }
+    }
+
+    /** Puts this device's name on its sign-in. False when it was signed out from another device. */
+    suspend fun noteDevice(name: String, kind: String, version: String): Boolean {
+        val body = JSONObject().put("p_name", name).put("p_kind", kind).put("p_version", version)
+        return authorized { send("POST", "/rest/v1/rpc/note_device", body, it) } != false
+    }
+
+    /** Everywhere the account is signed in, this device first. */
+    suspend fun devices(): List<CloudDevice> {
+        val list = authorized { send("POST", "/rest/v1/rpc/my_devices", JSONObject(), it) } as? JSONArray ?: return emptyList()
+        return (0 until list.length()).map { i ->
+            val o = list.getJSONObject(i)
+            fun text(key: String) = if (o.isNull(key)) null else o.optString(key).ifBlank { null }
+            CloudDevice(o.getString("id"), text("name"), o.optString("kind"), text("version"), CloudTime.parse(o.getString("seen_at")), o.optBoolean("this_one"))
+        }
+    }
+
+    /** Signs out one of the account's other devices, or all of them (null). */
+    suspend fun signOutDevice(id: String?) {
+        authorized { send("POST", "/rest/v1/rpc/sign_out_device", JSONObject().put("p_id", id ?: JSONObject.NULL), it) }
+    }
+
+    /** Whether [login] ended because it was signed out from another device. */
+    suspend fun signedOutElsewhere(login: CloudLogin): Boolean {
+        val session = runCatching {
+            val part = login.accessToken.split('.')[1]
+            JSONObject(String(android.util.Base64.decode(part, android.util.Base64.URL_SAFE))).getString("session_id")
+        }.getOrNull() ?: return false
+        return send("POST", "/rest/v1/rpc/device_signed_out", JSONObject().put("p_session", session)) == true
     }
 
     /** Runs a request with a valid sign-in, renewing it when it ran out. */

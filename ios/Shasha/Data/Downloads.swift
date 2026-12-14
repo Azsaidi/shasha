@@ -205,6 +205,13 @@ final class Downloads: NSObject, ObservableObject {
         return DownloadStatus(state: .queued, bytes: part, total: item.total)
     }
 
+    /// Two playlists turned out to be the same one: what came from the first is the second's now.
+    func accountMerged(from: String, to: String) {
+        guard items.contains(where: { $0.accountId == from }) else { return }
+        for i in items.indices where items[i].accountId == from { items[i].accountId = to }
+        save()
+    }
+
     private func save() {
         let list = items
         let url = listFile

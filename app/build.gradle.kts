@@ -4,7 +4,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+// The number of commits: the same for Android and Windows built from the same one.
+val buildNumber = System.getenv("BUILD")?.toIntOrNull() ?: 1
 
 android {
     namespace = "com.azsaidi.shasha"
@@ -15,7 +16,7 @@ android {
         minSdk = 24
         targetSdk = 34
         versionCode = buildNumber
-        versionName = "1.0.$buildNumber"
+        versionName = "1.1.0.$buildNumber"
     }
 
     // Fixed key kept in this private repo so every new build installs over the old one.

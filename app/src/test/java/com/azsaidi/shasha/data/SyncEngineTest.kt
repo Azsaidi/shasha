@@ -131,6 +131,24 @@ class SyncEngineTest {
             rows.filter { it.id.startsWith("setting:") && (updated || "unknown" !in it.id) }.forEach { settings[it.id.removePrefix("setting:")] = it.data!!.getString("value") }
         }
 
+        var open: String? = null
+
+        override fun openAccount() = open
+
+        override fun merge(keep: Account, other: Account, rid: String, take: Set<String>, drop: Set<String>, state: SyncState) {
+            val h = history.getValue(keep.id)
+            val f = favourites.getValue(keep.id)
+            (take + drop).forEach {
+                h.remove(it.removePrefix("hist:$rid:"))
+                f.remove(it.removePrefix("fav:$rid:"))
+            }
+            history.getValue(other.id).forEach { (k, d) -> if ("hist:$rid:$k" in take) h[k] = d }
+            favourites.getValue(other.id).forEach { if ("fav:$rid:$it" in take) f.add(it) }
+            f.sortByDescending { state.rows["fav:$rid:$it"]?.at ?: 0 }
+            accounts[accounts.indexOfFirst { it.id == keep.id }] = keep
+            remove(other)
+        }
+
         override suspend fun pull(since: String?, limit: Int): List<CloudRow> {
             check(online) { "offline" }
             return server.pull(since, limit)
@@ -221,6 +239,46 @@ class SyncEngineTest {
     }
 
     @Test
+    fun `the same login typed in two ways becomes one playlist with everything in it`() {
+        for (openOnTv in listOf("http://x", "http://x:80")) {
+            val server = Server()
+            val phone = Device(server)
+            val tv = Device(server)
+            val old = Device(server)
+            // As the apps before this left it: the account has both, each device uses one of them.
+            val p80 = phone.add("http://x:80"); phone.add("http://x/", "other")
+            phone.sync(); tv.sync(); old.sync()
+            fun Device.of(s: String) = accounts.first { it.server.trimEnd('/') == s }
+            tv.open = tv.of(openOnTv).id
+            tv.watch(tv.of("http://x"), "EPISODE:5", 1776); tv.favourites.getValue(tv.of("http://x").id).add("LIVE:1")
+            tv.watch(tv.of("http://x"), "EPISODE:4", 462); tv.change(); tv.sync()
+            phone.watch(p80, "EPISODE:5", 3000); phone.watch(p80, "EPISODE:6", 0); phone.change(); phone.sync()
+            old.online = false
+            old.watch(old.of("http://x"), "MOVIE:9", 9); old.change()
+            assertEquals("different passwords stay apart", 2, phone.accounts.size)
+
+            listOf(phone, tv, old).forEach { d -> d.accounts.replaceAll { it.copy(password = "p") }; d.change() }
+            phone.sync()
+            assertEquals(1, phone.accounts.size)
+            tv.sync(); phone.sync()
+            assertEquals("the open one stays open", tv.open, tv.accounts.single().id)
+            assertEquals(phone.dump(), tv.dump())
+            val h = tv.history.getValue(tv.open!!)
+            assertEquals(listOf(462, 3000, 0), listOf("EPISODE:4", "EPISODE:5", "EPISODE:6").map { h.getValue(it).getInt("pos") })
+            assertEquals(listOf("LIVE:1"), phone.favourites.getValue(phone.accounts.single().id))
+
+            // One that was offline brings what it had.
+            old.online = true; old.sync(); phone.sync(); tv.sync()
+            assertEquals(9, phone.history.getValue(phone.accounts.single().id).getValue("MOVIE:9").getInt("pos"))
+            assertEquals(phone.dump(), old.dump()); assertEquals(phone.dump(), tv.dump())
+            val sent = server.pushed
+            listOf(phone, tv, old, phone).forEach { it.restart(); it.sync() }
+            assertEquals("and then it's quiet", sent, server.pushed)
+            assertEquals(1, server.rows.values.count { it.id.startsWith("profile:") && !it.deleted })
+        }
+    }
+
+    @Test
     fun `rows an older app didn't know arrive once it's updated`() {
         val server = Server()
         val a = Device(server).apply { updated = true }
@@ -244,7 +302,7 @@ class SyncEngineTest {
                 clock += rnd.nextLong(1, 5000)
                 val acc = x.accounts.randomOrNull(rnd)
                 when (rnd.nextInt(12)) {
-                    0 -> "http://s${rnd.nextInt(3)}".let { s -> if (x.accounts.none { it.server == s }) x.add(s) }
+                    0 -> "http://s${rnd.nextInt(3)}${listOf("", ":80", "/").random(rnd)}".let { s -> if (x.accounts.none { it.server == s }) x.open = x.add(s).id }
                     1 -> if (acc != null && rnd.nextInt(4) == 0) x.remove(acc)
                     2, 3, 4 -> if (acc != null) x.watch(acc, "MOVIE:${rnd.nextInt(6)}", rnd.nextInt(1000))
                     5 -> if (acc != null) x.history.getValue(acc.id).remove("MOVIE:${rnd.nextInt(6)}")
@@ -261,6 +319,7 @@ class SyncEngineTest {
             repeat(4) { devices.forEach { it.sync() } }
             assertEquals("seed $seed", devices[0].dump(false), devices[1].dump(false))
             assertEquals("seed $seed", devices[1].dump(false), devices[2].dump(false))
+            assertEquals("seed $seed", devices[0].accounts.size, devices[0].accounts.distinctBy(SyncEngine::loginOf).size)
         }
     }
 
@@ -268,6 +327,10 @@ class SyncEngineTest {
     fun `ids and times match the other apps`() {
         // The same values are checked in the iPhone test.
         assertEquals(PROFILE_ID, SyncEngine.profileId("HTTP://Example.com:8080", "Joe"))
+        assertEquals("example.com", SyncEngine.place(" HTTP://Example.com:80/ "))
+        assertEquals("example.com/a", SyncEngine.place("https://example.com:443/a"))
+        assertEquals("example.com:8080", SyncEngine.place("http://example.com:8080"))
+        assertEquals("example.com:443", SyncEngine.place("http://example.com:443"))
         assertEquals(1_800_000_000_123L, CloudTime.parse("2027-01-15T08:00:00.123456+00:00"))
         assertEquals(1_800_000_000_100L, CloudTime.parse("2027-01-15T08:00:00.1+00:00"))
         assertEquals(1_800_000_000_000L, CloudTime.parse("2027-01-15T08:00:00+00:00"))

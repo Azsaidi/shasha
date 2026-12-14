@@ -15,6 +15,17 @@ struct CloudLogin: Codable {
     var expiresAt: Date
 }
 
+/// A device signed in to the account. One with an older Shasha has no name.
+struct CloudDevice: Identifiable, Equatable {
+    let id: String
+    let name: String?
+    /// "tv", "phone", "tablet", "computer" or "android".
+    let kind: String
+    let version: String?
+    let seenAt: Date
+    let isThis: Bool
+}
+
 /// `code` is the server's error code, e.g. "invalid_credentials".
 struct CloudError: Error {
     let code: String
@@ -51,7 +62,7 @@ final class CloudAPI: SyncServer {
         return f
     }()
 
-    /// The answer's JSON: an object, an array, or nil when it's empty.
+    /// The answer's JSON: an object, an array, a yes or no, or nil when it's empty.
     @discardableResult
     private func send(_ method: String, _ path: String, _ body: Any? = nil, token: String? = nil, prefer: String? = nil) async throws -> Any? {
         guard let url = URL(string: CloudConfig.url + path) else { throw CloudError(code: "unexpected", status: 0) }
@@ -72,7 +83,7 @@ final class CloudAPI: SyncServer {
             let offset = Int64(date.timeIntervalSinceNow * 1000)
             clockOffset = abs(offset) < 3000 ? 0 : offset
         }
-        let json = try? JSONSerialization.jsonObject(with: data)
+        let json = try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)
         if (200..<300).contains(http.statusCode) { return json }
         let o = json as? JSONObject ?? [:]
         func first(_ keys: [String]) -> String? {
@@ -132,6 +143,48 @@ final class CloudAPI: SyncServer {
     /// Deletes the account and everything in it.
     func deleteAccount() async throws {
         try await authorized("POST", "/rest/v1/rpc/delete_my_account", JSONObject())
+    }
+
+    /// Puts this device's name on its sign-in. False when it was signed out from another device.
+    func noteDevice(name: String, kind: String, version: String) async throws -> Bool {
+        let body: JSONObject = ["p_name": name, "p_kind": kind, "p_version": version]
+        return try await authorized("POST", "/rest/v1/rpc/note_device", body) as? Bool ?? true
+    }
+
+    /// Everywhere the account is signed in, this device first.
+    func devices() async throws -> [CloudDevice] {
+        let json = try await authorized("POST", "/rest/v1/rpc/my_devices", JSONObject())
+        return (json as? [JSONObject] ?? []).compactMap { o in
+            guard let id = o["id"] as? String else { return nil }
+            let seen = (o["seen_at"] as? String).map(CloudTime.parse) ?? 0
+            return CloudDevice(
+                id: id,
+                name: o["name"] as? String,
+                kind: o["kind"] as? String ?? "",
+                version: o["version"] as? String,
+                seenAt: Date(timeIntervalSince1970: Double(seen) / 1000),
+                isThis: o["this_one"] as? Bool ?? false
+            )
+        }
+    }
+
+    /// Signs out one of the account's other devices, or all of them (nil).
+    func signOutDevice(_ id: String?) async throws {
+        let body: JSONObject = ["p_id": id ?? NSNull()]
+        try await authorized("POST", "/rest/v1/rpc/sign_out_device", body)
+    }
+
+    /// Whether this sign-in ended because it was signed out from another device.
+    func signedOutElsewhere(_ login: CloudLogin) async throws -> Bool {
+        let parts = login.accessToken.split(separator: ".")
+        guard parts.count > 1 else { return false }
+        var part = parts[1].replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        part += String(repeating: "=", count: (4 - part.count % 4) % 4)
+        guard let content = Data(base64Encoded: part),
+              let claims = try? JSONSerialization.jsonObject(with: content) as? JSONObject,
+              let id = claims["session_id"] as? String else { return false }
+        let body: JSONObject = ["p_session": id]
+        return try await send("POST", "/rest/v1/rpc/device_signed_out", body) as? Bool ?? false
     }
 
     /// Sends a request with a valid sign-in, renewing it when it ran out.

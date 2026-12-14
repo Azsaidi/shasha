@@ -132,6 +132,18 @@ public static class Downloads
 
     static void Notify() => Changed?.Invoke();
 
+    /// <summary>Two playlists turned out to be the same one: what came from the first is the second's now.</summary>
+    public static void AccountMerged(string from, string to)
+    {
+        var any = false;
+        foreach (var item in Items.Where(i => i.AccountId == from))
+        {
+            item.AccountId = to;
+            any = true;
+        }
+        if (any) Save();
+    }
+
     public static DownloadItem? Find(WatchKind kind, string id) => Items.FirstOrDefault(i => i.Key == WatchEntry.KeyOf(kind, id));
     public static DownloadStatus? StatusOf(DownloadItem item) => Status.GetValueOrDefault(item.Key);
     public static bool IsDownloaded(WatchKind kind, string id) => Status.GetValueOrDefault(WatchEntry.KeyOf(kind, id))?.State == DownloadState.Done;

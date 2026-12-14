@@ -53,3 +53,18 @@ Leaving one device and going on with another has to work at once:
 - The first sync on a device merges both sides. For playlists and settings the account's copy wins.
 - A row an app doesn't know is left alone, and forgotten. So **when an app learns a new kind of row, its `FORMAT`
   (in the sync engine) goes up**: the first sync after the update then reads everything once more.
+- **The same IPTV login is one playlist**, also when its server was typed in two ways (with or without `http://`,
+  a final `/` or the usual port). Two of them in an account become one (`mergeSame`): everything goes to the lowest
+  rid, the newest of each row wins and keeps its time, and the other rid's rows are deleted. What's open stays open.
+  A device that still has the deleted one moves its own data over the same way (`followMerged`).
+
+## Devices
+
+- Every sign-in is a session on the server (`devices.sql`). The apps put their device's name on it (`note_device`,
+  when they open and every 30 minutes), and the account page lists them (`my_devices`) and signs one or all others
+  out (`sign_out_device`).
+- A signed-out device can't read or write rows from that moment. It's told by `{"check": true}` on the live channel,
+  or finds out by itself the next time it opens. `device_signed_out` tells it that this was done from another device:
+  then it removes the account's playlists, favourites and history from itself. When a sign-in ended for another
+  reason (a new password), everything stays and the app asks to sign in again.
+- Without `devices.sql` on the server the apps work as usual and show no list.

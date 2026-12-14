@@ -1,6 +1,7 @@
 package com.azsaidi.shasha.ui
 
 import android.content.Context
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -205,7 +206,7 @@ fun DownloadsTab() {
         .map { list -> list.sortedWith(compareBy({ it.season }, { it.episode })) }
         .sortedByDescending { list -> list.maxOf { it.addedAt } }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp + LocalTabBarRoom.current)) {
+    LazyColumn(Modifier.fillMaxSize().pageTop().focusGroup(), contentPadding = PaddingValues(bottom = 24.dp + LocalTabBarRoom.current)) {
         item(key = "storage") {
             Text(
                 stringResource(R.string.storage_line, formatBytes(used), formatBytes(free)),
@@ -276,7 +277,7 @@ private fun DownloadRow(context: Context, item: DownloadItem, title: String, sub
         modifier = Modifier
             .focusRequester(rowFocus)
             .focusProperties { end = deleteFocus }
-            .focusRing(RoundedCornerShape(10.dp))
+            .focusRing(RoundedCornerShape(10.dp), inside = true)
             .clip(RoundedCornerShape(10.dp))
             .pressable(onClick = open, onLongClick = { showDownloadMenu(context, item) }),
     )

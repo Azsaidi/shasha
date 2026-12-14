@@ -561,7 +561,7 @@ private fun EpisodeRow(
         modifier = modifier
             .focusRequester(rowFocus)
             .focusProperties { end = downloadFocus }
-            .focusRing(RoundedCornerShape(10.dp))
+            .focusRing(RoundedCornerShape(10.dp), inside = true)
             .clip(RoundedCornerShape(10.dp))
             .pressable(onClick = onClick, onLongClick = onLongClick),
     )

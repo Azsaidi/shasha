@@ -2,14 +2,18 @@ package com.azsaidi.shasha.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.azsaidi.shasha.R
+import com.azsaidi.shasha.ui.isTelevision
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -37,7 +41,8 @@ object Cloud {
 
     /** While watching, the place is sent this often. Pausing or leaving sends it at once. */
     private const val BETWEEN = 15_000L
-    private const val NEVER = -1_000_000L
+    private const val NEVER = -100_000_000L
+    private const val NOTE_EVERY = 30 * 60_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private lateinit var prefs: SharedPreferences
@@ -60,7 +65,7 @@ object Cloud {
     private var data: Data? = null
     private var engine: SyncEngine? = null
     private var running: Deferred<Unit>? = null
-    private val live = CloudLive(api, scope) { catchUp() }
+    private val live = CloudLive(api, scope, check = { scope.launch { checkDevice() } }) { catchUp() }
     private var notice: Job? = null
     private var soon: Job? = null
     private var soonDue = 0L
@@ -73,6 +78,8 @@ object Cloud {
     private var lastTry = NEVER
     private var lastOk = NEVER
     private var lastSent = NEVER
+    private var lastNoted = NEVER
+    private lateinit var app: Context
     private val clock get() = SystemClock.elapsedRealtime()
 
     var status by mutableStateOf(CloudStatus.SIGNED_OUT)
@@ -82,6 +89,10 @@ object Cloud {
 
     /** When everything was last the same here and in the account (Unix ms, 0 = never). */
     var lastSync by mutableLongStateOf(0L)
+        private set
+
+    /** Everywhere the account is signed in, this device first; null until [loadDevices] got them. */
+    var devices by mutableStateOf<List<CloudDevice>?>(null)
         private set
 
     /** Bumped when playlists came, changed or went because of the account. */
@@ -94,6 +105,7 @@ object Cloud {
     }
 
     fun init(context: Context) {
+        app = context.applicationContext
         prefs = context.getSharedPreferences("cloud", Context.MODE_PRIVATE)
         Store.listen(listener)
         val saved = prefs.getString("data", null) ?: return
@@ -205,6 +217,7 @@ object Cloud {
         if (engine != null && data?.ended == false) live.start()
         poll?.cancel()
         poll = scope.launch {
+            if (clock - lastNoted > NOTE_EVERY || data?.ended == true) launch { checkDevice() }
             if (clock - lastTry > 3_000) syncQuietly()
             while (true) {
                 delay(WHEN_NOT)
@@ -265,12 +278,79 @@ object Cloud {
         } catch (e: Exception) {
             if (data !== d) return
             behind = true
-            d.ended = (e as? CloudException)?.code == "session_ended"
-            if (d.ended) live.stop()
-            save()
-            status = if (d.ended) CloudStatus.ENDED else CloudStatus.OFFLINE
+            if ((e as? CloudException)?.code == "session_ended") {
+                ended(d)
+            } else {
+                // The server takes nothing from a device that was signed out.
+                if ((e as? CloudException)?.status == 403) scope.launch { checkDevice() }
+                save()
+                status = CloudStatus.OFFLINE
+            }
             throw e
         }
+    }
+
+    /** The sign-in stopped working: the password was changed, or this device was signed out from another one. */
+    private fun ended(d: Data) {
+        d.ended = true
+        behind = true
+        live.stop()
+        save()
+        status = CloudStatus.ENDED
+        scope.launch { checkDevice() }
+    }
+
+    // ---------------------------------------------------------------- devices
+
+    /**
+     * Puts this device in the account's list. If it was signed out from another one, the account's playlists
+     * and history are removed from it, as if that was chosen here.
+     */
+    private suspend fun checkDevice() {
+        val d = data ?: return
+        try {
+            if (!d.ended) {
+                val kind = when {
+                    app.isTelevision() -> "tv"
+                    app.resources.configuration.smallestScreenWidthDp >= 600 -> "tablet"
+                    else -> "phone"
+                }
+                val name = Settings.Global.getString(app.contentResolver, "device_name")?.ifBlank { null } ?: Build.MODEL
+                val known = api.noteDevice(name, kind, Updater.currentVersion)
+                lastNoted = clock
+                if (known || data !== d) return
+                ended(d)
+            } else if (api.signedOutElsewhere(d.login) && data === d && d.ended) {
+                forget(true)
+                Toast.makeText(app, app.getString(R.string.cloud_was_signed_out), Toast.LENGTH_LONG).show()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (data === d && !d.ended && (e as? CloudException)?.code == "session_ended") ended(d)
+            Log.i("Shasha", "device: ${e.message}")
+        }
+    }
+
+    /** Gets the list of devices; it stays as it was when that isn't possible. */
+    suspend fun loadDevices() {
+        val d = data ?: return
+        try {
+            checkDevice()
+            if (data !== d || d.ended) return
+            val list = api.devices()
+            if (data === d) devices = list.ifEmpty { null }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.i("Shasha", "devices: ${e.message}")
+        }
+    }
+
+    /** Signs out one of the other devices, or all of them (null). */
+    suspend fun signOutDevice(id: String?) {
+        api.signOutDevice(id)
+        loadDevices()
     }
 
     // ---------------------------------------------------------------- signing in and out
@@ -296,6 +376,8 @@ object Cloud {
         running = null
         use(d)
         save()
+        lastNoted = NEVER
+        scope.launch { checkDevice() }
         syncQuietly()
     }
 
@@ -324,6 +406,8 @@ object Cloud {
         api.login = null
         prefs.edit().clear().apply()
         email = null
+        devices = null
+        lastNoted = NEVER
         lastSync = 0L
         status = CloudStatus.SIGNED_OUT
         if (removeData) {

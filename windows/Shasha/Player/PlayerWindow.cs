@@ -223,7 +223,7 @@ public sealed class PlayerWindow : Window
         _epgNext.FlowDirection = L10n.Direction;
         _epg = new Border
         {
-            Child = epgStack, Background = new SolidColorBrush(Color.FromArgb(0xB0, 0x0B, 0x13, 0x20)), CornerRadius = new CornerRadius(10),
+            Child = epgStack, Background = new SolidColorBrush(Color.FromArgb(0xB0, 0x11, 0x12, 0x14)), CornerRadius = new CornerRadius(10),
             Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(20, 0, 20, 150), HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed, MaxWidth = 640,
         };
@@ -242,7 +242,7 @@ public sealed class PlayerWindow : Window
         upNextStack.Children.Add(upNextButtons);
         _upNext = new Border
         {
-            Child = upNextStack, Background = new SolidColorBrush(Color.FromArgb(0xE0, 0x15, 0x22, 0x36)), CornerRadius = new CornerRadius(14),
+            Child = upNextStack, Background = new SolidColorBrush(Color.FromArgb(0xE0, 0x1A, 0x1C, 0x1E)), CornerRadius = new CornerRadius(14),
             Padding = new Thickness(16), Margin = new Thickness(20, 0, 24, 150), HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed,
         };
@@ -267,7 +267,7 @@ public sealed class PlayerWindow : Window
         _toastText.FlowDirection = L10n.Direction;
         _toast = new Border
         {
-            Child = _toastText, Background = new SolidColorBrush(Color.FromArgb(0xD0, 0x1E, 0x2E, 0x46)), CornerRadius = new CornerRadius(12),
+            Child = _toastText, Background = new SolidColorBrush(Color.FromArgb(0xD0, 0x2B, 0x2E, 0x32)), CornerRadius = new CornerRadius(12),
             Padding = new Thickness(16, 10, 16, 10), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(0, 90, 0, 0), MaxWidth = 520, Visibility = Visibility.Collapsed, IsHitTestVisible = false,
         };
@@ -967,7 +967,7 @@ public sealed class PlayerWindow : Window
         {
             Child = new Border
             {
-                Child = panel, Background = new SolidColorBrush(Color.FromArgb(0xF2, 0x15, 0x22, 0x36)),
+                Child = panel, Background = new SolidColorBrush(Color.FromArgb(0xF2, 0x1A, 0x1C, 0x1E)),
                 CornerRadius = new CornerRadius(14), BorderBrush = new SolidColorBrush(Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF)),
                 BorderThickness = new Thickness(1),
             },

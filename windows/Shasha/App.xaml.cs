@@ -72,7 +72,7 @@ public partial class App : Application
             var hwnd = new WindowInteropHelper(window).Handle;
             var on = 1;
             DwmSetWindowAttribute(hwnd, 20, ref on, sizeof(int));
-            var caption = 0x0020130B; // the app background as COLORREF (0x00BBGGRR)
+            var caption = 0x00141211; // the app background as COLORREF (0x00BBGGRR)
             DwmSetWindowAttribute(hwnd, 35, ref caption, sizeof(int));
         };
         window.FlowDirection = L10n.Direction;
