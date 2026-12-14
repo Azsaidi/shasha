@@ -25,7 +25,7 @@ private struct DetailHeader: View {
             if width != .regular, trailer.playing {
                 TrailerVideo(state: trailer).padding(.horizontal, 16).padding(.top, 8)
             }
-            HStack(spacing: 16) {
+            HStack(alignment: .top, spacing: 16) {
                 CachedImage(url: image, placeholder: "film")
                     .frame(width: 120, height: 180)
                     .background(Theme.card)
@@ -40,6 +40,7 @@ private struct DetailHeader: View {
                             .lineLimit(2)
                     }
                 }
+                .padding(.top, 8)
                 Spacer(minLength: 0)
                 if width == .regular { TrailerVideo(state: trailer).frame(width: 340) }
             }
