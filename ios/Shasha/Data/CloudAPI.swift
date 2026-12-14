@@ -135,6 +135,31 @@ final class CloudAPI: SyncServer {
         return fresh
     }
 
+    /// A ticket that signs one TV in to this account, once.
+    func tvTicket() async throws -> String {
+        let json = try await authorized("POST", "/functions/v1/tv-sign-in", JSONObject())
+        guard let ticket = (json as? JSONObject)?["ticket"] as? String, !ticket.isEmpty else { throw CloudError(code: "unexpected", status: 200) }
+        return ticket
+    }
+
+    /// Checks the current password and sets a new one. The server then ends every other sign-in, this device's
+    /// old one too: it goes on with the one returned.
+    func changePassword(email: String, current: String, password: String) async throws -> CloudLogin {
+        let fresh: CloudLogin
+        do {
+            fresh = try await signIn(email: email, password: current)
+        } catch let e as CloudError where ["invalid_credentials", "invalid_grant"].contains(e.code) {
+            throw CloudError(code: "wrong_current", status: e.status, message: e.message)
+        }
+        do {
+            try await send("PUT", "/auth/v1/user", ["password": password, "current_password": current], token: fresh.accessToken)
+        } catch {
+            _ = try? await send("POST", "/auth/v1/logout?scope=local", token: fresh.accessToken)
+            throw error
+        }
+        return fresh
+    }
+
     func signOut() async throws {
         guard let login else { return }
         try await send("POST", "/auth/v1/logout?scope=local", token: login.accessToken)

@@ -66,8 +66,18 @@ fun ShashaNav() {
                 },
             )
         }
+        composable("cloudPassword") {
+            CloudScreen(signUp = false, changing = true, onBack = { nav.popBackStack() }, onDone = { nav.popBackStack() })
+        }
+        composable("cloudTv") {
+            TvScanScreen(onBack = { nav.popBackStack() })
+        }
         composable("profile") {
-            ProfileScreen(onBack = { nav.popBackStack() }, onCloud = { signUp -> nav.navigate("cloud/$signUp") })
+            ProfileScreen(
+                onBack = { nav.popBackStack() },
+                onCloud = { signUp -> nav.navigate("cloud/$signUp") },
+                onCloudPage = { route -> nav.navigate(route) },
+            )
         }
         composable("accounts") {
             AccountsScreen(
@@ -119,6 +129,7 @@ fun ShashaNav() {
                 onSwitchAccount = { nav.navigate("accounts") },
                 onEditAccount = { id -> nav.navigate("edit/$id") },
                 onCloud = { signUp -> nav.navigate("cloud/$signUp") },
+                onCloudPage = { route -> nav.navigate(route) },
                 onProfile = { nav.navigate(if (Cloud.email == null) "cloud/false" else "profile") },
                 onAccountRemoved = { resetTo(if (Store.accounts().isEmpty()) "login" else "accounts") },
             )

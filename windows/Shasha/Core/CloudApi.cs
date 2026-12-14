@@ -138,6 +138,27 @@ public sealed class CloudApi : ISyncServer
         return login;
     }
 
+    /// <summary>
+    /// Checks the current password and sets a new one. The server then ends every other sign-in, this computer's
+    /// old one too: it goes on with the one returned.
+    /// </summary>
+    public async Task<CloudLogin> ChangePassword(string email, string current, string password)
+    {
+        CloudLogin login;
+        try { login = await SignIn(email, current); }
+        catch (CloudException e) when (e.Code is "invalid_credentials" or "invalid_grant") { throw new CloudException("wrong_current", e.Status, e.Message); }
+        try
+        {
+            await Send(HttpMethod.Put, "/auth/v1/user", new JsonObject { ["password"] = password, ["current_password"] = current }, login.AccessToken);
+        }
+        catch
+        {
+            try { await Send(HttpMethod.Post, "/auth/v1/logout?scope=local", null, login.AccessToken); } catch { }
+            throw;
+        }
+        return login;
+    }
+
     public async Task SignOut()
     {
         if (Login is { } login) await Send(HttpMethod.Post, "/auth/v1/logout?scope=local", null, login.AccessToken);

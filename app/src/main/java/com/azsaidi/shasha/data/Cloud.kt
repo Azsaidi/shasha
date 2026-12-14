@@ -19,10 +19,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.io.IOException
@@ -302,6 +304,10 @@ object Cloud {
 
     // ---------------------------------------------------------------- devices
 
+    /** What its owner calls this device. */
+    val deviceName: String
+        get() = Settings.Global.getString(app.contentResolver, "device_name")?.ifBlank { null } ?: Build.MODEL
+
     /**
      * Puts this device in the account's list. If it was signed out from another one, the account's playlists
      * and history are removed from it, as if that was chosen here.
@@ -315,10 +321,11 @@ object Cloud {
                     app.resources.configuration.smallestScreenWidthDp >= 600 -> "tablet"
                     else -> "phone"
                 }
-                val name = Settings.Global.getString(app.contentResolver, "device_name")?.ifBlank { null } ?: Build.MODEL
-                val known = api.noteDevice(name, kind, Updater.currentVersion)
+                val login = d.login
+                val known = api.noteDevice(deviceName, kind, Updater.currentVersion)
                 lastNoted = clock
-                if (known || data !== d) return
+                // (The password may have been changed here meanwhile: that was about the old sign-in.)
+                if (known || data !== d || d.login !== login) return
                 ended(d)
             } else if (api.signedOutElsewhere(d.login) && data === d && d.ended) {
                 forget(true)
@@ -358,6 +365,15 @@ object Cloud {
     /** Signs in and brings this device's data and the account together. */
     suspend fun signIn(email: String, password: String) = begin(api.signIn(email, password))
 
+    /** On a TV: a signed-in phone scanned its code and sent this. */
+    suspend fun signInWithTicket(ticket: String) = withContext(NonCancellable) { begin(api.signInWithTicket(ticket)) }
+
+    /** On a phone: signs that TV in to this account. */
+    suspend fun signInTv(tv: TvSignIn.Tv) {
+        TvSignIn.send(tv, api.tvTicket())
+        loadDevices()
+    }
+
     /** Creates an account and puts this device's data in it. False when the email must be confirmed first. */
     suspend fun signUp(email: String, password: String): Boolean {
         begin(api.signUp(email, password) ?: return false)
@@ -366,7 +382,16 @@ object Cloud {
 
     suspend fun sendResetCode(email: String) = api.sendResetCode(email)
 
-    suspend fun resetPassword(email: String, code: String, password: String) = begin(api.resetPassword(email, code, password))
+    suspend fun resetPassword(email: String, code: String, password: String) =
+        withContext(NonCancellable) { begin(api.resetPassword(email, code, password)) }
+
+    /** This device stays signed in, the others have to sign in again. Goes on when the page is closed halfway. */
+    suspend fun changePassword(current: String, password: String) = withContext(NonCancellable) {
+        val login = api.changePassword(data?.login?.email ?: throw CloudException("signed_out", 401), current, password)
+        // (A sync that's under way may still end with the old sign-in.)
+        running?.takeIf { it.isActive }?.join()
+        begin(login)
+    }
 
     private suspend fun begin(login: CloudLogin) {
         // The same person again (the sign-in had ended): carry on, with the changes made meanwhile.
@@ -420,11 +445,14 @@ object Cloud {
 
     /** Plain-language message for an account error. */
     fun friendly(context: Context, e: Throwable): String = when {
+        e is TvSignIn.Problem -> e.text ?: context.getString(e.res)
         e is IOException -> context.getString(R.string.cloud_err_network)
         e !is CloudException -> context.getString(R.string.err_generic)
         else -> when (e.code) {
             "invalid_credentials", "invalid_grant" -> context.getString(R.string.cloud_err_credentials)
             "user_already_exists", "email_exists" -> context.getString(R.string.cloud_err_exists)
+            "wrong_current", "current_password_mismatch" -> context.getString(R.string.cloud_err_current)
+            "same_password" -> context.getString(R.string.cloud_err_same)
             "weak_password" -> context.getString(R.string.cloud_err_weak)
             "email_address_invalid", "validation_failed" -> context.getString(R.string.cloud_err_email)
             "email_not_confirmed" -> context.getString(R.string.cloud_err_confirm)

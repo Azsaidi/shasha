@@ -67,4 +67,10 @@ Leaving one device and going on with another has to work at once:
   or finds out by itself the next time it opens. `device_signed_out` tells it that this was done from another device:
   then it removes the account's playlists, favourites and history from itself. When a sign-in ended for another
   reason (a new password), everything stays and the app asks to sign in again.
+- Changing the password (account page) signs in with the current one, then sets the new one. The server ends every
+  other session, so that device goes on with the new sign-in and the others ask to sign in again.
+- **Signing a TV in from a phone**: the TV's sign-in page shows a QR code, the address of a page it serves on the local
+  network (`PhoneLogin.kt`). Shasha on a phone scans it, gets a one-time ticket for its own account from the Edge
+  Function `tv-sign-in`, and posts it to the TV (`ticket=…`), which trades it for a session of its own. The page's
+  `<meta name=shasha-tv>` has the TV's name; without it the TV's Shasha is too old.
 - Without `devices.sql` on the server the apps work as usual and show no list.

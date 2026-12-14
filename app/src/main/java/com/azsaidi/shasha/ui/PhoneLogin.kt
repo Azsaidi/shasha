@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.azsaidi.shasha.data.Account
 import com.azsaidi.shasha.data.AuthInfo
 import com.azsaidi.shasha.data.Cloud
+import com.azsaidi.shasha.data.TvSignIn
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
@@ -69,7 +70,7 @@ fun PhoneLoginPanel(onLoggedIn: (Account, AuthInfo) -> Unit, modifier: Modifier 
 @Composable
 fun PhoneCloudPanel(onSignedIn: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    PhonePanel(PhonePage.CLOUD, modifier) { form ->
+    PhonePanel(PhonePage.CLOUD, modifier, onSignedIn) { form ->
         val email = form.username.trim()
         when {
             '@' !in email || form.password.isEmpty() -> PhoneResult.Message(context.getString(R.string.cloud_err_fill))
@@ -93,6 +94,20 @@ fun PhoneCloudPanel(onSignedIn: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
+/** Signs this TV in with what a signed-in phone sent. */
+private suspend fun takeTicket(context: Context, ticket: String, onSignedIn: () -> Unit): PhoneResult = try {
+    if (withContext(Dispatchers.Main) { cloudSignedIn }) {
+        PhoneResult.Message(context.getString(R.string.cloud_tv_already))
+    } else {
+        withContext(Dispatchers.Main) { Cloud.signInWithTicket(ticket) }
+        PhoneResult.Done(onSignedIn)
+    }
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    PhoneResult.Message(Cloud.friendly(context, e))
+}
+
 private enum class PhonePage { PLAYLIST, CLOUD }
 
 private sealed interface PhoneResult {
@@ -105,18 +120,21 @@ private sealed interface PhoneResult {
 /**
  * TV sign-in from a phone: the TV runs a tiny web page on the local network and shows its address
  * as a QR code. The phone opens it, the person types their details comfortably, and the TV logs in.
+ * Shasha on a phone can scan the same code and send a ticket instead ([TvSignIn]): nothing to type then.
+ * It works on both pages; [onSignedIn] is for that.
  */
 @Composable
-private fun PhonePanel(page: PhonePage, modifier: Modifier, submit: suspend (LoginForm) -> PhoneResult) {
+private fun PhonePanel(page: PhonePage, modifier: Modifier, onSignedIn: () -> Unit = {}, submit: suspend (LoginForm) -> PhoneResult) {
     val context = LocalContext.current
     val latestSubmit by rememberUpdatedState(submit)
+    val latestSignedIn by rememberUpdatedState(onSignedIn)
     var address by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(Unit) {
         val server = PhoneLoginServer(context, page) { form ->
             withContext(Dispatchers.Main) { status = context.getString(R.string.phone_signing_in) }
-            when (val result = latestSubmit(form)) {
+            when (val result = if (form.ticket.isEmpty()) latestSubmit(form) else takeTicket(context, form.ticket, latestSignedIn)) {
                 is PhoneResult.Done -> {
                     withContext(Dispatchers.Main) {
                         status = context.getString(R.string.phone_signed_in)
@@ -170,6 +188,15 @@ private fun PhonePanel(page: PhonePage, modifier: Modifier, submit: suspend (Log
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 14.dp),
             )
+            if (page == PhonePage.CLOUD) {
+                Text(
+                    stringResource(R.string.cloud_tv_tip),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
         }
         status?.let {
             Text(
@@ -207,6 +234,7 @@ private data class LoginForm(
     val password: String = "",
     val server: String = "",
     val signUp: Boolean = false,
+    val ticket: String = "",
 )
 
 /** Minimal HTTP server for the phone sign-in page. [onSubmit] returns an error message, or null on success. */
@@ -273,9 +301,9 @@ private class PhoneLoginServer(
             }
 
             val out = c.getOutputStream()
-            fun respond(code: String, html: String) {
-                val body = html.toByteArray(Charsets.UTF_8)
-                val head = "HTTP/1.1 $code\r\nContent-Type: text/html; charset=utf-8\r\n" +
+            fun respond(code: String, text: String, type: String = "html") {
+                val body = text.toByteArray(Charsets.UTF_8)
+                val head = "HTTP/1.1 $code\r\nContent-Type: text/$type; charset=utf-8\r\n" +
                     "Content-Length: ${body.size}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
                 out.write(head.toByteArray(Charsets.ISO_8859_1))
                 out.write(body)
@@ -301,9 +329,12 @@ private class PhoneLoginServer(
                     password = fields["password"].orEmpty(),
                     server = fields["server"].orEmpty(),
                     signUp = fields["action"] == "signup",
+                    ticket = fields["ticket"].orEmpty(),
                 )
                 val error = runBlocking { onSubmit(form) }
-                if (error == null) {
+                if (form.ticket.isNotEmpty()) {
+                    respond(if (error == null) "200 OK" else "409 Conflict", error ?: "ok", type = "plain")
+                } else if (error == null) {
                     respond(
                         "200 OK",
                         page(
@@ -386,6 +417,7 @@ private class PhoneLoginServer(
     private fun page(title: String, body: String) = """
         <!doctype html><html dir="$direction"><head><meta charset=utf-8>
         <meta name=viewport content="width=device-width,initial-scale=1">
+        <meta name=${TvSignIn.MARK} content="${esc(Cloud.deviceName)}">
         <title>${esc(title)}</title>
         <style>
           body{margin:0;font-family:system-ui,-apple-system,Roboto,sans-serif;background:#111214;color:#f1f2f4}

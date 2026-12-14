@@ -258,8 +258,10 @@ public static class Cloud
             if (!data.Ended)
             {
                 _lastNoted = DateTime.UtcNow;
+                var login = data.Login;
                 if (await _api.NoteDevice(Environment.MachineName, "computer", Updater.CurrentVersion)) return;
-                if (_data == data) HasEnded(data);
+                // (The password may have been changed here meanwhile: that was about the old sign-in.)
+                if (_data == data && data.Login == login) HasEnded(data);
             }
             else if (await _api.SignedOutElsewhere(data.Login) && _data == data && data.Ended)
             {
@@ -314,6 +316,16 @@ public static class Cloud
 
     public static async Task ResetPassword(string email, string code, string password) =>
         await Begin(await _api!.ResetPassword(email, code, password));
+
+    /// <summary>This computer stays signed in, the other devices have to sign in again.</summary>
+    public static async Task ChangePassword(string current, string password)
+    {
+        var email = _data?.Login.Email ?? throw new CloudException("signed_out", 401);
+        var login = await _api!.ChangePassword(email, current, password);
+        // (A sync that's under way may still end with the old sign-in.)
+        if (_running is { IsCompleted: false } running) try { await running; } catch { }
+        await Begin(login);
+    }
 
     static async Task Begin(CloudLogin login)
     {
@@ -389,6 +401,8 @@ public static class Cloud
         {
             "invalid_credentials" or "invalid_grant" => L("cloud_err_credentials"),
             "user_already_exists" or "email_exists" => L("cloud_err_exists"),
+            "wrong_current" or "current_password_mismatch" => L("cloud_err_current"),
+            "same_password" => L("cloud_err_same"),
             "weak_password" => L("cloud_err_weak"),
             "email_address_invalid" or "validation_failed" => L("cloud_err_email"),
             "email_not_confirmed" => L("cloud_err_confirm"),

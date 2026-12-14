@@ -9,12 +9,14 @@ namespace Shasha.UI;
 /// <summary>Sign in to a Shasha account, create one, or choose a new password.</summary>
 public sealed class CloudForm : UserControl
 {
-    enum Mode { SignIn, SignUp, Forgot, Code }
+    enum Mode { SignIn, SignUp, Forgot, Code, Change }
 
     readonly Action _done;
     readonly Action? _back;
+    readonly bool _changing;
     readonly TextBox _email = Kit.Field(L("cloud_email"));
     readonly TextBox _code = Kit.Field(L("cloud_code"));
+    readonly PasswordBox _current = new();
     readonly PasswordBox _password = new();
     readonly TextBlock _error = Kit.Text("", wrap: true, color: Kit.Brush("Danger"));
     Button? _submit;
@@ -23,19 +25,21 @@ public sealed class CloudForm : UserControl
 
     /// <param name="done">Signed in, and this device's data and the account are together.</param>
     /// <param name="back">Shown as "Back" when there's no other way back.</param>
-    public CloudForm(bool signUp, Action done, Action? back = null)
+    /// <param name="changing">The signed-in account gets a new password.</param>
+    public CloudForm(bool signUp, Action done, Action? back = null, bool changing = false)
     {
+        _changing = changing;
         _done = done;
         _back = back;
         _email.Text = Cloud.Email ?? "";
-        foreach (var box in new Control[] { _email, _code, _password })
+        foreach (var box in new Control[] { _email, _code, _current, _password })
         {
             // These read left to right, in Arabic too.
             box.FlowDirection = FlowDirection.LeftToRight;
             box.KeyDown += (_, e) => { if (e.Key == Key.Enter) Submit(); };
         }
-        Show(signUp ? Mode.SignUp : Mode.SignIn);
-        Loaded += (_, _) => ((Control)(_email.Text.Length == 0 ? _email : _password)).Focus();
+        Show(changing ? Mode.Change : signUp ? Mode.SignUp : Mode.SignIn);
+        Loaded += (_, _) => ((Control)(changing ? _current : _email.Text.Length == 0 ? _email : _password)).Focus();
     }
 
     static TextBlock Label(string text)
@@ -57,23 +61,38 @@ public sealed class CloudForm : UserControl
     {
         _mode = mode;
         // The boxes move to the new form.
-        foreach (var box in new FrameworkElement[] { _email, _code, _password, _error }) (box.Parent as Panel)?.Children.Remove(box);
+        foreach (var box in new FrameworkElement[] { _email, _code, _current, _password, _error }) (box.Parent as Panel)?.Children.Remove(box);
         _error.Visibility = Visibility.Collapsed;
-        _email.IsEnabled = mode != Mode.Code;
+        _email.IsEnabled = mode != Mode.Code && !_changing;
 
         var form = Kit.Column(10);
         void Add(UIElement e) => form.Children.Add(Spaced(e));
         var logo = Kit.Logo(56);
         logo.HorizontalAlignment = HorizontalAlignment.Left;
         Add(logo);
-        Add(Kit.Text(mode is Mode.SignIn or Mode.SignUp ? L("cloud_account") : L("cloud_forgot").TrimEnd('?', '؟'), "H2"));
-        Add(Kit.Text(message ?? (mode == Mode.Forgot ? L("cloud_forgot_body") : L("cloud_intro")), "Caption", wrap: true));
+        Add(Kit.Text(mode switch
+        {
+            Mode.SignIn or Mode.SignUp => L("cloud_account"),
+            Mode.Change => L("cloud_change_password"),
+            _ => L("cloud_forgot").TrimEnd('?', '؟'),
+        }, "H2"));
+        Add(Kit.Text(message ?? L(mode switch
+        {
+            Mode.Forgot => "cloud_forgot_body",
+            Mode.Change => "cloud_change_body",
+            _ => "cloud_intro",
+        }), "Caption", wrap: true));
         Add(Label(L("cloud_email")));
         Add(_email);
         if (mode == Mode.Code)
         {
             Add(Label(L("cloud_code")));
             Add(_code);
+        }
+        if (mode == Mode.Change)
+        {
+            Add(Label(L("cloud_current_password")));
+            Add(_current);
         }
         if (mode != Mode.Forgot)
         {
@@ -97,7 +116,8 @@ public sealed class CloudForm : UserControl
             Link(L("cloud_sign_up"), () => Show(Mode.SignUp));
             Link(L("cloud_forgot"), () => Show(Mode.Forgot));
         }
-        else Link(L("cloud_have_account"), () => Show(Mode.SignIn));
+        else if (mode == Mode.Change) Link(L("cloud_forgot"), () => Show(Mode.Forgot));
+        else if (!_changing) Link(L("cloud_have_account"), () => Show(Mode.SignIn));
         if (_back != null) Link(L("back"), _back);
         Add(links);
         if (mode == Mode.SignUp) Add(Kit.Text(L("cloud_privacy"), "Caption", wrap: true));
@@ -117,6 +137,9 @@ public sealed class CloudForm : UserControl
         _error.Visibility = Visibility.Collapsed;
         var email = _email.Text.Trim();
         var password = _password.Password;
+        if (_mode == Mode.Change && _current.Password.Length == 0) { ShowError(L("cloud_err_current")); return; }
+        if (_changing && _mode != Mode.Forgot && password.Length < 8) { ShowError(L("cloud_err_weak")); return; }
+        if (_mode == Mode.Change && password == _current.Password) { ShowError(L("cloud_err_same")); return; }
         var missing = !email.Contains('@') || (_mode != Mode.Forgot && password.Length == 0) || (_mode == Mode.Code && _code.Text.Trim().Length == 0);
         if (missing) { ShowError(_mode == Mode.Forgot ? L("cloud_err_email") : _mode == Mode.Code ? L("cloud_err_code") : L("cloud_err_fill")); return; }
         if (_mode is Mode.SignUp or Mode.Code && password.Length < 8) { ShowError(L("cloud_err_weak")); return; }
@@ -141,6 +164,10 @@ public sealed class CloudForm : UserControl
                     _password.Clear();
                     Show(Mode.Code, L("cloud_code_sent", email));
                     break;
+                case Mode.Change:
+                    await Cloud.ChangePassword(_current.Password, password);
+                    Finish();
+                    break;
                 default:
                     await Cloud.ResetPassword(email, _code.Text.Trim(), password);
                     Finish();
@@ -159,7 +186,8 @@ public sealed class CloudForm : UserControl
     void Finish()
     {
         _password.Clear();
-        Toast.Show(L("cloud_signed_in"));
+        _current.Clear();
+        Toast.Show(L(_changing ? "cloud_password_changed" : "cloud_signed_in"));
         _done();
     }
 
@@ -173,16 +201,19 @@ public sealed class CloudForm : UserControl
 /// <summary>The account form as a page, opened from Settings.</summary>
 public sealed class CloudPage : Page
 {
-    public CloudPage(bool signUp)
+    readonly bool _changing;
+
+    public CloudPage(bool signUp, bool changing = false)
     {
-        var form = new CloudForm(signUp, () => MainWindow.Current?.Back())
+        _changing = changing;
+        var form = new CloudForm(signUp, () => MainWindow.Current?.Back(), changing: changing)
         {
             Width = 440, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 40, 0, 40),
         };
         Content = new ScrollViewer { Content = form, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
 
-    public override string Title => L("cloud_account");
+    public override string Title => L(_changing ? "cloud_change_password" : "cloud_account");
 }
 
 /// <summary>The Shasha account: who's signed in, syncing, signing out. In Settings and on its own page.</summary>
@@ -211,7 +242,8 @@ public sealed class CloudPanel : UserControl
             return;
         }
         _rows.Children.Add(SettingsPage.Info("\uE77B", L("cloud_email"), email));
-        if (Cloud.Status == CloudStatus.Ended)
+        var ended = Cloud.Status == CloudStatus.Ended;
+        if (ended)
             _rows.Children.Add(Kit.SettingRow("\uE7BA", L("cloud_sign_in"), L("cloud_ended"), () => MainWindow.Push(new CloudPage(false))));
         else
             _rows.Children.Add(Kit.SettingRow("\uE895", L("cloud_sync_now"), Cloud.Status switch
@@ -220,6 +252,8 @@ public sealed class CloudPanel : UserControl
                 CloudStatus.Offline => L("cloud_offline"),
                 _ => Cloud.LastSync is { } at ? L("cloud_synced", at.ToString("g", L10n.Culture)) : null,
             }, async () => { try { await Cloud.SyncNow(); } catch (Exception e) { Toast.Show(Cloud.Friendly(e)); } }));
+        if (!ended)
+            _rows.Children.Add(Kit.SettingRow("\uE8D7", L("cloud_change_password"), null, () => MainWindow.Push(new CloudPage(false, changing: true))));
         _rows.Children.Add(Kit.SettingRow("\uF3B1", L("cloud_sign_out"), null, () =>
         {
             var menu = Kit.Menu(
@@ -228,7 +262,7 @@ public sealed class CloudPanel : UserControl
             menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
             menu.IsOpen = true;
         }));
-        if (Cloud.Status == CloudStatus.Ended) return;
+        if (ended) return;
         var delete = Kit.SettingRow("\uE74D", L("cloud_delete"), null, async () =>
         {
             if (!Kit.Confirm(L("cloud_delete"), L("cloud_delete_body"), L("cloud_delete"), danger: true)) return;

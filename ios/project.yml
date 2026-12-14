@@ -50,6 +50,9 @@ targets:
         # NSAllowsArbitraryLoadsForMedia makes iOS ignore it and block http again.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
+        # Signing a TV in by scanning the code on it (the words are also in InfoPlist.strings).
+        NSCameraUsageDescription: To scan the code on a TV and sign it in.
+        NSLocalNetworkUsageDescription: To sign in a TV on the same Wi-Fi.
         # Keep playing in picture-in-picture and in the background.
         UIBackgroundModes: [audio]
         UISupportedInterfaceOrientations:

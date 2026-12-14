@@ -238,6 +238,7 @@ fun HomeScreen(
     onEditAccount: (String) -> Unit,
     onAccountRemoved: () -> Unit,
     onCloud: (signUp: Boolean) -> Unit,
+    onCloudPage: (route: String) -> Unit,
     onProfile: () -> Unit,
 ) = CompositionLocalProvider(LocalOpenProfile provides onProfile) {
     val context = LocalContext.current
@@ -340,7 +341,7 @@ fun HomeScreen(
                         HomeTab.LIVE -> ContentTab(ContentType.LIVE, open)
                         HomeTab.MOVIES -> ContentTab(ContentType.MOVIE, open)
                         HomeTab.SERIES -> ContentTab(ContentType.SERIES, open)
-                        HomeTab.SETTINGS -> SettingsTab(onSwitchAccount, onEditAccount, onAccountRemoved, onCloud)
+                        HomeTab.SETTINGS -> SettingsTab(onSwitchAccount, onEditAccount, onAccountRemoved, onCloud, onCloudPage)
                         HomeTab.LIBRARY -> LibraryTab(libraryDownloads, { libraryDownloads = it }) { FavouritesTab(open) }
                     }
                     }
@@ -355,7 +356,7 @@ fun HomeScreen(
             onTab = { tab = it },
             settingsOpen = showSettings,
             onSettings = { showSettings = it },
-            settings = { SettingsTab(onSwitchAccount, onEditAccount, onAccountRemoved, onCloud) },
+            settings = { SettingsTab(onSwitchAccount, onEditAccount, onAccountRemoved, onCloud, onCloudPage) },
             page = content,
         )
     } else {
@@ -1545,6 +1546,7 @@ private fun SettingsTab(
     onEditAccount: (String) -> Unit,
     onAccountRemoved: () -> Unit,
     onCloud: (signUp: Boolean) -> Unit,
+    onCloudPage: (route: String) -> Unit,
 ) {
     val context = LocalContext.current
     val account = Session.account
@@ -1580,7 +1582,7 @@ private fun SettingsTab(
         // (The remote comes in from the side menu to the first one.)
         Column(Modifier.fillMaxWidth().pageTop().focusGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SettingsHeader(stringResource(R.string.cloud_account))
-            CloudSettings(onCloud)
+            CloudSettings(onCloud, onCloudPage)
         }
 
         SettingsHeader(stringResource(R.string.settings_playlists))

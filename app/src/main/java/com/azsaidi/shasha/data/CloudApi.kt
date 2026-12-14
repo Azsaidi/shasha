@@ -132,6 +132,35 @@ class CloudApi(private val onLoginChanged: (CloudLogin) -> Unit) : SyncServer {
         return fresh
     }
 
+    /** A ticket that signs one TV in to this account, once. */
+    suspend fun tvTicket(): String =
+        (authorized { send("POST", "/functions/v1/tv-sign-in", JSONObject(), it) } as? JSONObject)?.optString("ticket")?.ifBlank { null }
+            ?: throw CloudException("unexpected", 200)
+
+    /** On the TV: trades the ticket from a phone for a sign-in of its own. */
+    suspend fun signInWithTicket(ticket: String): CloudLogin =
+        loginFrom(send("POST", "/auth/v1/verify", JSONObject().put("type", "magiclink").put("token_hash", ticket)), "")
+            ?: throw CloudException("unexpected", 200)
+
+    /**
+     * Checks the current password and sets a new one. The server then ends every other sign-in, this device's old
+     * one too: it goes on with the one returned.
+     */
+    suspend fun changePassword(email: String, current: String, password: String): CloudLogin {
+        val fresh = try {
+            signIn(email, current)
+        } catch (e: CloudException) {
+            throw if (e.code == "invalid_credentials" || e.code == "invalid_grant") CloudException("wrong_current", e.status, e.message) else e
+        }
+        try {
+            send("PUT", "/auth/v1/user", JSONObject().put("password", password).put("current_password", current), fresh.accessToken)
+        } catch (e: Exception) {
+            runCatching { send("POST", "/auth/v1/logout?scope=local", null, fresh.accessToken) }
+            throw e
+        }
+        return fresh
+    }
+
     suspend fun signOut() {
         login?.let { send("POST", "/auth/v1/logout?scope=local", null, it.accessToken) }
     }

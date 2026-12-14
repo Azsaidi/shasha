@@ -1,1 +1,3 @@
 "CFBundleDisplayName" = "شاشة";
+"NSCameraUsageDescription" = "لمسح الرمز على التلفاز وتسجيل الدخول فيه.";
+"NSLocalNetworkUsageDescription" = "لتسجيل الدخول في تلفاز على شبكة Wi-Fi نفسها.";

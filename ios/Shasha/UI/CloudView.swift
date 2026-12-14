@@ -2,11 +2,15 @@ import SwiftUI
 
 /// Sign in to a Shasha account, create one, or choose a new password.
 struct CloudView: View {
-    private enum Mode { case signIn, signUp, forgot, code }
-    private enum Field: Hashable { case email, code, password }
+    private enum Mode { case signIn, signUp, forgot, code, change }
+    private enum Field: Hashable { case email, code, current, password }
+
+    /// The signed-in account gets a new password.
+    private let changing: Bool
 
     @State private var mode: Mode
     @State private var email: String
+    @State private var current = ""
     @State private var password = ""
     @State private var code = ""
     @State private var showPassword = false
@@ -16,8 +20,9 @@ struct CloudView: View {
     @FocusState private var focus: Field?
     @Environment(\.dismiss) private var dismiss
 
-    init(signUp: Bool) {
-        _mode = State(initialValue: signUp ? .signUp : .signIn)
+    init(signUp: Bool, changing: Bool = false) {
+        self.changing = changing
+        _mode = State(initialValue: changing ? .change : signUp ? .signUp : .signIn)
         _email = State(initialValue: Cloud.shared.email ?? "")
     }
 
@@ -26,8 +31,8 @@ struct CloudView: View {
             Section {
                 VStack(alignment: .leading, spacing: 10) {
                     AppLogo(size: 72)
-                    Text(L("cloud_account")).font(.app(.largeTitle, .bold))
-                    Text(note ?? L(mode == .forgot ? "cloud_forgot_body" : "cloud_intro"))
+                    Text(L(changing ? "cloud_change_password" : "cloud_account")).font(.app(.largeTitle, .bold))
+                    Text(note ?? L(introKey))
                         .font(.app(.subheadline))
                         .foregroundStyle(.secondary)
                 }
@@ -44,15 +49,22 @@ struct CloudView: View {
                     .focused($focus, equals: .email)
                     .submitLabel(mode == .forgot ? .go : .next)
                     .onSubmit { if mode == .forgot { submit() } else { focus = .password } }
-                    .disabled(mode == .code)
-                    .foregroundStyle(mode == .code ? .secondary : .primary)
+                    .disabled(mode == .code || changing)
+                    .foregroundStyle(mode == .code || changing ? .secondary : .primary)
                 if mode == .code {
                     TextField(L("cloud_code"), text: $code)
                         .keyboardType(.numberPad)
                         .textContentType(.oneTimeCode)
                         .focused($focus, equals: .code)
                 }
-                if mode != .forgot { passwordField }
+                if mode == .change {
+                    passwordField(L("cloud_current_password"), $current, .password, .current)
+                }
+                if mode != .forgot {
+                    passwordField(
+                        L(mode == .signIn ? "password" : "cloud_new_password"), $password,
+                        mode == .signIn ? .password : .newPassword, .password)
+                }
             } footer: {
                 if mode == .signUp { Text(L("cloud_privacy")) }
             }
@@ -72,12 +84,16 @@ struct CloudView: View {
                 }
                 .disabled(busy)
             }
-            Section {
-                if mode == .signIn {
-                    Button(L("cloud_sign_up")) { show(.signUp) }
-                    Button(L("cloud_forgot")) { show(.forgot) }
-                } else {
-                    Button(L("cloud_have_account")) { show(.signIn) }
+            if mode == .change {
+                Section { Button(L("cloud_forgot")) { show(.forgot) } }
+            } else if !changing {
+                Section {
+                    if mode == .signIn {
+                        Button(L("cloud_sign_up")) { show(.signUp) }
+                        Button(L("cloud_forgot")) { show(.forgot) }
+                    } else {
+                        Button(L("cloud_have_account")) { show(.signIn) }
+                    }
                 }
             }
         }
@@ -92,27 +108,34 @@ struct CloudView: View {
         }
     }
 
+    private var introKey: String {
+        switch mode {
+        case .forgot: return "cloud_forgot_body"
+        case .change: return "cloud_change_body"
+        default: return "cloud_intro"
+        }
+    }
+
     private var buttonKey: String {
         switch mode {
         case .signIn: return "cloud_sign_in"
         case .signUp: return "cloud_sign_up"
         case .forgot: return "cloud_send_code"
-        case .code: return "cloud_set_password"
+        case .code, .change: return "cloud_set_password"
         }
     }
 
-    private var passwordField: some View {
-        let label = L(mode == .signIn ? "password" : "cloud_new_password")
-        return HStack {
+    private func passwordField(_ label: String, _ text: Binding<String>, _ type: UITextContentType, _ field: Field) -> some View {
+        HStack {
             Group {
-                if showPassword { TextField(label, text: $password) } else { SecureField(label, text: $password) }
+                if showPassword { TextField(label, text: text) } else { SecureField(label, text: text) }
             }
-            .textContentType(mode == .signIn ? .password : .newPassword)
+            .textContentType(type)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
-            .focused($focus, equals: .password)
-            .submitLabel(.go)
-            .onSubmit { submit() }
+            .focused($focus, equals: field)
+            .submitLabel(field == .current ? .next : .go)
+            .onSubmit { if field == .current { focus = .password } else { submit() } }
             Button { showPassword.toggle() } label: {
                 Image(systemName: showPassword ? "eye.slash" : "eye").foregroundStyle(.secondary)
             }
@@ -132,8 +155,10 @@ struct CloudView: View {
         if !address.contains("@") { return L(mode == .forgot ? "cloud_err_email" : "cloud_err_fill") }
         if mode == .forgot { return nil }
         if mode == .code && code.trimmingCharacters(in: .whitespaces).isEmpty { return L("cloud_err_code") }
-        if password.isEmpty { return L("cloud_err_fill") }
+        if mode == .change && current.isEmpty { return L("cloud_err_current") }
+        if password.isEmpty && !changing { return L("cloud_err_fill") }
         if mode != .signIn && password.count < 8 { return L("cloud_err_weak") }
+        if mode == .change && password == current { return L("cloud_err_same") }
         return nil
     }
 
@@ -163,8 +188,10 @@ struct CloudView: View {
                 case .code:
                     try await Cloud.shared.resetPassword(
                         email: address, code: code.trimmingCharacters(in: .whitespaces), password: password)
+                case .change:
+                    try await Cloud.shared.changePassword(current: current, password: password)
                 }
-                Toast.shared.show(L("cloud_signed_in"))
+                Toast.shared.show(L(changing ? "cloud_password_changed" : "cloud_signed_in"))
                 dismiss()
             } catch {
                 self.error = Cloud.friendly(error)
@@ -257,6 +284,10 @@ struct CloudSettingsSection: View {
                         }
                     } label: {
                         Label(L("cloud_sync_now"), systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    NavigationLink { TvScanView() } label: { Label(L("cloud_tv"), systemImage: "qrcode.viewfinder") }
+                    NavigationLink { CloudView(signUp: false, changing: true) } label: {
+                        Label(L("cloud_change_password"), systemImage: "key")
                     }
                 }
                 Button { signingOut = true } label: {

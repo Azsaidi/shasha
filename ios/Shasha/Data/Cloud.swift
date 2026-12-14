@@ -303,8 +303,10 @@ final class Cloud: ObservableObject {
                 let phone = UIDevice.current
                 let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
                 let kind = phone.userInterfaceIdiom == .pad ? "tablet" : "phone"
+                let token = d.login.refreshToken
                 let known = try await api.noteDevice(name: phone.name, kind: kind, version: version)
-                if known || data !== d { return }
+                // (The password may have been changed here meanwhile: that was about the old sign-in.)
+                if known || data !== d || d.login.refreshToken != token { return }
                 hasEnded(d)
             } else if try await api.signedOutElsewhere(d.login), data === d, d.ended {
                 forget(removeData: true)
@@ -329,6 +331,12 @@ final class Cloud: ObservableObject {
         await loadDevices()
     }
 
+    /// Signs that TV in to this account.
+    func signInTv(_ tv: TvSignIn.Tv) async throws {
+        try await TvSignIn.send(tv, ticket: try await api.tvTicket())
+        await loadDevices()
+    }
+
     // MARK: Signing in and out
 
     /// Signs in and brings this device's data and the account together.
@@ -347,6 +355,15 @@ final class Cloud: ObservableObject {
 
     func resetPassword(email: String, code: String, password: String) async throws {
         await begin(try await api.resetPassword(email: email, code: code, password: password))
+    }
+
+    /// This device stays signed in, the others have to sign in again.
+    func changePassword(current: String, password: String) async throws {
+        guard let email = data?.login.email else { throw CloudError(code: "signed_out", status: 401) }
+        let login = try await api.changePassword(email: email, current: current, password: password)
+        // (A sync that's under way may still end with the old sign-in.)
+        if let running { _ = try? await running.value }
+        await begin(login)
     }
 
     private func begin(_ login: CloudLogin) async {
@@ -407,11 +424,14 @@ final class Cloud: ObservableObject {
 
     /// Plain-language message for an account error.
     static func friendly(_ error: Error) -> String {
+        if let e = error as? TvSignIn.Problem { return e.text ?? L(e.key) }
         if error is URLError { return L("cloud_err_network") }
         guard let e = error as? CloudError else { return L("err_generic") }
         switch e.code {
         case "invalid_credentials", "invalid_grant": return L("cloud_err_credentials")
         case "user_already_exists", "email_exists": return L("cloud_err_exists")
+        case "wrong_current", "current_password_mismatch": return L("cloud_err_current")
+        case "same_password": return L("cloud_err_same")
         case "weak_password": return L("cloud_err_weak")
         case "email_address_invalid", "validation_failed": return L("cloud_err_email")
         case "email_not_confirmed": return L("cloud_err_confirm")

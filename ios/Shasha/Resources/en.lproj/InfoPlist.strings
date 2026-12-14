@@ -1,1 +1,3 @@
 "CFBundleDisplayName" = "Shasha";
+"NSCameraUsageDescription" = "To scan the code on a TV and sign it in.";
+"NSLocalNetworkUsageDescription" = "To sign in a TV on the same Wi-Fi.";
