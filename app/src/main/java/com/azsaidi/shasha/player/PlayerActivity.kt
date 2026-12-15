@@ -13,6 +13,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.Icon
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.StateListDrawable
 import android.os.Build
 import android.os.Bundle
@@ -476,7 +477,7 @@ class PlayerActivity : ComponentActivity() {
         val back = ImageButton(this).apply {
             setImageResource(R.drawable.ic_back)
             imageTintList = darkWhenFocused
-            background = buttonBackground(0x00FFFFFF, dp(22).toFloat())
+            background = buttonBackground(FILL)
             isFocusable = true
             contentDescription = getString(R.string.back)
             setOnClickListener { finish() }
@@ -555,7 +556,8 @@ class PlayerActivity : ComponentActivity() {
         }
 
         timeBar = playerView.findViewById(androidx.media3.ui.R.id.exo_progress)
-        if (isTv) highlightFocus(playerView)
+        // Every control gets the same rounded square as the buttons along the top.
+        styleControls(playerView)
 
         // Black curtain that fades away when a new episode starts, so the switch isn't abrupt.
         curtain = View(this).apply {
@@ -800,31 +802,29 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /**
-     * TV: the control the remote is on gets a solid blue disc with a white ring. The player's own
-     * highlight is a faint grey circle that's hard to see over a bright picture. The middle buttons
+     * The player's own controls get the same look as the buttons along the top: a faint rounded
+     * square, solid white with a dark icon when the remote is on it. On TV the middle buttons
      * also grow a little; the ones along the edge don't (they'd be cut off).
      */
-    private fun highlightFocus(view: View, zoom: Boolean = false) {
+    private fun styleControls(view: View, zoom: Boolean = false) {
         if (view is DefaultTimeBar) return
         if (view is ViewGroup) {
             val middle = zoom || view.id == androidx.media3.ui.R.id.exo_center_controls
-            for (i in 0 until view.childCount) highlightFocus(view.getChildAt(i), middle)
+            for (i in 0 until view.childCount) styleControls(view.getChildAt(i), middle)
             return
         }
         if (!view.isFocusable || !(view is android.widget.ImageView || view is android.widget.Button)) return
-        view.background = StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_focused), GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.WHITE)
-            })
-            addState(intArrayOf(android.R.attr.state_pressed), GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(0x66FFFFFF)
-            })
-            addState(intArrayOf(), GradientDrawable().apply { setColor(Color.TRANSPARENT) })
+        if (view is android.widget.ImageView) {
+            view.background = buttonBackground(FILL)
+            view.imageTintList = darkWhenFocused
+        } else {
+            // The 10-second buttons draw their arrow as the background, with the number on top:
+            // keep the arrow, over the square, coloured like the number.
+            val arrow = view.background?.mutate()?.also { it.setTintList(darkWhenFocused) }
+            view.background = if (arrow == null) buttonBackground(FILL) else LayerDrawable(arrayOf(buttonBackground(FILL), arrow))
+            (view as TextView).setTextColor(darkWhenFocused)
         }
-        if (view is android.widget.ImageView) view.imageTintList = darkWhenFocused else (view as TextView).setTextColor(darkWhenFocused)
-        if (zoom) view.setOnFocusChangeListener { v, focused ->
+        if (zoom && isTv) view.setOnFocusChangeListener { v, focused ->
             val scale = if (focused) 1.18f else 1f
             v.animate().scaleX(scale).scaleY(scale).setDuration(120).start()
         }
@@ -914,7 +914,7 @@ class PlayerActivity : ComponentActivity() {
     private fun setRoundLabel(button: ImageButton, label: String, active: Boolean) {
         button.contentDescription = label
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) button.tooltipText = label
-        button.background = buttonBackground(if (active) LIT else 0x33FFFFFF, dp(22).toFloat())
+        button.background = buttonBackground(if (active) LIT else FILL)
         button.imageTintList = if (active) android.content.res.ColorStateList.valueOf(DARK) else darkWhenFocused
     }
 
@@ -923,15 +923,15 @@ class PlayerActivity : ComponentActivity() {
         setTextColor(darkWhenFocused)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         setPadding(dp(14), dp(7), dp(14), dp(7))
-        background = buttonBackground(0x33FFFFFF, dp(18).toFloat())
+        background = buttonBackground(FILL)
         isFocusable = true
         setOnClickListener { onClick() }
     }
 
-    /** Normal fill; solid white with an outline when selected with the remote. */
-    private fun buttonBackground(fill: Int, radius: Float): StateListDrawable {
+    /** Every button in the player: a rounded square, solid white with an outline when selected with the remote. */
+    private fun buttonBackground(fill: Int): StateListDrawable {
         fun shape(color: Int, stroke: Boolean) = GradientDrawable().apply {
-            cornerRadius = radius
+            cornerRadius = dp(12).toFloat()
             setColor(color)
             if (stroke) setStroke(dp(2), LIT)
         }
@@ -993,7 +993,7 @@ class PlayerActivity : ComponentActivity() {
         fun refresh() {
             for ((view, preset) in presetViews) {
                 val on = preset == current
-                view.background = buttonBackground(if (on) LIT else 0x33FFFFFF, dp(18).toFloat())
+                view.background = buttonBackground(if (on) LIT else FILL)
                 if (on) view.setTextColor(DARK) else view.setTextColor(darkWhenFocused)
             }
             sliders.forEach { it() }
@@ -1636,6 +1636,9 @@ class PlayerActivity : ComponentActivity() {
     private companion object {
         /** A setting that's on, and progress. */
         val LIT = 0xFFD5D8DC.toInt()
+
+        /** A button's fill when it isn't selected. */
+        val FILL = 0x33FFFFFF
         /** Icons and text on it. */
         val DARK = 0xFF131416.toInt()
         const val ACTION_PIP = "com.azsaidi.shasha.PIP_CONTROL"
