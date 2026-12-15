@@ -556,8 +556,18 @@ class PlayerActivity : ComponentActivity() {
         }
 
         timeBar = playerView.findViewById(androidx.media3.ui.R.id.exo_progress)
-        // Every control gets the same rounded square as the buttons along the top.
+        // Every control gets the same circle as the buttons along the top.
         styleControls(playerView)
+        // Play/pause is normally bigger than the buttons beside it: the same size as them instead.
+        val previous = playerView.findViewById<View>(androidx.media3.ui.R.id.exo_prev)
+        playerView.findViewById<View>(androidx.media3.ui.R.id.exo_play_pause)?.let { play ->
+            if (previous == null) return@let
+            play.layoutParams = play.layoutParams.apply {
+                width = previous.layoutParams.width
+                height = previous.layoutParams.height
+            }
+            play.setPadding(previous.paddingLeft, previous.paddingTop, previous.paddingRight, previous.paddingBottom)
+        }
 
         // Black curtain that fades away when a new episode starts, so the switch isn't abrupt.
         curtain = View(this).apply {
@@ -802,8 +812,8 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /**
-     * The player's own controls get the same look as the buttons along the top: a faint rounded
-     * square, solid white with a dark icon when the remote is on it. On TV the middle buttons
+     * The player's own controls get the same look as the buttons along the top: a faint circle,
+     * solid white with a dark icon when the remote is on it. On TV the middle buttons
      * also grow a little; the ones along the edge don't (they'd be cut off).
      */
     private fun styleControls(view: View, zoom: Boolean = false) {
@@ -819,7 +829,7 @@ class PlayerActivity : ComponentActivity() {
             view.imageTintList = darkWhenFocused
         } else {
             // The 10-second buttons draw their arrow as the background, with the number on top:
-            // keep the arrow, over the square, coloured like the number.
+            // keep the arrow, over the circle, coloured like the number.
             val arrow = view.background?.mutate()?.also { it.setTintList(darkWhenFocused) }
             view.background = if (arrow == null) buttonBackground(FILL) else LayerDrawable(arrayOf(buttonBackground(FILL), arrow))
             (view as TextView).setTextColor(darkWhenFocused)
@@ -928,10 +938,11 @@ class PlayerActivity : ComponentActivity() {
         setOnClickListener { onClick() }
     }
 
-    /** Every button in the player: a rounded square, solid white with an outline when selected with the remote. */
+    /** Every button in the player: round, solid white with an outline when selected with the remote. */
     private fun buttonBackground(fill: Int): StateListDrawable {
         fun shape(color: Int, stroke: Boolean) = GradientDrawable().apply {
-            cornerRadius = dp(12).toFloat()
+            // Round: a circle on the icon buttons, rounded ends on the text ones.
+            cornerRadius = dp(100).toFloat()
             setColor(color)
             if (stroke) setStroke(dp(2), LIT)
         }
