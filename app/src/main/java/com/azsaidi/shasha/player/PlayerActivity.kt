@@ -820,6 +820,9 @@ class PlayerActivity : ComponentActivity() {
         if (view is DefaultTimeBar) return
         if (view is ViewGroup) {
             val middle = zoom || view.id == androidx.media3.ui.R.id.exo_center_controls
+            // The 10-second buttons sit in frames with a circle of their own, which showed as a
+            // second, bigger circle behind ours.
+            if (zoom) view.background = null
             for (i in 0 until view.childCount) styleControls(view.getChildAt(i), middle)
             return
         }
@@ -938,18 +941,17 @@ class PlayerActivity : ComponentActivity() {
         setOnClickListener { onClick() }
     }
 
-    /** Every button in the player: round, solid white with an outline when selected with the remote. */
+    /** Every button in the player: round, solid white when selected with the remote. */
     private fun buttonBackground(fill: Int): StateListDrawable {
-        fun shape(color: Int, stroke: Boolean) = GradientDrawable().apply {
+        fun shape(color: Int) = GradientDrawable().apply {
             // Round: a circle on the icon buttons, rounded ends on the text ones.
             cornerRadius = dp(100).toFloat()
             setColor(color)
-            if (stroke) setStroke(dp(2), LIT)
         }
         return StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_focused), shape(Color.WHITE, true))
-            addState(intArrayOf(android.R.attr.state_pressed), shape(0x55FFFFFF, false))
-            addState(intArrayOf(), shape(fill, false))
+            addState(intArrayOf(android.R.attr.state_focused), shape(Color.WHITE))
+            addState(intArrayOf(android.R.attr.state_pressed), shape(0x55FFFFFF))
+            addState(intArrayOf(), shape(fill))
         }
     }
 
