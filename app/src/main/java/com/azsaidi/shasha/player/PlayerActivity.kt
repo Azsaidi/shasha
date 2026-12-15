@@ -13,7 +13,6 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.Icon
-import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.StateListDrawable
 import android.os.Build
 import android.os.Bundle
@@ -820,9 +819,6 @@ class PlayerActivity : ComponentActivity() {
         if (view is DefaultTimeBar) return
         if (view is ViewGroup) {
             val middle = zoom || view.id == androidx.media3.ui.R.id.exo_center_controls
-            // The 10-second buttons sit in frames with a circle of their own, which showed as a
-            // second, bigger circle behind ours.
-            if (zoom) view.background = null
             for (i in 0 until view.childCount) styleControls(view.getChildAt(i), middle)
             return
         }
@@ -831,10 +827,11 @@ class PlayerActivity : ComponentActivity() {
             view.background = buttonBackground(FILL)
             view.imageTintList = darkWhenFocused
         } else {
-            // The 10-second buttons draw their arrow as the background, with the number on top:
-            // keep the arrow, over the circle, coloured like the number.
-            val arrow = view.background?.mutate()?.also { it.setTintList(darkWhenFocused) }
-            view.background = if (arrow == null) buttonBackground(FILL) else LayerDrawable(arrayOf(buttonBackground(FILL), arrow))
+            // The 10-second buttons: the arrow is in front, with the number. Their own background is a
+            // ripple that grows past the button once used (the second circle): only ours instead.
+            view.background = buttonBackground(FILL)
+            view.backgroundTintList = null
+            view.foregroundTintList = darkWhenFocused
             (view as TextView).setTextColor(darkWhenFocused)
         }
         if (zoom && isTv) view.setOnFocusChangeListener { v, focused ->
