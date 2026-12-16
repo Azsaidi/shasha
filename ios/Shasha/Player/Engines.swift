@@ -531,6 +531,13 @@ final class VLCEngine: NSObject, PlaybackEngine {
     private var clockFixPausedAt: Date?
     private var clockFixing = false
     private var clockFixStartedAt = Date.distantPast
+    /// Resuming: the picture is hidden and the sound off (the spinner shows) until VLC is at the
+    /// saved spot, so the first second of the start doesn't flash by. The jump waits until VLC's
+    /// clock is running: jumping the moment it starts playing left the clock counting from 0:00.
+    private var startHold = false
+    private var startHoldSince: Date?
+    private var startJumpAt: Date?
+    private var startPrevRaw: Double = -1
     private var pipController: VLCPictureInPictureWindowControlling?
     private var pipOn = false
     private var appObservers: [Any] = []
@@ -692,6 +699,11 @@ final class VLCEngine: NSObject, PlaybackEngine {
         media.addOption(":network-caching=1500")
         pendingStart = start
         resetStartClock()
+        startHold = start > 0
+        startHoldSince = nil
+        startJumpAt = nil
+        startPrevRaw = -1
+        applyHold()
         currentURL = url
         player.media = media
         shouldPlay = true
@@ -704,16 +716,42 @@ final class VLCEngine: NSObject, PlaybackEngine {
         settle()
         surface.videoSize = player.videoSize
         if pendingStart > 0, player.isPlaying, player.isSeekable, (player.media?.length.intValue ?? 0) > 0 {
-            startBase = rawTime
-            player.time = VLCTime(int: Int32(pendingStart * 1000))
-            startTarget = pendingStart
-            clockOffset = 0
-            startFixes = 0
-            startCheckAt = Date().addingTimeInterval(2)
-            pendingStart = 0
-            lastPollTime = -1
+            let raw = rawTime
+            if startHoldSince == nil { startHoldSince = Date() }
+            let running = startPrevRaw >= 0 && raw > startPrevRaw
+            startPrevRaw = raw
+            if running || Date().timeIntervalSince(startHoldSince!) > 6 {
+                startBase = raw
+                player.time = VLCTime(int: Int32(pendingStart * 1000))
+                startTarget = pendingStart
+                clockOffset = 0
+                startFixes = 0
+                startCheckAt = Date().addingTimeInterval(5)
+                pendingStart = 0
+                lastPollTime = -1
+                startJumpAt = Date()
+            }
+        }
+        if startHold {
+            applyVolume()
+            // Picture and sound back once VLC is there and has had a moment to draw it (3 s at most).
+            if pendingStart == 0, let at = startJumpAt {
+                let waited = Date().timeIntervalSince(at)
+                if (waited > 1 && rawTime >= startTarget - 15) || waited > 3 {
+                    startHold = false
+                    applyHold()
+                }
+            }
         }
         checkStart()
+        if startHold {
+            switch player.state {
+            case .error, .stopped, .stopping: break
+            default:
+                report(.loading)
+                return
+            }
+        }
         // VLC can stay in "buffering" while it plays; moving time means it's playing.
         let now = position
         defer { lastPollTime = now }
@@ -810,8 +848,14 @@ final class VLCEngine: NSObject, PlaybackEngine {
         player.pause()
     }
 
+    private func applyHold() {
+        surface.alpha = startHold ? 0 : 1
+        applyVolume()
+    }
+
     var position: Double {
         if pendingStart > 0 { return pendingStart }
+        if startHold, startTarget > 0 { return startTarget }
         let raw = rawTime
         if clockOffset > 0 {
             let fixed = raw + clockOffset
@@ -831,7 +875,7 @@ final class VLCEngine: NSObject, PlaybackEngine {
 
     private func applyVolume() {
         if let audio = player.audio as VLCAudio? {
-            audio.volume = Int32(isMuted ? 0 : storedVolume * 100)
+            audio.volume = Int32(isMuted || startHold ? 0 : storedVolume * 100)
         }
     }
 
@@ -897,6 +941,10 @@ final class VLCEngine: NSObject, PlaybackEngine {
     func seek(to seconds: Double) {
         pendingStart = 0
         resetStartClock()
+        if startHold {
+            startHold = false
+            applyHold()
+        }
         player.time = VLCTime(int: Int32(max(seconds, 0) * 1000))
     }
 
