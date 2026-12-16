@@ -16,7 +16,7 @@ struct CastRow: View {
                 LazyHStack(alignment: .top, spacing: 14) {
                     ForEach(people) { person in
                         VStack(spacing: 6) {
-                            CachedImage(url: person.image, placeholder: "person.fill")
+                            CachedImage(url: person.image, placeholder: "person.fill", alignment: .top)
                                 .frame(width: 76, height: 76)
                                 .background(Theme.cardHigh)
                                 .clipShape(Circle())

@@ -76,18 +76,21 @@ struct CachedImage: View {
     let url: String?
     var contentMode: ContentMode = .fill
     var placeholder: String = "photo"
+    /// Which part stays in view when a filled picture is cropped (.top keeps faces in portraits).
+    var alignment: Alignment = .center
     @State private var image: UIImage?
 
-    init(url: String?, contentMode: ContentMode = .fill, placeholder: String = "photo") {
+    init(url: String?, contentMode: ContentMode = .fill, placeholder: String = "photo", alignment: Alignment = .center) {
         self.url = url
         self.contentMode = contentMode
         self.placeholder = placeholder
+        self.alignment = alignment
         _image = State(initialValue: url.flatMap { ImageCache.shared.cached($0) })
     }
 
     var body: some View {
         Color.clear
-            .overlay {
+            .overlay(alignment: image == nil ? .center : alignment) {
                 if let image {
                     Image(uiImage: image)
                         .resizable()

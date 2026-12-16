@@ -92,6 +92,8 @@ fun CastRow(
                                 model = person.image,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
+                                // Portraits keep the top (the face), not the middle (the chest).
+                                alignment = Alignment.TopCenter,
                                 onSuccess = { loaded = true },
                                 modifier = Modifier.size(76.dp),
                             )
