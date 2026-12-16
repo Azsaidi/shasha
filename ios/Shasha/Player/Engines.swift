@@ -538,6 +538,11 @@ final class VLCEngine: NSObject, PlaybackEngine {
     private var startHoldSince: Date?
     private var startJumpAt: Date?
     private var startPrevRaw: Double = -1
+    /// VLC can say the right time just after the jump, drop back to 0:00 for a second, then come
+    /// right: it's only trusted once it has stayed right for a while. Meanwhile the last right
+    /// time is shown.
+    private var startGoodSince: Date?
+    private var startShown: Double = 0
     private var pipController: VLCPictureInPictureWindowControlling?
     private var pipOn = false
     private var appObservers: [Any] = []
@@ -724,6 +729,8 @@ final class VLCEngine: NSObject, PlaybackEngine {
                 startBase = raw
                 player.time = VLCTime(int: Int32(pendingStart * 1000))
                 startTarget = pendingStart
+                startShown = pendingStart
+                startGoodSince = nil
                 clockOffset = 0
                 startFixes = 0
                 startCheckAt = Date().addingTimeInterval(5)
@@ -737,7 +744,8 @@ final class VLCEngine: NSObject, PlaybackEngine {
             // Picture and sound back once VLC is there and has had a moment to draw it (3 s at most).
             if pendingStart == 0, let at = startJumpAt {
                 let waited = Date().timeIntervalSince(at)
-                if (waited > 1 && rawTime >= startTarget - 15) || waited > 3 {
+                let steady = startGoodSince.map { Date().timeIntervalSince($0) > 1.5 } ?? false
+                if (waited > 1 && steady) || waited > 4 || startTarget == 0 {
                     startHold = false
                     applyHold()
                 }
@@ -791,6 +799,7 @@ final class VLCEngine: NSObject, PlaybackEngine {
     private func resetStartClock() {
         // Ours was the pause: play on.
         if clockFixing, shouldPlay, !stoppedByUs { player.play() }
+        startGoodSince = nil
         startTarget = 0
         clockOffset = 0
         startFixes = 0
@@ -808,9 +817,12 @@ final class VLCEngine: NSObject, PlaybackEngine {
         defer { lastRawTime = raw }
         if clockOffset == 0 {
             if raw >= startTarget - 15 {
-                resetStartClock()
+                startShown = raw
+                if startGoodSince == nil { startGoodSince = Date() }
+                if Date().timeIntervalSince(startGoodSince!) > 4 { resetStartClock() }
                 return
             }
+            startGoodSince = nil
             guard Date() >= startCheckAt, player.isPlaying, shouldPlay else { return }
             clockOffset = startTarget - startBase
             if clockOffset < 20 { resetStartClock() } else { startClockFix() }
@@ -861,8 +873,8 @@ final class VLCEngine: NSObject, PlaybackEngine {
             let fixed = raw + clockOffset
             return duration > 0 ? min(fixed, duration) : fixed
         }
-        // Not sure yet whether VLC's clock followed the jump: show the spot it jumped to.
-        if startTarget > 0, raw < startTarget - 15 { return startTarget }
+        // VLC's clock isn't (or is no longer) at the jump: show the last right time.
+        if startTarget > 0, raw < startTarget - 15 { return startShown }
         return raw
     }
 
