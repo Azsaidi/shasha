@@ -796,6 +796,20 @@ final class VLCEngine: NSObject, PlaybackEngine {
 
     private var rawTime: Double { Double(player.time.intValue) / 1000 }
 
+    #if SIM_TEST
+    /// What the simulator test logs (see SimTest.swift).
+    var simTestProbe: [String: Any] {
+        [
+            "raw": rawTime, "vlcState": player.state.rawValue, "vlcPlaying": player.isPlaying,
+            "hold": startHold, "alpha": Double(surface.alpha), "offset": clockOffset,
+            "target": startTarget, "pending": pendingStart, "shown": startShown,
+            "goodFor": startGoodSince.map { Date().timeIntervalSince($0) } ?? -1,
+            "fixing": clockFixing, "fixes": startFixes, "shouldPlay": shouldPlay,
+            "reported": reported.map { "\($0)" } ?? "nil",
+        ]
+    }
+    #endif
+
     private func resetStartClock() {
         // Ours was the pause: play on.
         if clockFixing, shouldPlay, !stoppedByUs { player.play() }

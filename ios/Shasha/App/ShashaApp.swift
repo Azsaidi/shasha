@@ -33,6 +33,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         AppFont.useInBars()
         _ = Connectivity.shared
         _ = Downloads.shared
+        #if SIM_TEST
+        Task { @MainActor in SimTest.startIfAsked() }
+        #endif
         return true
     }
 

@@ -155,6 +155,9 @@ final class PlayerModel: ObservableObject, Identifiable {
     // MARK: Loading items
 
     private func savedPosition(_ item: PlayItem) -> Double {
+        #if SIM_TEST
+        if let start = SimTest.startOverride { return start }
+        #endif
         guard !item.isLive, let entry = Session.shared.historyEntry(item.kind, item.streamId) else { return 0 }
         return !entry.finished && entry.position > 10 ? entry.position : 0
     }

@@ -1,0 +1,107 @@
+name: iOS simulator test (VLC resume)
+
+# Runs the iPhone app in the iOS Simulator and checks resuming a film/episode in VLC: a local
+# .mkv with a running timecode, the real player opened at a saved spot, every 0.25 s the engine's
+# clock and the time bar logged (only in this build: the SIM_TEST flag), then pass/fail checks.
+# Results show as annotations and in the run summary; screenshots are kept as an artifact.
+# Never runs on main (pushes there start TestFlight uploads); run it from a test branch.
+on:
+  push:
+    branches: [ios-sim-test]
+    paths: ["ios/**", ".github/workflows/ios-sim-test.yml", ".github/sim-test/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: ios-sim-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Newest Xcode
+        run: |
+          pick=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
+          if [ -z "$pick" ]; then echo "::error::No Xcode found"; exit 1; fi
+          sudo xcode-select -s "$pick/Contents/Developer"
+          xcodebuild -version
+
+      - name: Tools
+        run: brew install xcodegen ffmpeg
+
+      - name: Test video (.mkv, 10 min, timecode burnt in)
+        run: |
+          mkdir -p /tmp/media
+          ffmpeg -hide_banner -loglevel error -y \
+            -f lavfi -i "testsrc2=size=640x360:rate=25" \
+            -f lavfi -i "sine=frequency=440:sample_rate=48000" \
+            -t 600 \
+            -vf "drawtext=text='%{pts\:hms}':fontsize=48:fontcolor=white:box=1:boxcolor=black@0.7:x=(w-tw)/2:y=h-th-20" \
+            -c:v libx264 -preset veryfast -g 50 -pix_fmt yuv420p -c:a aac -b:a 96k \
+            /tmp/media/test.mkv
+          ls -la /tmp/media
+          (cd /tmp/media && nohup python3 -m http.server 8765 > /tmp/http.log 2>&1 &)
+          sleep 2
+          curl -sI http://127.0.0.1:8765/test.mkv | head -3
+
+      - name: Generate project and install VLC (CocoaPods)
+        run: |
+          cd ios
+          xcodegen generate
+          for attempt in 1 2 3; do pod install --repo-update && break; sleep $((attempt * 15)); done
+
+      - name: Simulator
+        run: |
+          xcrun simctl list runtimes
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys, re
+          d = json.load(sys.stdin)["devices"]
+          best = None
+          for rt, devs in d.items():
+              m = re.search(r"iOS-(\d+)-(\d+)", rt)
+              if not m: continue
+              ver = (int(m.group(1)), int(m.group(2)))
+              for dev in devs:
+                  if dev["name"].startswith("iPhone") and dev.get("isAvailable", True):
+                      key = (ver, "Pro" in dev["name"])
+                      if best is None or key > best[0]: best = (key, dev["udid"], dev["name"], rt)
+          print(best[1]); print(best[2] + " / " + best[3], file=sys.stderr)
+          ')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+
+      - name: Build for the simulator (SIM_TEST)
+        run: |
+          cd ios
+          set -o pipefail
+          xcodebuild -workspace Shasha.xcworkspace -scheme Shasha -configuration Debug \
+            -destination "id=$UDID" -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) DEBUG SIM_TEST' \
+            build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -60; tail -30 build.log; exit 1; }
+          grep -E "BUILD SUCCEEDED" build.log
+          APP=$(ls -d build/dd/Build/Products/Debug-iphonesimulator/Shasha.app)
+          codesign --force --deep --sign - "$APP" || true
+          xcrun simctl install "$UDID" "$APP"
+
+      - name: Run scenarios
+        run: bash .github/sim-test/run.sh
+
+      - name: Check results
+        if: always()
+        run: python3 .github/sim-test/check.py /tmp/simtest
+
+      - name: Keep logs and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-test
+          path: |
+            /tmp/simtest
+            ios/build.log
+          if-no-files-found: ignore
+          retention-days: 7
