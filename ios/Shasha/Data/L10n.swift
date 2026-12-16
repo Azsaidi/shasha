@@ -1,6 +1,5 @@
 import Foundation
 import SwiftUI
-import UIKit
 
 /// App language that can be switched inside the app: system, English (UK) or Arabic (right-to-left).
 final class L10n: ObservableObject {
@@ -35,10 +34,6 @@ final class L10n: ObservableObject {
         } else {
             code = language
         }
-        // UIKit parts (lists, switches, the navigation bar and its Back button) follow the app's
-        // language too, not the phone's. Applies to views made from now on; the app rebuilds its
-        // pages when the language changes.
-        UIView.appearance().semanticContentAttribute = isRTL ? .forceRightToLeft : .forceLeftToRight
         if let path = Bundle.main.path(forResource: code, ofType: "lproj"), let b = Bundle(path: path) {
             bundle = b
         } else {
