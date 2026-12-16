@@ -39,6 +39,18 @@ jobs:
           done
           if [ -n "$missing" ]; then echo "::error::Missing repository secrets:$missing"; exit 1; fi
 
+      # Apple: from April 2027 uploads must be built with the iOS 27 SDK (Xcode 27 or later).
+      # The newest Xcode 27+ on the machine, release before beta.
+      - name: Xcode 27
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          pick=$(ls -d /Applications/Xcode_2[7-9]*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
+          [ -n "$pick" ] || pick=$(ls -d /Applications/Xcode_2[7-9]*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$pick" ]; then echo "::error::No Xcode 27 or later on this machine"; exit 1; fi
+          sudo xcode-select -s "$pick/Contents/Developer"
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos
+
       - name: Tools
         run: |
           brew install xcodegen
