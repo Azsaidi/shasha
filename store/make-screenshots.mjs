@@ -1,8 +1,10 @@
 // Renders the App Store screenshots from store/app-store/screenshots.html with headless Chrome/Edge:
 //   iPhone 6.9"  1320x2868 → store/app-store/screenshots/
 //   iPad 13"     2064x2752 → store/app-store/screenshots-ipad/
+//   and the same in Arabic → screenshots-ar/ and screenshots-ipad-ar/
 //
-//   node store/make-screenshots.mjs
+//   node store/make-screenshots.mjs        (all four sets)
+//   node store/make-screenshots.mjs ar     (only Arabic; "en" for only English)
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -23,8 +25,11 @@ const names = ['home', 'film', 'skip', 'series', 'live-tv', 'split-screen', 'dow
 const sets = [
   { dir: 'screenshots', query: '', size: '440,956', scale: 3 },               // 1320x2868
   { dir: 'screenshots-ipad', query: '&ipad=1', size: '1032,1376', scale: 2 }, // 2064x2752
+  { dir: 'screenshots-ar', query: '&ar=1', size: '440,956', scale: 3, ar: true },
+  { dir: 'screenshots-ipad-ar', query: '&ipad=1&ar=1', size: '1032,1376', scale: 2, ar: true },
 ];
-for (const set of sets) {
+const only = process.argv[2];
+for (const set of sets.filter(s => !only || (only === 'ar') === !!s.ar)) {
   const out = join(root, 'app-store', set.dir);
   mkdirSync(out, { recursive: true });
   names.forEach((name, i) => {

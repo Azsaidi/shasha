@@ -237,6 +237,22 @@
   .ipad .gh { width: 700px; margin: 22px auto 7px; padding-left: 16px; }
   .ipad .sheet-title { padding-top: 60px; }
   .ipad .eps { display: grid; grid-template-columns: 1fr 1fr; }
+
+  /* ---- Arabic (?ar=1): right to left, Arabic letters from the system font ---- */
+  html[lang=ar] body { font-family: Overpass, 'Segoe UI', Tahoma, sans-serif; }
+  html[lang=ar] * { letter-spacing: 0 !important; }
+  html[lang=ar] .caption h1 { line-height: 1.3; }
+  [dir=rtl] .bar i, [dir=rtl] .lrow .pb i, [dir=rtl] .dl .pb i, [dir=rtl] .upnext .pv i, [dir=rtl] .scrub i { left: auto; right: 0; }
+  [dir=rtl] .badge { left: auto; right: 8px; }
+  [dir=rtl] .sep { margin-left: 0; margin-right: 104px; }
+  .ipad [dir=rtl] .sep { margin-left: 0; margin-right: 116px; }
+  .ipad [dir=rtl] .gh { padding-left: 0; padding-right: 16px; }
+  [dir=rtl] .skips { right: auto; left: 62px; }
+  [dir=rtl] .upnext { right: auto; left: 62px; }
+  [dir=rtl] .credits { left: 56%; right: 40px; }
+  [dir=rtl] .clabel { left: auto; right: 10px; }
+  [dir=rtl] .times span { direction: ltr; unicode-bidi: isolate; }
+  [dir=rtl] .ovl { right: auto !important; left: 62px; }
 </style>
 </head>
 <body>
@@ -246,6 +262,10 @@ const params = new URLSearchParams(location.search);
 const IPAD = params.has('ipad');
 if (IPAD) document.documentElement.classList.add('ipad');
 const S = +(params.get('s') || 1);
+const AR = params.has('ar');
+// Only the screens and the caption run right to left; the frame around them stays put.
+if (AR) document.documentElement.lang = 'ar';
+const RTL = AR ? ' dir="rtl"' : '';
 
 // ---------- small helpers ----------
 let uid = 0;
@@ -294,7 +314,7 @@ const ICON = {
   qr: '<rect x="3" y="3" width="7" height="7" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="14" y="3" width="7" height="7" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3" y="14" width="7" height="7" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM18 14h3M14 18v3" fill="currentColor" stroke="currentColor" stroke-width="1.2"/>',
   list: '<path d="M8.5 6.5h12M8.5 12h12M8.5 17.5h12" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="4.2" cy="6.5" r="1.3" fill="currentColor"/><circle cx="4.2" cy="12" r="1.3" fill="currentColor"/><circle cx="4.2" cy="17.5" r="1.3" fill="currentColor"/>',
 };
-const ic = (n, s = 22, extra = '') => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" ${extra}>${ICON[n]}</svg>`;
+const ic = (n, s = 22, extra = '') => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" ${extra}${AR && ['back', 'chev', 'forward'].includes(n) ? ' style="transform:scaleX(-1)"' : ''}>${ICON[n]}</svg>`;
 
 // ---------- made-up artwork ----------
 function stars(r, W, H, n, op = .8) {
@@ -500,11 +520,12 @@ function art(f, W, H, seed) {
 const SERIF = new Set(['tide', 'dunes', 'harbour', 'coast', 'grove']);
 function poster(f, w, extra = '') {
   const key = Object.keys(F).find(k => F[k] === f), serif = SERIF.has(key);
-  const credit = ['LENA MARSH', 'OMAR HADDAD', 'RUTH CALDER', 'TOMAS BRANDT'][f.seed % 4];
+  const credit = (AR ? ['خالد مرعي', 'عمر حداد', 'رُبى قلعجي', 'طارق برهان'] : ['LENA MARSH', 'OMAR HADDAD', 'RUTH CALDER', 'TOMAS BRANDT'])[f.seed % 4];
   return `<div class="poster" style="width:${w}px;height:${w * 1.5}px">${art(f, 200, 300)}
     <div style="position:absolute;top:${w * .07}px;left:0;right:0;text-align:center;font-size:${(w * .055).toFixed(1)}px;letter-spacing:.3em;color:rgba(255,255,255,.7);font-weight:600">${credit}</div>
     <div style="position:absolute;left:0;right:0;bottom:${w * .11}px;padding:0 8%;text-align:center;line-height:1;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.5);
-      ${serif ? `font-family:Georgia,serif;font-style:italic;font-weight:400;font-size:${(w * .15).toFixed(1)}px`
+      ${AR ? `font-weight:700;font-size:${(w * .135).toFixed(1)}px;line-height:1.25`
+      : serif ? `font-family:Georgia,serif;font-style:italic;font-weight:400;font-size:${(w * .15).toFixed(1)}px`
               : `font-weight:700;text-transform:uppercase;letter-spacing:.14em;font-size:${(w * .108).toFixed(1)}px`}">${f.t}</div>${extra}</div>`;
 }
 function posterOld(f, w, extra = '') {
@@ -568,14 +589,14 @@ const posterCard = (f, w = 112, sub = '') => `<div style="width:${w}px">${poster
 
 const playerTop = (a, b) => `<div class="ptop"><div class="pbtn">${ic('x', 18)}</div><div class="tt"><div class="a">${a}</div><div class="b">${b}</div></div>
   <div class="pbtn">${ic('grid', 17)}</div><div class="pbtn">${ic('pip', 19)}</div><div class="pbtn">${ic('cc', 19)}</div><div class="pbtn">${ic('speaker', 19)}</div></div>`;
-const scrub = (p, a, b) => `<div class="pbot"><div class="scrub"><i style="width:${p}%"></i><b style="left:${p}%"></b></div><div class="times"><span>${a}</span><span>${b}</span></div></div>`;
+const scrub = (p, a, b) => `<div class="pbot"><div class="scrub"><i style="width:${p}%"></i><b style="${AR ? 'right' : 'left'}:${p}%;${AR ? 'margin-right:-7px' : ''}"></b></div><div class="times"><span>${a}</span><span>${b}</span></div></div>`;
 const creditsRoll = (lines) => `<div class="credits">${lines.map(([k, v]) => `<b>${k}</b><div>${v}</div>`).join('')}</div>`;
 const isl = () => IPAD ? '' : '<div class="island-l"></div>';
 
 // ---------- the screens ----------
 const shots = [
   // 1 · Home
-  { h: 'Your TV, <span class="hl">in one place</span>',
+  { h: 'Your TV, <span class="hl">in one place</span>', ha: 'تلفازك، <span class="hl">في مكان واحد</span>',
     app: () => `${statusBar()}${toolbar(gb('refresh'), gpair('gear', 'person'))}
       <div class="page"><div class="bigtitle">Home</div>
         <div class="search">${ic('search', 18)}Search everything</div>
@@ -590,7 +611,7 @@ const shots = [
       </div>${tabBar(0)}` },
 
   // 2 · A film
-  { h: 'Know what’s <span class="hl">worth watching</span>',
+  { h: 'Know what’s <span class="hl">worth watching</span>', ha: 'اعرف ما <span class="hl">يستحق المشاهدة</span>',
     app: () => `${statusBar()}${toolbar(gb('back', 20), '')}
       <div class="dhead"><div class="blur">${art(F.pass, 200, 300)}</div>
         <div style="box-shadow:0 8px 24px rgba(0,0,0,.5);border-radius:12px;flex:none">${poster(F.pass, 120)}</div>
@@ -609,7 +630,7 @@ const shots = [
       ${tabBar(2)}` },
 
   // 3 · Skipping (player, landscape)
-  { h: 'Skip intros, recaps <span class="hl">and credits</span>',
+  { h: 'Skip intros, recaps <span class="hl">and credits</span>', ha: 'تخطَّ المقدمات <span class="hl">والملخصات والشارات</span>',
     lands: [
       () => `<div class="still">${art(F.harbour, 852, 393, 77)}</div><div class="pshade"></div>${isl()}
         ${playerTop('Harbour Lights', 'S2 E4 · Low Tide')}
@@ -627,7 +648,7 @@ const shots = [
     ] },
 
   // 4 · A series
-  { h: 'Series that <span class="hl">remember your place</span>',
+  { h: 'Series that <span class="hl">remember your place</span>', ha: 'مسلسلات <span class="hl">تتذكّر أين توقفت</span>',
     app: () => `${statusBar()}${toolbar(gb('back', 20), '')}
       <div class="dhead"><div class="blur">${art(F.harbour, 200, 300)}</div>
         <div style="box-shadow:0 8px 24px rgba(0,0,0,.5);border-radius:12px;flex:none">${poster(F.harbour, 120)}</div>
@@ -648,7 +669,7 @@ const shots = [
       ${tabBar(3)}` },
 
   // 5 · Live TV
-  { h: 'Every channel, <span class="hl">by category</span>',
+  { h: 'Every channel, <span class="hl">by category</span>', ha: 'كل القنوات، <span class="hl">حسب الفئة</span>',
     app: () => `${statusBar()}${toolbar(gb('list', 20), gpair('gear', 'person'))}
       <div class="page"><div class="bigtitle">Live TV</div>
         <div class="search">${ic('search', 18)}Search channels</div>
@@ -661,7 +682,7 @@ const shots = [
       </div>${tabBar(1)}` },
 
   // 6 · Split screen (landscape)
-  { h: 'Watch <span class="hl">four at once</span>',
+  { h: 'Watch <span class="hl">four at once</span>', ha: 'شاهد <span class="hl">أربع قنوات معًا</span>',
     lands: [
       () => `<div class="split">
           <div class="cell on">${scene('pitch', ['#000000', '#000000', '#000000'], 424, 195, 5)}<div class="clabel"><span class="live-dot"></span>Falcon Sports${ic('speaker', 14)}</div></div>
@@ -679,7 +700,7 @@ const shots = [
     ] },
 
   // 7 · Downloads
-  { h: 'Take it <span class="hl">offline</span>',
+  { h: 'Take it <span class="hl">offline</span>', ha: 'شاهد <span class="hl">دون إنترنت</span>',
     app: () => `${statusBar()}${toolbar('', gpair('gear', 'person'))}
       <div class="page"><div class="bigtitle">Library</div>
         <div class="seg"><div>Favourites</div><div class="on">Downloads</div></div>
@@ -700,10 +721,10 @@ const shots = [
       </div>${tabBar(4)}` },
 
   // 8 · One account
-  { h: 'One account, <span class="hl">every screen</span>',
+  { h: 'One account, <span class="hl">every screen</span>', ha: 'حساب واحد، <span class="hl">لكل الشاشات</span>',
     app: () => `${statusBar()}
       <div class="sheet-title">Shasha account</div>
-      <div style="position:absolute;top:62px;right:16px">${gb('x', 18)}</div>
+      <div style="position:absolute;top:62px;${AR ? 'left' : 'right'}:16px">${gb('x', 18)}</div>
       <div style="text-align:center;margin-top:22px"><div style="width:72px;height:72px;border-radius:36px;background:var(--high);margin:0 auto;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:700">S</div>
         <div style="font-size:17px;font-weight:600;margin-top:10px">sam@example.com</div><div style="font-size:13px;color:var(--sec);margin-top:3px" class="green">Synced just now</div></div>
       <div class="gh">Playlists</div>
@@ -720,13 +741,76 @@ const shots = [
       <div class="home-ind"></div>` },
 ];
 
+
+// ---------- Arabic text (the app's own Arabic where it has it) ----------
+const TR = {
+  'Home': 'الرئيسية', 'Live TV': 'البث المباشر', 'Films': 'الأفلام', 'Series': 'المسلسلات', 'Library': 'مكتبتي',
+  'Search everything': 'ابحث في كل شيء', 'Search channels': 'ابحث في القنوات',
+  'Continue watching': 'تابع المشاهدة', 'Favourite channels': 'القنوات المفضلة',
+  'Recently added films': 'أفلام أُضيفت حديثًا', 'Recently added series': 'مسلسلات أُضيفت حديثًا', 'UP NEXT': 'التالي',
+  'High Pass': 'الممرّ العالي', 'Saltroad': 'طريق الملح', 'Tidewater': 'المدّ', 'Neon Avenue': 'شارع النيون',
+  'Far Orbit': 'المدار البعيد', 'Emberfall': 'سقوط الجمر', 'The Quiet Dunes': 'الكثبان الهادئة', 'The Grove': 'البستان',
+  'Aurora Line': 'خط الشفق', 'Harbour Lights': 'أضواء المرفأ', 'Coastline': 'الساحل', 'City of Glass': 'مدينة الزجاج', 'Red Canyon': 'الوادي الأحمر',
+  'S2 E4 · Low Tide · 23m left': 'م2 ح4 · الجَزْر · متبقٍ 23 د', '1h 12m left': 'متبقٍ 1 س 12 د', 'S1 E2': 'م1 ح2', '38m left': 'متبقٍ 38 د',
+  'Nova One': 'نوفا 1', 'Atlas News': 'أطلس نيوز', 'Falcon Sports': 'فالكون الرياضية', 'Kids Planet': 'كوكب الأطفال', 'Cine Gold': 'سينما الذهب',
+  'Doc World': 'عالم الوثائقيات', 'Arena 2': 'أرينا 2', 'Musica': 'ميوزيكا', 'Gulf Today': 'الخليج اليوم',
+  '2025 · 2h 6m · Adventure, Drama · ★ 7.8': '2025 · 2 س 6 د · مغامرة، دراما · ★ 7.8',
+  'Resume from 54:10': 'استئناف من 54:10', 'Trailer': 'الإعلان التشويقي', 'Download': 'تنزيل', 'Cast': 'طاقم العمل',
+  'When a storm closes the only road over the mountains, a retired guide and a stranded doctor have one night to bring a family down the old pass before the snow buries it.':
+    'حين تُغلق عاصفةٌ الطريقَ الوحيد عبر الجبال، يملك دليلٌ متقاعد وطبيبةٌ عالقة ليلةً واحدة لإنزال عائلة عبر الممر القديم قبل أن يدفنه الثلج.',
+  'Lena Marsh': 'خالد مرعي', 'Director': 'المخرج', 'Omar Haddad': 'عمر حداد', 'Elias': 'إلياس', 'Ruth Calder': 'رُبى قلعجي', 'Dr. Ines Vale': 'د. إيناس والي',
+  'Tomas Brandt': 'طارق برهان', 'Karl': 'كريم', 'Maya Okafor': 'مايا عيسى', 'June': 'جنى', 'Sami Nader': 'سامي نادر', 'Young Elias': 'إلياس صغيرًا',
+  'Ivy Lund': 'ليلى سعد', 'The Ranger': 'الحارسة', 'Noah Wren': 'نوح الراشد', 'Pilot': 'الطيّار',
+  'S2 E4 · Low Tide': 'م2 ح4 · الجَزْر', 'Skip recap': 'تخطي الملخص', 'Skip recap and intro': 'تخطي الملخص والمقدمة',
+  'DIRECTED BY': 'إخراج', 'WRITTEN BY': 'تأليف', 'Omar Haddad & Ruth Calder': 'عمر حداد ورُبى قلعجي', 'MUSIC': 'موسيقى',
+  'A FILM BY': 'فيلم من إخراج', 'STARRING': 'بطولة', 'Omar Haddad · Ruth Calder': 'عمر حداد · رُبى قلعجي',
+  'Next episode in 8': 'الحلقة التالية خلال 8', 'S2 E5 · Breakwater': 'م2 ح5 · حاجز الأمواج', 'Play now': 'شغّل الآن',
+  'Watch credits': 'مشاهدة شارة النهاية', 'Back to home': 'العودة إلى الرئيسية',
+  '2023 – 2025 · 3 seasons · Mystery, Drama · ★ 8.4': '2023 – 2025 · 3 مواسم · غموض، دراما · ★ 8.4',
+  'Resume S2 E4 · 23m left': 'استئناف م2 ح4 · متبقٍ 23 د', 'Season 1': 'الموسم 1', 'Season 2': 'الموسم 2', 'Season 3': 'الموسم 3',
+  '1. The Lamp Keeper': '1. حارس المنارة', '2. Fog Bank': '2. ضباب كثيف', '3. Salt in the Wound': '3. ملح على الجرح',
+  '4. Low Tide': '4. الجَزْر', '5. Breakwater': '5. حاجز الأمواج', '6. Last Ferry': '6. العبّارة الأخيرة',
+  '52m': '52 د', '48m': '48 د', '50m': '50 د', '47m · 23m left': '47 د · متبقٍ 23 د', '51m': '51 د', '55m': '55 د',
+  'A light goes dark on the night the ferry is due, and the keeper is nowhere to be found.': 'ينطفئ الضوء في ليلة وصول العبّارة، ولا أثر لحارس المنارة.',
+  'Nadia follows the logbook to a boat that should have sunk ten years ago.': 'تتبع نادية سجلّ الرحلات إلى قارب كان يُفترض أنه غرق قبل عشر سنوات.',
+  'The harbour master makes a deal he can’t take back.': 'يعقد مدير المرفأ صفقةً لا رجعة فيها.',
+  'With the water out, the bay gives up something it has hidden since the storm.': 'مع انحسار الماء، يكشف الخليج شيئًا أخفاه منذ العاصفة.',
+  'Old friends choose sides as the inquiry opens.': 'يختار الأصدقاء القدامى صفوفهم مع بدء التحقيق.',
+  'Everything comes back to the night of the crossing.': 'كل شيء يعود إلى ليلة العبور.',
+  'All': 'الكل', 'News': 'أخبار', 'Sports': 'رياضة', 'Kids': 'أطفال', 'Music': 'موسيقى', 'Entertainment': 'منوعات', 'Documentaries': 'وثائقيات',
+  'Add stream': 'إضافة بث', 'Exit': 'إغلاق',
+  'Favourites': 'المفضلة', 'Downloads': 'التنزيلات',
+  'Downloads use 9.8 GB · 41.2 GB free on this device': 'تستخدم التنزيلات 9.8 غ.ب · المتاح 41.2 غ.ب على هذا الجهاز',
+  'Film · 2.4 GB': 'فيلم · 2.4 غ.ب', 'Season 2 · 6 episodes · 3.1 GB': 'الموسم 2 · 6 حلقات · 3.1 غ.ب', 'Film · 1.9 GB': 'فيلم · 1.9 غ.ب',
+  'S1 E1–E3 · 1.2 GB': 'م1 ح1–ح3 · 1.2 غ.ب', 'Film · 1.2 GB': 'فيلم · 1.2 غ.ب', 'Film · 1.6 GB': 'فيلم · 1.6 غ.ب',
+  'Season 1 · 8 episodes · 3.9 GB': 'الموسم 1 · 8 حلقات · 3.9 غ.ب',
+  'Downloaded': 'تم التنزيل', 'Waiting for the other downloads': 'في انتظار انتهاء التنزيلات الأخرى', 'Downloading… 64%': 'جارٍ التنزيل… 64%',
+  'Shasha account': 'حساب شاشة', 'S': 'س', 'Synced just now': 'آخر مزامنة الآن', 'Playlists': 'قوائم التشغيل',
+  'Home playlist': 'قائمة المنزل', 'Active · Expires 12 Mar 2027': 'نشط · ينتهي في 12 مارس 2027', 'Sports pack': 'باقة الرياضة',
+  'Active · 2 connections': 'نشط · اتصالان', 'Signed-in devices': 'الأجهزة المسجّلة', 'Sam’s iPhone': 'iPhone سامي', 'This device': 'هذا الجهاز',
+  'Living room TV': 'تلفاز الصالة', 'Watching now': 'يشاهد الآن', '2 hours ago': 'قبل ساعتين', 'Study computer': 'حاسوب المكتب',
+  'Yesterday': 'أمس', 'Sign in a TV': 'تسجيل الدخول في تلفاز',
+};
+// Left as they are: channel logos, product names, the sample email.
+const KEEP = /^(NOVA|ATLAS|NEWS|FALCON|SPORTS|KIDS|PLANET|CINE|GOLD|DOC|WORLD|ARENA|MUSICA|GULF|TODAY|iPad|10|sam@example\.com)$/;
+function arabic(root) {
+  const missing = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walk.nextNode());) {
+    const t = n.nodeValue.trim();
+    if (!t) continue;
+    if (TR[t] !== undefined) n.nodeValue = n.nodeValue.replace(t, TR[t]);
+    else if (/[A-Za-z]/.test(t) && !KEEP.test(t)) missing.push(t);
+  }
+  document.body.dataset.missing = missing.join(' | ');
+}
 // ---------- build ----------
 const s = shots[Math.min(Math.max(S, 1), shots.length) - 1];
 let device;
-if (s.lands && IPAD) device = `<div class="device landscape"><div class="land"><div class="app" style="background:#000">${s.lands[0]()}</div></div></div>`;
-else if (s.lands) device = s.lands.map((f, i) => `<div class="mini" style="top:${200 + i * 236}px"><div class="app" style="background:#000">${f()}</div></div>`).join('');
-else device = `<div class="device"><div class="app">${s.app()}</div></div>`;
-document.getElementById('shot').innerHTML = `<div class="caption"><h1>${s.h}</h1></div>${device}`;
+if (s.lands && IPAD) device = `<div class="device landscape"><div class="land"><div class="app"${RTL} style="background:#000">${s.lands[0]()}</div></div></div>`;
+else if (s.lands) device = s.lands.map((f, i) => `<div class="mini" style="top:${200 + i * 236}px"><div class="app"${RTL} style="background:#000">${f()}</div></div>`).join('');
+else device = `<div class="device"><div class="app"${RTL}>${s.app()}</div></div>`;
+document.getElementById('shot').innerHTML = `<div class="caption"${RTL}><h1>${AR ? s.ha : s.h}</h1></div>${device}`;
+if (AR) arabic(document.getElementById('shot'));
 </script>
 </body>
 </html>

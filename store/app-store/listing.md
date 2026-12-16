@@ -2,7 +2,8 @@
 
 Everything to paste into App Store Connect (appstoreconnect.apple.com → Apps → Shasha).
 Screenshots: `store/app-store/screenshots/` (iPhone 6.9", 1320×2868) and
-`store/app-store/screenshots-ipad/` (iPad 13", 2064×2752). To change them, edit
+`store/app-store/screenshots-ipad/` (iPad 13", 2064×2752); in Arabic `screenshots-ar/` and
+`screenshots-ipad-ar/`. To change them, edit
 `store/app-store/screenshots.html` and run `node store/make-screenshots.mjs`.
 
 ---
@@ -94,6 +95,7 @@ xtream,m3u,player,live tv,channels,films,movies,series,streaming,playlist,watch,
 | Subtitle (30) | **بث مباشر وأفلام ومسلسلات** |
 | Privacy Policy URL | https://azsaidi.github.io/shasha/privacy-ar.html |
 | Support URL | https://azsaidi.github.io/shasha/index-ar.html |
+| Screenshots | `store/app-store/screenshots-ar/` (iPhone) and `store/app-store/screenshots-ipad-ar/` (iPad) |
 | Promotional text (170) | تخطَّ المقدمات والملخصات والشارات، وشاهد أربع قنوات معًا، وأكمل من حيث توقفت على هاتفك وiPad والتلفاز. |
 | Keywords (100) | `xtream,m3u,مشغل,قنوات,بث مباشر,أفلام,مسلسلات,حلقات,قائمة تشغيل,مشاهدة,تلفاز,ايبي تي في,عربي,تلفزيون` |
 | What's New | تطبيق شاشة الآن على App Store. |
