@@ -532,7 +532,7 @@ final class VLCEngine: NSObject, PlaybackEngine {
     private var clockFixing = false
     private var clockFixStartedAt = Date.distantPast
     /// Resuming: the picture is hidden and the sound off (the spinner shows) until VLC is at the
-    /// saved spot, so the first second of the start doesn't flash by. The jump waits until VLC's
+    /// saved spot, so neither the first second of the start nor the freeze after the jump is seen. The jump waits until VLC's
     /// clock is running: jumping the moment it starts playing left the clock counting from 0:00.
     private var startHold = false
     private var startHoldSince: Date?
