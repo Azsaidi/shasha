@@ -7,5 +7,10 @@ a { color: #fff; } nav a { margin-right: 18px; color: #b9bdc3; }
 .card { background: #1a1c1e; border-radius: 16px; padding: 18px 20px; margin: 14px 0; }
 [dir=rtl] { text-align: right; }
 
-[dir="rtl"] nav a { margin-right: 0; margin-left: 18px; }
+
 [dir="rtl"] body, html[dir="rtl"] body { font-family: -apple-system, "Segoe UI", Tahoma, sans-serif; }
+nav { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 18px; }
+nav a { margin: 0; }
+.lang { margin-inline-start: auto; display: flex; background: #1a1c1e; border-radius: 999px; padding: 4px; }
+.lang a { padding: 4px 14px; border-radius: 999px; text-decoration: none; color: #b9bdc3; font-size: 15px; }
+.lang a.on { background: #2b2e32; color: #fff; }

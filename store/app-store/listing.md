@@ -93,6 +93,7 @@ iptv,xtream,m3u,player,live tv,channels,films,movies,series,streaming,playlist,w
 | Name | **شاشة** or **Shasha** |
 | Subtitle | **البث المباشر والأفلام والمسلسلات** |
 | Privacy Policy URL (App Information, Arabic) | https://azsaidi.github.io/shasha/privacy-ar.html |
+| Support URL (Arabic version page) | https://azsaidi.github.io/shasha/index-ar.html |
 | Promotional text | تخطَّ المقدمات والملخصات والشارات، وشاهد أربع قنوات معًا، وأكمل من حيث توقفت على هاتفك وiPad والتلفاز. |
 | Keywords | `iptv,xtream,m3u,مشغل,قنوات,بث مباشر,أفلام,مسلسلات,حلقات,قائمة تشغيل,مشاهدة,تلفاز` |
 
