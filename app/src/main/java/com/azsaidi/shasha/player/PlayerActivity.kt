@@ -1288,9 +1288,14 @@ class PlayerActivity : ComponentActivity() {
     /** Where this episode's end credits start, if TheIntroDB knows and the times fit this cut. */
     private fun creditsStart(index: Int, duration: Long): Long? {
         if (skipPartsFor != index) return null
-        return skipParts.firstOrNull {
-            it.kind == SkipTimes.Kind.CREDITS && it.start > duration / 2 && it.start < duration - UP_NEXT_MS
-        }?.start
+        return skipParts.asSequence()
+            .filter { it.kind == SkipTimes.Kind.CREDITS }
+            .map {
+                // Times from a longer cut (an extended edition): the credits end past this copy's
+                // end, so slide them back to end where it ends.
+                if (it.end != Long.MAX_VALUE && it.end > duration + 5_000) it.start - (it.end - duration) else it.start
+            }
+            .firstOrNull { it > duration / 2 && it < duration - UP_NEXT_MS }
     }
 
     /** "Back to home" at the end of a film: the player closes and the app shows Home. */

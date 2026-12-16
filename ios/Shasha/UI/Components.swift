@@ -58,6 +58,8 @@ final class ImageCache {
         guard let u = URL(string: url) else { return nil }
         var request = URLRequest(url: u)
         request.cachePolicy = .returnCacheDataElseLoad
+        // Wikimedia (film cast photos) turns away unnamed clients: say who's asking.
+        request.setValue("Shasha/1.1 (IPTV player app)", forHTTPHeaderField: "User-Agent")
         request.timeoutInterval = 20
         guard let result = try? await Http.session.data(for: request), !Task.isCancelled,
               let image = UIImage(data: result.0) else { return nil }

@@ -518,9 +518,12 @@ final class PlayerModel: ObservableObject, Identifiable {
 
     /// Where this episode's end credits start, if TheIntroDB knows and the times fit this cut.
     private func creditsStart() -> Double? {
-        skipParts.first {
-            $0.kind == .credits && $0.start > duration / 2 && $0.start < duration - PlayerModel.upNextSeconds
-        }?.start
+        skipParts.lazy
+            .filter { $0.kind == .credits }
+            // Times from a longer cut (an extended edition): the credits end past this copy's end,
+            // so slide them back to end where it ends.
+            .map { $0.end.isFinite && $0.end > self.duration + 5 ? $0.start - ($0.end - self.duration) : $0.start }
+            .first { $0 > self.duration / 2 && $0 < self.duration - PlayerModel.upNextSeconds }
     }
 
     private func updateUpNext() {

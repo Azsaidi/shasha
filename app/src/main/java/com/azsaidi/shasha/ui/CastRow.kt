@@ -88,8 +88,16 @@ fun CastRow(
                             )
                         }
                         if (!person.image.isNullOrBlank()) {
+                            val context = androidx.compose.ui.platform.LocalContext.current
                             AsyncImage(
-                                model = person.image,
+                                // Wikimedia (film cast photos) turns away the image loader's default
+                                // name (403): say who's asking.
+                                model = remember(person.image) {
+                                    coil.request.ImageRequest.Builder(context)
+                                        .data(person.image)
+                                        .setHeader("User-Agent", "Shasha/1.1 (IPTV player app)")
+                                        .build()
+                                },
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 // Portraits keep the top (the face), not the middle (the chest).
