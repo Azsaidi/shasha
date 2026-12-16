@@ -1,5 +1,7 @@
 package com.azsaidi.shasha.ui
 
+import com.azsaidi.shasha.data.Person
+import com.azsaidi.shasha.data.People
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -168,6 +170,7 @@ fun MovieScreen(id: String, onBack: () -> Unit) {
     val memory = rememberFocusMemory("movie-$id")
     val trailer = rememberTrailer(info?.trailer, playFocus)
     val wide = LocalConfiguration.current.screenWidthDp >= WIDE
+    var people by remember { mutableStateOf<List<Person>>(emptyList()) }
 
     LaunchedEffect(id) {
         info = try {
@@ -177,6 +180,8 @@ fun MovieScreen(id: String, onBack: () -> Unit) {
         } catch (e: Exception) {
             null
         }
+        val i = info
+        people = People.film(i?.tmdbId, i?.cast, i?.director, context.getString(R.string.director_role))
     }
     if (isTv) LaunchedEffect(Unit) { if (!memory.isPending) runCatching { playFocus.requestFocus() } }
 
@@ -257,12 +262,7 @@ fun MovieScreen(id: String, onBack: () -> Unit) {
 
             info?.plot?.let { ExpandableText(if (original) it else plotTranslated ?: it) }
             if (titleTranslated != null || plotTranslated != null || genreTranslated != null) TranslatedNote(original) { original = !original }
-            info?.director?.let {
-                Text(stringResource(R.string.director, if (original) it else translatedTitle(it) ?: it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            info?.cast?.let {
-                Text(stringResource(R.string.cast, if (original) it else translatedTitle(it) ?: it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            if (people.isNotEmpty()) CastRow(people, original)
         }
     } }
 }
@@ -318,6 +318,8 @@ fun SeriesScreen(id: String, onBack: () -> Unit) {
     val seasonFocus = remember { FocusRequester() }
     val aboveSeasons = remember { FocusRequester() }
     val belowSeasons = remember { FocusRequester() }
+    var people by remember { mutableStateOf<List<Person>>(emptyList()) }
+    LaunchedEffect(id) { people = People.series(item?.name ?: return@LaunchedEffect) }
 
     LaunchedEffect(id, retry) {
         state = Load.Loading
@@ -387,10 +389,13 @@ fun SeriesScreen(id: String, onBack: () -> Unit) {
                             // The last control before the seasons takes the link to the Season chips
                             // (Down from it goes there), so "Show original" can't be skipped.
                             val note = titleTranslated != null || plotTranslated != null || genreTranslated != null
-                            val last = Modifier.focusRequester(aboveSeasons).then(toChips)
+                            val linked = Modifier.focusRequester(aboveSeasons).then(toChips)
+                            // With a cast row, that's the last control (every photo goes Down to the chips).
+                            val last = if (people.isEmpty()) linked else Modifier
                             FavoriteButton(item, if (plot == null && !note) last else Modifier)
                             plot?.let { ExpandableText(if (original) it else plotTranslated ?: it, if (note) Modifier else last) }
                             if (note) TranslatedNote(original, last) { original = !original }
+                            if (people.isNotEmpty()) CastRow(people, original, first = Modifier.focusRequester(aboveSeasons), each = toChips)
                         }
                     }
                     if (seasons.isEmpty()) {

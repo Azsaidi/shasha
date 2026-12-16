@@ -385,3 +385,5 @@
 "hide_hint" = "لإخفاء شيء من الرئيسية، اضغط عليه مطولاً.";
 "settings_playback" = "التشغيل";
 "settings_library" = "القنوات والأفلام والمسلسلات";
+"cast_title" = "طاقم العمل";
+"director_role" = "المخرج";

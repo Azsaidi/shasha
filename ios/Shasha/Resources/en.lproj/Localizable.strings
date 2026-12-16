@@ -385,3 +385,5 @@
 "hide_hint" = "To hide something from Home, press and hold it.";
 "settings_playback" = "Playback";
 "settings_library" = "Channels, films & series";
+"cast_title" = "Cast";
+"director_role" = "Director";

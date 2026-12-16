@@ -424,4 +424,6 @@
     <string name="shown_on_home">%1$s is back on Home</string>
     <string name="hidden_titles">Hidden from Home</string>
     <string name="hide_hint">To hide something from Home, press and hold it.</string>
+    <string name="cast_title">Cast</string>
+    <string name="director_role">Director</string>
 </resources>

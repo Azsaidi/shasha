@@ -70,6 +70,7 @@ struct MovieDetailView: View {
     @State private var loading = true
     @ObservedObject private var tr = AutoTranslate.shared
     @State private var original = false
+    @State private var people: [Person] = []
 
     /// In the app's language when it's written in the other one, unless "Show original" was tapped.
     private func shown(_ text: String) -> String { original ? text : tr.translation(text) ?? text }
@@ -151,15 +152,13 @@ struct MovieDetailView: View {
                         Text(shown(plot)).font(.app(.body)).foregroundStyle(.white.opacity(0.9))
                     }
                     if translatedAny { TranslatedNote(original: $original) }
-                    if let director = info?.director {
-                        Text(L("director", shownName(director))).font(.app(.subheadline)).foregroundStyle(.secondary)
-                    }
-                    if let cast = info?.cast {
-                        Text(L("cast", shownName(cast))).font(.app(.subheadline)).foregroundStyle(.secondary)
-                    }
                 }
                 .padding(.horizontal, 16)
                 .buttonStyle(PressableStyle())
+
+                if !people.isEmpty {
+                    CastRow(people: people, name: shownName)
+                }
             }
             .padding(.bottom, 24)
         }
@@ -171,6 +170,7 @@ struct MovieDetailView: View {
             guard info == nil, let api = session.api else { return }
             info = try? await api.vodInfo(item.id)
             loading = false
+            people = await People.film(tmdbId: info?.tmdbId, cast: info?.cast, director: info?.director, directorRole: L("director_role"))
         }
     }
 
@@ -243,6 +243,7 @@ struct SeriesDetailView: View {
     @State private var season: Int?
     @ObservedObject private var tr = AutoTranslate.shared
     @State private var original = false
+    @State private var people: [Person] = []
 
     /// In the app's language when it's written in the other one, unless "Show original" was tapped.
     private func shown(_ text: String) -> String { original ? text : tr.translation(text) ?? text }
@@ -294,6 +295,9 @@ struct SeriesDetailView: View {
         .task {
             if info == nil { await load() }
         }
+        .task {
+            people = await People.series(name: item.name)
+        }
     }
 
     private func load() async {
@@ -342,6 +346,9 @@ struct SeriesDetailView: View {
             Text(shown(plot)).font(.app(.body)).foregroundStyle(.white.opacity(0.9)).lineLimit(6)
         }
         if translatedAny { TranslatedNote(original: $original) }
+        if !people.isEmpty {
+            CastRow(people: people, name: shownName).padding(.horizontal, -16)
+        }
 
         if info.seasonNumbers.isEmpty {
             Text(L("no_episodes")).foregroundStyle(.secondary).padding(.top, 20)

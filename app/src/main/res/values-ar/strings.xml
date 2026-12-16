@@ -425,4 +425,6 @@
     <string name="shown_on_home">عاد «%1$s» إلى الرئيسية</string>
     <string name="hidden_titles">المخفي من الرئيسية</string>
     <string name="hide_hint">لإخفاء شيء من الرئيسية، اضغط عليه مطولاً.</string>
+    <string name="cast_title">طاقم العمل</string>
+    <string name="director_role">المخرج</string>
 </resources>
