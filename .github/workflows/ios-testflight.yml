@@ -1,8 +1,9 @@
 name: iOS → TestFlight
 
 # Builds the iPhone app and uploads it to TestFlight: the same steps as codemagic.yaml, on GitHub's
-# Macs (free for a public repo, so no build minutes run out). Started by hand: Actions → this
-# workflow → "Run workflow".
+# Macs (free for a public repo, so no build minutes run out). Starts by itself when a push to
+# main changes the iPhone app (or by hand: Actions → this workflow → "Run workflow"). A newer
+# push cancels a build still running, so only the latest one uploads.
 #
 # Needs four repository secrets (Settings → Secrets and variables → Actions):
 #   APP_STORE_CONNECT_ISSUER_ID       App Store Connect → Users and Access → Integrations → Issuer ID
@@ -10,11 +11,14 @@ name: iOS → TestFlight
 #   APP_STORE_CONNECT_PRIVATE_KEY     the whole .p8 file of that key (BEGIN … END lines included)
 #   CERTIFICATE_PRIVATE_KEY           the signing key Codemagic uses (its "ios_signing" group)
 on:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/ios-testflight.yml"]
   workflow_dispatch:
 
 concurrency:
   group: ios-testflight
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   testflight:
