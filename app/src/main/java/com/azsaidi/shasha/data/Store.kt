@@ -133,6 +133,11 @@ object Store {
         get() = prefs.getBoolean("translate_titles", true)
         set(value) = prefs.edit().putBoolean("translate_titles", value).apply()
 
+    /** Skip intros and recaps without asking (off: a button offers it). */
+    var autoSkip: Boolean
+        get() = prefs.getBoolean("auto_skip", false)
+        set(value) = prefs.edit().putBoolean("auto_skip", value).apply()
+
     /** Look for a new version when the app opens (at most every few hours). */
     var autoCheckUpdates: Boolean
         get() = prefs.getBoolean("auto_check_updates", true)

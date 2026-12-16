@@ -163,6 +163,12 @@ final class Store {
         set { defaults.set(newValue, forKey: "translateTitles") }
     }
 
+    /// Skip intros and recaps without asking (off: a button offers it).
+    var autoSkip: Bool {
+        get { defaults.bool(forKey: "autoSkip") }
+        set { defaults.set(newValue, forKey: "autoSkip") }
+    }
+
     /// Start the trailer, without sound, when a film or series page opens.
     var autoTrailers: Bool {
         get { defaults.object(forKey: "autoTrailers") as? Bool ?? true }

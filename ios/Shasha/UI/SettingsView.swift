@@ -12,6 +12,7 @@ struct SettingsView: View {
     @State private var player = PlayerChoice.current
     @State private var autoPip = Store.shared.autoPip
     @State private var autoTrailers = Store.shared.autoTrailers
+    @State private var autoSkip = Store.shared.autoSkip
     @ObservedObject private var translator = AutoTranslate.shared
     @State private var downloadWhileWatching = Store.shared.downloadWhileWatching
     @State private var autoRefresh = Store.shared.autoRefreshDays
@@ -132,6 +133,10 @@ struct SettingsView: View {
                         Text(L("auto_pip"))
                     }
                     .onChange(of: autoPip) { Store.shared.autoPip = $0 }
+                    Toggle(isOn: $autoSkip) {
+                        Text(L("auto_skip"))
+                    }
+                    .onChange(of: autoSkip) { Store.shared.autoSkip = $0 }
                     Toggle(isOn: $autoTrailers) {
                         Text(L("auto_trailers"))
                     }

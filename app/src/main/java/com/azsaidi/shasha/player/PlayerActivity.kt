@@ -156,6 +156,8 @@ class PlayerActivity : ComponentActivity() {
     private var upNextAtCredits = false
     /** A skip button put away with Back: not shown again for that part. */
     private var skipDismissed: SkipTimes.Part? = null
+    /** Parts skipped on their own ("Skip intros and recaps" on): each only once, so going back into one plays it. */
+    private val autoSkipped = mutableSetOf<SkipTimes.Part>()
 
     private var items: List<PlayItem> = emptyList()
     private var startIndex = 0
@@ -1410,6 +1412,11 @@ class PlayerActivity : ComponentActivity() {
                 else -> R.string.skip_intro
             },
         )
+        if (Store.autoSkip && autoSkipped.add(part)) {
+            p.seekTo(skipTo.coerceAtMost((p.duration - 1_000).coerceAtLeast(0)))
+            hideSkip()
+            return
+        }
         skipRecapOnly.visibility = if (intro != null) View.VISIBLE else View.GONE
         skipRow.apply {
             visibility = View.VISIBLE
@@ -1746,7 +1753,10 @@ class PlayerActivity : ComponentActivity() {
         val item = items.getOrNull(index) ?: return
         if (item.isLive || position <= 0 || kotlin.math.abs(position - savedPlace) < 1_000) return
         savedPlace = position
-        val nearEnd = duration > 0 && (position >= duration - 60_000 || position >= duration * 0.95)
+        // In the end credits (when TheIntroDB knows where they start) counts as the end too: a film
+        // stopped during ten minutes of credits leaves Continue watching.
+        val inCredits = creditsStart(index, duration)?.let { position >= it } == true
+        val nearEnd = duration > 0 && (inCredits || position >= duration - 60_000 || position >= duration * 0.95)
         if (nearEnd) markFinished(index, duration) else record(item, position, duration)
         savedAt = Session.historyEntry(item.kind, item.streamId)?.updatedAt ?: 0L
     }

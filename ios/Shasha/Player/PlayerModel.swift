@@ -27,6 +27,8 @@ final class PlayerModel: ObservableObject, Identifiable {
     /// Where the intro right after the recap ends: the main button then skips both.
     @Published private(set) var skipBothTo: Double?
     private var skipParts: [SkipTimes.Part] = []
+    /// Parts skipped on their own ("Skip intros and recaps" on), by start: each only once, so going back into one plays it.
+    private var autoSkipped: Set<Double> = []
     @Published private(set) var announce: PlayItem?
     @Published private(set) var sleepMinutes = 0
     @Published var gravity: VideoGravity = .fit { didSet { engine?.gravity = gravity } }
@@ -313,6 +315,7 @@ final class PlayerModel: ObservableObject, Identifiable {
     private func loadSkipParts(_ item: PlayItem, _ i: Int) {
         skipParts = []
         skipOffer = nil
+        autoSkipped = []
         guard !item.isLive else { return }
         if item.kind == .episode, item.seriesId != nil {
             let name = item.seriesName ?? item.title.components(separatedBy: " · ").first ?? item.title
@@ -358,6 +361,10 @@ final class PlayerModel: ObservableObject, Identifiable {
                 return skipParts.first {
                     $0.kind == .intro && $0.end < duration && $0.start >= recap.end - 5 && $0.start - recap.end <= 30
                 }?.end
+            }
+            if let part, Store.shared.autoSkip, !autoSkipped.contains(part.start) {
+                autoSkipped.insert(part.start)
+                skipPart()
             }
         }
     }
@@ -626,7 +633,10 @@ final class PlayerModel: ObservableObject, Identifiable {
         let item = items[trackedIndex]
         guard !item.isLive, lastPosition > 0, abs(lastPosition - savedPlace) >= 1 else { return }
         savedPlace = lastPosition
-        let nearEnd = lastDuration > 0 && (lastPosition >= lastDuration - 60 || lastPosition >= lastDuration * 0.95)
+        // In the end credits (when TheIntroDB knows where they start) counts as the end too: a film
+        // stopped during ten minutes of credits leaves Continue watching.
+        let inCredits = trackedIndex == index && (creditsStart().map { lastPosition >= $0 } ?? false)
+        let nearEnd = lastDuration > 0 && (inCredits || lastPosition >= lastDuration - 60 || lastPosition >= lastDuration * 0.95)
         if nearEnd {
             markFinished(trackedIndex, duration: lastDuration)
         } else {

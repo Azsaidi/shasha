@@ -1701,6 +1701,15 @@ private fun SettingsTab(
                 Store.autoPip = it
             },
         )
+        var autoSkip by remember { mutableStateOf(Store.autoSkip) }
+        SettingSwitch(
+            title = stringResource(R.string.auto_skip),
+            checked = autoSkip,
+            onChange = {
+                autoSkip = it
+                Store.autoSkip = it
+            },
+        )
         SettingSwitch(
             title = stringResource(R.string.auto_trailers),
             checked = autoTrailers,

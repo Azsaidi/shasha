@@ -429,4 +429,5 @@
     <string name="director_role">المخرج</string>
     <string name="update_ready">التحديث جاهز</string>
     <string name="update_ready_body">تم تنزيل الإصدار %1$s. تثبيته الآن؟</string>
+    <string name="auto_skip">تخطي المقدمات والملخصات تلقائيًا</string>
 </resources>
