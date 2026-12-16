@@ -11,7 +11,7 @@ Screenshots: `store/app-store/screenshots/` (iPhone 6.9", 1320×2868) and
 
 | Field | Value |
 |---|---|
-| Name (30) | **Shasha** (if Apple says it's taken: **Shasha: IPTV Player**) |
+| Name (30) | **Shasha IPTV** |
 | Subtitle (30) | **Live TV, films and series** |
 | Bundle ID | com.azsaidi.shasha |
 | Primary category | Entertainment |
@@ -79,17 +79,71 @@ Screenshots: `store/app-store/screenshots/` (iPhone 6.9", 1320×2868) and
 **Keywords (100)**
 
 ```
-iptv,xtream,m3u,player,live tv,channels,films,movies,series,streaming,playlist,watch,episodes,arabic
+xtream,m3u,player,live tv,channels,films,movies,series,streaming,playlist,watch,episodes,arabic,tv
 ```
 
 **What's New in This Version**
 
 > First release on the App Store.
 
-## Arabic localisation (optional: App Store Connect → + next to "English (U.K.)" → Arabic)
+## Arabic localisation (App Store Connect → language menu "English (U.K.)" at the top right → Add Arabic)
 
 | Field | Value |
 |---|---|
+| Name (30) | **شاشة IPTV** |
+| Subtitle (30) | **بث مباشر وأفلام ومسلسلات** |
+| Privacy Policy URL | https://azsaidi.github.io/shasha/privacy-ar.html |
+| Support URL | https://azsaidi.github.io/shasha/index-ar.html |
+| Promotional text (170) | تخطَّ المقدمات والملخصات والشارات، وشاهد أربع قنوات معًا، وأكمل من حيث توقفت على هاتفك وiPad والتلفاز. |
+| Keywords (100) | `xtream,m3u,مشغل,قنوات,بث مباشر,أفلام,مسلسلات,حلقات,قائمة تشغيل,مشاهدة,تلفاز,ايبي تي في,عربي,تلفزيون` |
+| What's New | تطبيق شاشة الآن على App Store. |
+
+Description (Arabic):
+
+> شاشة مشغّل أنيق وسريع لقائمة IPTV التي لديك بالفعل. سجّل الدخول ببيانات Xtream Codes من مزوّدك أو الصق رابط M3U، فتظهر قنواتك المباشرة وأفلامك ومسلسلاتك مرتّبة كما في تطبيقات البث.
+>
+> لا يأتي شاشة بأي قنوات أو أفلام أو مسلسلات، وتحتاج إلى اشتراك من مزوّد IPTV.
+>
+> الرئيسية
+> • أكمل المشاهدة من حيث توقفت
+> • قنواتك وأفلامك ومسلسلاتك المفضلة
+> • أحدث الأفلام والمسلسلات المضافة
+> • اختر الصفوف التي تريدها ورتّبها كما تحب
+>
+> الأفلام والمسلسلات
+> • القصة والتقييم والتصنيف والإعلان
+> • طاقم العمل بصورهم والأدوار التي يؤدّونها
+> • المواسم والحلقات، مع تمييز ما شاهدته
+> • زر واحد لإكمال المشاهدة أو تشغيل الحلقة التالية
+>
+> تخطَّ ما لا يهمّك
+> • تخطَّ المقدمة أو الملخص أو كليهما بضغطة واحدة
+> • الحلقة التالية جاهزة عند بدء شارة النهاية
+> • تخطٍّ تلقائي للمقدمات والملخصات إن أردت
+> • الأفلام التي توقفها أثناء شارة النهاية تُحسب مُشاهَدة
+>
+> البث المباشر
+> • القنوات حسب الفئة، مع البحث والمفضلة
+> • شاشة مقسّمة: شاهد حتى أربع قنوات معًا
+> • صورة داخل صورة، ومؤقّت النوم، ومسارات الصوت والترجمة
+> • وضع صوت أوضح للحوار
+>
+> التنزيلات
+> • نزّل الأفلام والحلقات أو مواسم كاملة
+> • شاهد دون إنترنت في الطائرة أو في الطريق
+>
+> حساب واحد لكل الشاشات
+> • حساب شاشة اختياري يُبقي قوائمك ومفضلتك وتقدّمك متطابقة على iPhone وiPad والتلفاز
+> • سجّل الدخول على التلفاز بمسح الرمز الظاهر عليه بهاتفك
+> • احذف حسابك في أي وقت من داخل التطبيق
+>
+> بلغتك
+> • العربية والإنجليزية
+> • ترجمة أوصاف الأفلام والمسلسلات، وعناوينها أيضًا إن أردت
+>
+> بلا إعلانات. بلا تتبّع.
+
+---|---|
 | Name | **شاشة** or **Shasha** |
 | Subtitle | **البث المباشر والأفلام والمسلسلات** |
 | Privacy Policy URL (App Information, Arabic) | https://azsaidi.github.io/shasha/privacy-ar.html |
