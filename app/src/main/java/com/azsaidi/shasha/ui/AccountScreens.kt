@@ -287,22 +287,28 @@ internal suspend fun performLogin(
         ?: return LoginResult.Error(context.getString(R.string.err_server))
     if (user.isEmpty() || pass.isEmpty()) return LoginResult.Error(context.getString(R.string.err_credentials))
 
-    val account = Account(
-        id = existingId ?: UUID.randomUUID().toString(),
-        name = name.trim().ifEmpty { parsed?.host ?: context.getString(R.string.default_playlist) },
-        server = normalized,
-        username = user,
-        password = pass,
-    )
-    return try {
-        val auth = XtreamApi(account).login()
-        Store.addAccount(account)
-        LoginResult.Success(account, auth)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        LoginResult.Error(friendlyError(context, e))
+    val accountId = existingId ?: UUID.randomUUID().toString()
+    // The address as typed first (some servers live under a path), then the bare server.
+    var last: Exception? = null
+    for (srv in XtreamApi.serverCandidates(raw).ifEmpty { listOf(normalized) }) {
+        val account = Account(
+            id = accountId,
+            name = name.trim().ifEmpty { parsed?.host ?: context.getString(R.string.default_playlist) },
+            server = srv,
+            username = user,
+            password = pass,
+        )
+        try {
+            val auth = XtreamApi(account).login()
+            Store.addAccount(account)
+            return LoginResult.Success(account, auth)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            last = e
+        }
     }
+    return LoginResult.Error(friendlyError(context, last ?: IllegalStateException()))
 }
 
 /** With a Shasha account, removing a playlist removes it on every device. */

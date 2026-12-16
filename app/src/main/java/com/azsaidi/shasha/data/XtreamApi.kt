@@ -289,5 +289,21 @@ class XtreamApi(private val account: Account) {
             val port = if (url.port == HttpUrl.defaultPort(url.scheme)) "" else ":${url.port}"
             return "${url.scheme}://${url.host}$port"
         }
+
+        /**
+         * The addresses to try signing in at: with the path typed (minus get.php and the like) for
+         * servers that live under one, then the bare server as before.
+         */
+        fun serverCandidates(input: String): List<String> {
+            val root = normalizeServer(input) ?: return emptyList()
+            var s = input.trim()
+            if (!s.startsWith("http://", ignoreCase = true) && !s.startsWith("https://", ignoreCase = true)) s = "http://$s"
+            var path = s.toHttpUrlOrNull()?.encodedPath ?: ""
+            for (file in listOf("/get.php", "/player_api.php", "/xmltv.php")) {
+                if (path.endsWith(file, ignoreCase = true)) path = path.dropLast(file.length)
+            }
+            path = path.trimEnd('/')
+            return if (path.isEmpty()) listOf(root) else listOf(root + path, root)
+        }
     }
 }

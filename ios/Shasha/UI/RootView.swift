@@ -326,17 +326,31 @@ struct LoginView: View {
             return
         }
         let trimmedName = name.trimmingCharacters(in: .whitespaces)
-        let account = Account(
-            id: existing?.id ?? UUID().uuidString,
-            name: trimmedName.isEmpty ? (parsed?.host ?? L("default_playlist")) : trimmedName,
-            server: normalized,
-            username: user,
-            password: pass
-        )
+        let accountId = existing?.id ?? UUID().uuidString
+        let servers = XtreamAPI.serverCandidates(raw)
         busy = true
         Task {
+            // The address as typed first (some servers live under a path), then the bare server.
+            var found: (Account, AuthInfo)?
+            var lastError: Error = XtreamError.invalidAddress
+            for server in servers.isEmpty ? [normalized] : servers {
+                let candidate = Account(
+                    id: accountId,
+                    name: trimmedName.isEmpty ? (parsed?.host ?? L("default_playlist")) : trimmedName,
+                    server: server,
+                    username: user,
+                    password: pass
+                )
+                do {
+                    found = (candidate, try await XtreamAPI(account: candidate).login())
+                    break
+                } catch {
+                    lastError = error
+                }
+            }
             do {
-                let auth = try await XtreamAPI(account: account).login()
+                guard let pair = found else { throw lastError }
+                let (account, auth) = pair
                 Store.shared.upsert(account)
                 busy = false
                 if existing != nil, Session.shared.account?.id == account.id {

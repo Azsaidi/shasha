@@ -294,6 +294,20 @@ struct XtreamAPI {
         let port = comps.port.map { ":\($0)" } ?? ""
         return "\(scheme.lowercased())://\(host)\(port)"
     }
+
+    /// The addresses to try signing in at: with the path typed (minus get.php and the like) for
+    /// servers that live under one, then the bare server as before.
+    static func serverCandidates(_ input: String) -> [String] {
+        guard let root = normalizeServer(input) else { return [] }
+        var s = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !s.lowercased().hasPrefix("http://") && !s.lowercased().hasPrefix("https://") { s = "http://" + s }
+        var path = URLComponents(string: s)?.path ?? ""
+        for file in ["/get.php", "/player_api.php", "/xmltv.php"] where path.lowercased().hasSuffix(file) {
+            path.removeLast(file.count)
+        }
+        while path.hasSuffix("/") { path.removeLast() }
+        return path.isEmpty ? [root] : [root + path, root]
+    }
 }
 
 /// Plain-language message for an error.

@@ -130,7 +130,7 @@ in the app (`ios/Shasha/Resources/PrivacyInfo.xcprivacy`).
 
 | Field | Value |
 |---|---|
-| Sign-in required | **Yes**, the playlist login. Fill in the demo playlist (see below). |
+| Sign-in required | **Yes**. User name **demo**, password **shasha**; the server address goes in the notes below (it's the third field on the sign-in screen). |
 | Contact | Your name, phone and email |
 
 **Notes for the reviewer** (paste as is, then add the demo details):
@@ -140,10 +140,13 @@ in the app (`ios/Shasha/Resources/PrivacyInfo.xcprivacy`).
 > the Xtream Codes details (server, username, password) or the M3U link their provider gave them.
 >
 > To try it, sign in on the first screen with this demo playlist, which only holds freely
-> licensed films:
-> Server: (demo server)
-> Username: (demo username)
-> Password: (demo password)
+> licensed content (paste the server into "URL, domain or server"):
+> Server: https://lrxiwqbwarfczjcimjto.supabase.co/functions/v1/xtream-demo
+> Username: demo
+> Password: shasha
+>
+> It has four Blender Foundation open movies (CC BY), the same four as a series, and four public
+> test streams as live channels.
 >
 > The Shasha account (person button at the top right of Home) is optional. It syncs playlists,
 > favourites and progress between the user's devices and can be deleted from that screen
