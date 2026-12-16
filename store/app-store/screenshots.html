@@ -1,0 +1,732 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=440, initial-scale=1">
+<title>Shasha App Store screenshots</title>
+<!--
+  App Store screenshots for the iPhone/iPad app, drawn from the app's own design (Theme, PosterCard,
+  WideCard, ChannelCard, DetailHeader, the player) and rendered by store/make-screenshots.mjs:
+    iPhone 6.9"  1320x2868   ?s=1 … ?s=8
+    iPad 13"     2064x2752   ?s=1 … ?s=8&ipad=1
+  Every film, series, channel and person is made up and drawn here: App Review turns down IPTV
+  apps whose screenshots show real films, shows or channel logos.
+-->
+<style>
+  @font-face { font-family: Overpass; font-weight: 400; src: url(../../ios/Shasha/Resources/Fonts/Overpass-Regular.ttf); }
+  @font-face { font-family: Overpass; font-weight: 500; src: url(../../ios/Shasha/Resources/Fonts/Overpass-Medium.ttf); }
+  @font-face { font-family: Overpass; font-weight: 600; src: url(../../ios/Shasha/Resources/Fonts/Overpass-SemiBold.ttf); }
+  @font-face { font-family: Overpass; font-weight: 700; src: url(../../ios/Shasha/Resources/Fonts/Overpass-Bold.ttf); }
+
+  :root { --bg: #111214; --card: #1A1C1E; --high: #2B2E32; --accent: #D5D8DC; --sec: rgba(235,235,245,.6); }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 440px; height: 956px; overflow: hidden; background: #0b0b0c; }
+  body { font-family: Overpass, -apple-system, 'Segoe UI', sans-serif; color: #fff; -webkit-font-smoothing: antialiased; }
+  svg { display: block; }
+
+  /* ---- The App Store frame: caption on top, the device below ---- */
+  .shot { position: relative; width: 440px; height: 956px; overflow: hidden;
+          background: radial-gradient(130% 75% at 50% 0%, #3a3d42 0%, #1a1b1e 46%, #0b0b0c 100%); }
+  .caption { position: absolute; top: 64px; left: 0; right: 0; text-align: center; padding: 0 24px; z-index: 2; }
+  .caption h1 { font-size: 40px; line-height: 45px; font-weight: 700; letter-spacing: -.4px; }
+  .caption h1 .hl { color: #9da3ab; }
+  .caption p { margin-top: 12px; font-size: 16.5px; line-height: 22px; color: #a7acb3; font-weight: 500; }
+  .device { position: absolute; left: 50%; top: 186px; width: 393px; height: 852px; transform: translateX(-50%) scale(.905);
+            transform-origin: top center; border-radius: 55px; overflow: hidden; background: var(--bg);
+            box-shadow: 0 0 0 6px #25272b, 0 0 0 7px rgba(255,255,255,.18), 0 30px 80px rgba(0,0,0,.7); }
+  /* A phone on its side: the landscape screen turned a quarter, in the same place as a portrait one */
+  .land { position: absolute; top: 0; left: 0; width: 852px; height: 393px; transform-origin: top left;
+          transform: translateX(393px) rotate(90deg); overflow: hidden; background: #000; }
+
+  /* ---- Inside the app ---- */
+  .app { position: absolute; inset: 0; overflow: hidden; background: var(--bg); }
+  .status { position: absolute; top: 0; left: 0; right: 0; height: 54px; display: flex; align-items: center;
+            justify-content: space-between; padding: 14px 34px 0 50px; font-size: 17px; font-weight: 600; z-index: 20;
+            font-family: -apple-system, 'Segoe UI', sans-serif; }
+  .status .ic { display: flex; gap: 6px; align-items: center; }
+  .island { position: absolute; top: 11px; left: 50%; width: 124px; height: 36px; margin-left: -62px; background: #000; border-radius: 20px; z-index: 21; }
+  .home-ind { position: absolute; bottom: 8px; left: 50%; width: 134px; height: 5px; margin-left: -67px; background: #fff; border-radius: 3px; z-index: 30; }
+
+  .toolbar { position: absolute; top: 56px; left: 16px; right: 16px; height: 44px; display: flex; justify-content: space-between; z-index: 15; }
+  .toolbar .grp { display: flex; gap: 10px; }
+  .gbtn { width: 44px; height: 44px; border-radius: 22px; display: flex; align-items: center; justify-content: center;
+          background: rgba(255,255,255,.09); border: 1px solid rgba(255,255,255,.12); color: #fff;
+          backdrop-filter: blur(20px); box-shadow: inset 0 1px 0 rgba(255,255,255,.1); }
+  .gbtn.pair { width: 92px; justify-content: space-around; }
+  .page { position: absolute; top: 106px; left: 0; right: 0; bottom: 0; }
+  .bigtitle { font-size: 34px; font-weight: 700; padding: 0 16px; letter-spacing: -.2px; }
+  .search { margin: 12px 16px 0; height: 44px; border-radius: 12px; background: var(--card); display: flex; align-items: center; gap: 10px;
+            padding: 0 14px; color: var(--sec); font-size: 16px; }
+  .shelf { margin-top: 22px; }
+  .shelf h2 { font-size: 20px; font-weight: 700; padding: 0 16px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: baseline; }
+  .shelf h2 small { font-size: 15px; font-weight: 500; color: var(--sec); }
+  .row { display: flex; gap: 12px; padding: 0 16px; overflow: hidden; }
+  .row > * { flex: none; }
+  .cap1 { font-size: 12px; font-weight: 600; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cap2 { font-size: 11px; color: var(--sec); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .img { position: relative; border-radius: 10px; overflow: hidden; background: var(--card); }
+  .img > svg { width: 100%; height: 100%; }
+  .bar { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.28); }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--accent); }
+  .badge { position: absolute; top: 8px; left: 8px; font-size: 10px; font-weight: 700; padding: 3px 6px 2px; border-radius: 9px; background: var(--accent); color: #000; }
+  .wide-shade { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 50%, rgba(0,0,0,.6)); }
+  .chan { display: flex; align-items: center; justify-content: center; border-radius: 10px; background: var(--card); }
+  .chan-name { font-size: 12px; font-weight: 500; text-align: center; margin-top: 6px; }
+
+  .tabbar { position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); width: 361px; height: 64px; border-radius: 32px;
+            display: flex; align-items: center; justify-content: space-between; padding: 0 5px; z-index: 25;
+            background: rgba(38,40,44,.72); border: 1px solid rgba(255,255,255,.13);
+            backdrop-filter: blur(24px) saturate(1.5); box-shadow: 0 10px 30px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.1); }
+  .tab { width: 70px; height: 54px; border-radius: 27px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+         font-size: 10px; font-weight: 600; color: #e5e7ea; }
+  .tab.on { background: rgba(255,255,255,.12); color: #fff; }
+  .tab.on svg { color: #fff; }
+  .fade-bottom { position: absolute; left: 0; right: 0; bottom: 0; height: 150px; background: linear-gradient(180deg, transparent, rgba(17,18,20,.92)); z-index: 24; }
+
+  /* detail pages */
+  .dhead { position: relative; padding: 116px 16px 16px; display: flex; gap: 16px; align-items: flex-start; }
+  .dhead .blur { position: absolute; inset: -40px -40px 0; overflow: hidden; z-index: 0; }
+  .dhead .blur svg { width: 100%; height: 100%; filter: blur(24px); opacity: .5; }
+  .dhead .blur::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(17,18,20,0) 0%, var(--bg) 100%); }
+  .dhead > :not(.blur) { position: relative; z-index: 1; }
+  .dtitle { font-size: 22px; font-weight: 700; line-height: 27px; }
+  .facts { font-size: 15px; color: var(--sec); margin-top: 6px; line-height: 20px; }
+  .pills { padding: 0 16px; display: flex; flex-direction: column; gap: 12px; }
+  .pill { height: 50px; border-radius: 25px; background: var(--high); display: flex; align-items: center; justify-content: center; gap: 8px;
+          font-size: 17px; font-weight: 600; }
+  .prow .pill { flex: 1; }
+  .pill.pro { background: var(--accent); color: #000; }
+  .prow .pill.sq { flex: none; width: 50px; }
+  .prow { display: flex; gap: 10px; }
+  .plot { padding: 16px 16px 0; font-size: 16px; line-height: 23px; color: rgba(255,255,255,.9); }
+  .people { display: flex; gap: 14px; padding: 0 16px; overflow: hidden; }
+  .person { width: 84px; flex: none; text-align: center; }
+  .person .ph { width: 76px; height: 76px; border-radius: 38px; overflow: hidden; margin: 0 auto; background: var(--high); }
+  .person .n { font-size: 12px; font-weight: 600; margin-top: 6px; line-height: 15px; }
+  .person .r { font-size: 11px; color: var(--sec); line-height: 14px; margin-top: 1px; }
+  .seasons { display: flex; gap: 8px; padding: 0 16px; overflow: hidden; }
+  .chip { flex: none; height: 36px; padding: 0 16px; border-radius: 18px; background: var(--high); display: flex; align-items: center; font-size: 15px; font-weight: 600; }
+  .chip.on { background: var(--accent); color: #000; }
+  .ep { display: flex; gap: 12px; padding: 10px 16px; align-items: flex-start; }
+  .ep .img { width: 132px; height: 74px; flex: none; }
+  .ep .t { font-size: 15px; font-weight: 600; }
+  .ep .m { font-size: 12px; color: var(--sec); margin-top: 2px; }
+  .ep .d { font-size: 12px; color: var(--sec); margin-top: 4px; line-height: 16px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+  /* live tv */
+  .cats { display: flex; gap: 8px; padding: 14px 16px 4px; overflow: hidden; }
+  .lrow { display: flex; gap: 12px; align-items: center; padding: 10px 16px; }
+  .lrow .chan { width: 76px; height: 48px; flex: none; }
+  .lrow .info { flex: 1; min-width: 0; }
+  .lrow .nm { font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .lrow .now { font-size: 13px; color: rgba(255,255,255,.85); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lrow .nxt { font-size: 12px; color: var(--sec); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lrow .pb { height: 3px; border-radius: 2px; background: rgba(255,255,255,.16); margin-top: 6px; position: relative; }
+  .lrow .pb i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--accent); }
+  .sep { height: 1px; background: rgba(255,255,255,.06); margin-left: 104px; }
+
+  /* library */
+  .seg { display: flex; background: rgba(118,118,128,.24); border-radius: 18px; padding: 3px; margin: 14px 16px 0; }
+  .seg div { flex: 1; text-align: center; font-size: 15px; font-weight: 600; height: 32px; line-height: 33px; border-radius: 15px; color: #fff; }
+  .seg .on { background: rgba(255,255,255,.18); }
+  .storage { font-size: 13px; color: var(--sec); padding: 14px 16px 4px; }
+  .dl { display: flex; gap: 12px; padding: 10px 16px; align-items: center; }
+  .dl .img { width: 60px; height: 90px; flex: none; }
+  .dl .t { font-size: 16px; font-weight: 600; }
+  .dl .m { font-size: 13px; color: var(--sec); margin-top: 3px; }
+  .dl .st { font-size: 13px; margin-top: 6px; display: flex; align-items: center; gap: 5px; }
+  .dl .pb { height: 4px; border-radius: 2px; background: rgba(255,255,255,.16); margin-top: 7px; position: relative; width: 190px; }
+  .dl .pb i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--accent); }
+
+  /* account */
+  .sheet-title { text-align: center; font-size: 17px; font-weight: 600; padding-top: 70px; }
+  .gh { margin: 22px 32px 7px; font-size: 13px; color: #8e8e93; font-weight: 600; text-transform: uppercase; letter-spacing: .3px; }
+  .group { margin: 0 16px; border-radius: 14px; background: var(--card); overflow: hidden; }
+  .item { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid rgba(84,84,88,.4); min-height: 52px; font-size: 16px; }
+  .item:last-child { border-bottom: 0; }
+  .item .sub { font-size: 13px; color: var(--sec); margin-top: 2px; }
+  .item .grow { flex: 1; }
+  .item .ico { width: 34px; height: 34px; border-radius: 9px; background: var(--high); display: flex; align-items: center; justify-content: center; flex: none; }
+  .green { color: #30d158; }
+  .chev { color: #8e8e93; }
+
+  /* player and split screen (landscape) */
+  .still { position: absolute; inset: 0; }
+  .still svg { width: 100%; height: 100%; }
+  .pshade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.55) 0%, rgba(0,0,0,.05) 28%, rgba(0,0,0,.05) 62%, rgba(0,0,0,.7) 100%); }
+  .ptop { position: absolute; top: 20px; left: 62px; right: 48px; display: flex; align-items: center; gap: 14px; }
+  .ptop .tt { flex: 1; }
+  .ptop .a { font-size: 17px; font-weight: 700; }
+  .ptop .b { font-size: 13px; color: rgba(255,255,255,.75); margin-top: 2px; }
+  .pbtn { width: 40px; height: 40px; border-radius: 20px; background: rgba(40,42,46,.55); border: 1px solid rgba(255,255,255,.14);
+          display: flex; align-items: center; justify-content: center; backdrop-filter: blur(16px); flex: none; }
+  .pmid { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: flex; gap: 46px; align-items: center; }
+  .pmid .big { width: 72px; height: 72px; border-radius: 36px; }
+  .pbot { position: absolute; left: 62px; right: 48px; bottom: 22px; }
+  .scrub { height: 5px; border-radius: 3px; background: rgba(255,255,255,.3); position: relative; }
+  .scrub i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: #fff; }
+  .scrub b { position: absolute; top: -5px; width: 15px; height: 15px; border-radius: 8px; background: #fff; margin-left: -7px; }
+  .times { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; color: rgba(255,255,255,.85); margin-top: 7px; font-variant-numeric: tabular-nums; }
+  .skips { position: absolute; right: 48px; bottom: 66px; display: flex; gap: 10px; }
+  .skip { height: 42px; padding: 0 18px; border-radius: 21px; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700;
+          background: rgba(40,42,46,.6); border: 1px solid rgba(255,255,255,.16); backdrop-filter: blur(16px); }
+  .skip.pro { background: var(--accent); color: #000; border-color: transparent; box-shadow: 0 0 0 3px rgba(255,255,255,.35); }
+  .mini .app { zoom: 1.25; }
+  .mini .split { left: 46px; }
+  .mini { position: absolute; left: 14px; width: 852px; height: 393px; transform: scale(.4836); transform-origin: top left;
+          border-radius: 55px; overflow: hidden; background: #000;
+          box-shadow: 0 0 0 12px #25272b, 0 0 0 14px rgba(255,255,255,.18), 0 40px 90px rgba(0,0,0,.7); }
+  .upnext { position: absolute; right: 36px; bottom: 26px; width: auto; display: flex; gap: 14px; padding: 12px; border-radius: 18px;
+            background: rgba(17,18,20,.95); border: 1px solid rgba(255,255,255,.08); }
+  .upnext .img { width: 112px; height: 63px; flex: none; }
+  .upnext .k { font-size: 12px; font-weight: 600; color: rgba(255,255,255,.6); }
+  .upnext .t { font-size: 15px; font-weight: 700; margin-top: 4px; }
+  .upnext .pv { height: 4px; border-radius: 2px; background: rgba(255,255,255,.18); margin-top: 7px; position: relative; }
+  .upnext .pv i { position: absolute; left: 0; top: 0; bottom: 0; width: 38%; border-radius: 2px; background: var(--accent); }
+  .upnext .bt { display: flex; gap: 8px; margin-top: 10px; }
+  .upnext .bt div { white-space: nowrap; height: 34px; padding: 0 14px; border-radius: 17px; display: flex; align-items: center; font-size: 13px; font-weight: 700; background: var(--high); }
+  .upnext .bt .f { background: var(--accent); color: #000; }
+  .credits { position: absolute; top: 0; bottom: 0; left: 50px; right: 56%; text-align: center; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+             font-size: 15px; color: rgba(255,255,255,.85); letter-spacing: .06em; }
+  .credits b { font-size: 11px; color: rgba(255,255,255,.5); font-weight: 600; letter-spacing: .2em; margin-top: 8px; }
+  .island-l { position: absolute; left: 11px; top: 50%; width: 36px; height: 124px; margin-top: -62px; background: #000; border-radius: 20px; z-index: 30; }
+  .split { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 3px; background: #000; }
+  .cell { position: relative; overflow: hidden; }
+  .cell svg { width: 100%; height: 100%; }
+  .cell.on { box-shadow: inset 0 0 0 3px #fff; }
+  .clabel { position: absolute; left: 10px; bottom: 9px; display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700;
+            padding: 4px 9px 3px; border-radius: 12px; background: rgba(0,0,0,.55); backdrop-filter: blur(10px); }
+  .live-dot { width: 7px; height: 7px; border-radius: 4px; background: #ff453a; }
+  .ovl { position: absolute; z-index: 5; }
+
+  /* poster art */
+  .poster { position: relative; overflow: hidden; border-radius: 10px; background: var(--card); }
+  .poster svg { width: 100%; height: 100%; }
+  .ptitle { position: absolute; left: 0; right: 0; bottom: 0; padding: 30% 8% 9%; text-align: center; font-weight: 700; text-transform: uppercase;
+            letter-spacing: .08em; line-height: 1.05; background: linear-gradient(180deg, transparent, rgba(0,0,0,.55)); text-shadow: 0 1px 6px rgba(0,0,0,.5); }
+
+  /* ---- iPad 13-inch: 1032x1376 pt rendered @2x = 2064x2752 ---- */
+  html.ipad, html.ipad body, html.ipad .shot { width: 1032px; height: 1376px; }
+  .ipad .caption { top: 70px; padding: 0 90px; }
+  .ipad .caption h1 { font-size: 64px; line-height: 70px; }
+  .ipad .caption p { font-size: 25px; line-height: 33px; margin-top: 16px; }
+  .ipad .device { top: 200px; width: 1032px; height: 1376px; transform: translateX(-50%) scale(.86); border-radius: 44px;
+                  box-shadow: 0 0 0 16px #25272b, 0 0 0 17px rgba(255,255,255,.16), 0 40px 100px rgba(0,0,0,.6); }
+  .ipad .device.landscape { top: 420px; width: 1376px; height: 1032px; transform: translateX(-50%) scale(.72); }
+  .ipad .land { position: absolute; inset: 0; width: auto; height: auto; transform: none; }
+  .ipad .island, .ipad .island-l { display: none; }
+  .ipad .device .app { zoom: 1.38; }
+  .ipad .device.landscape .app { zoom: 1.55; }
+  .ipad .group { width: 600px; } .ipad .gh { width: 600px; }
+  .ipad .status { height: 32px; padding: 8px 28px 0; font-size: 15px; }
+  .ipad .toolbar { top: 34px; left: 24px; right: 24px; }
+  .ipad .page { top: 92px; }
+  .ipad .bigtitle, .ipad .shelf h2, .ipad .row, .ipad .search, .ipad .cats, .ipad .lrow, .ipad .seg, .ipad .storage, .ipad .dl,
+  .ipad .pills, .ipad .plot, .ipad .people, .ipad .seasons, .ipad .ep { padding-left: 28px; padding-right: 28px; }
+  .ipad .search { margin-left: 28px; margin-right: 28px; padding-left: 14px; }
+  .ipad .seg { margin-left: 28px; margin-right: 28px; padding: 3px; }
+  .ipad .tabbar { top: 32px; bottom: auto; width: auto; height: 48px; padding: 0 4px; gap: 2px; }
+  .ipad .tab { white-space: nowrap; flex-direction: row; width: auto; height: 40px; padding: 0 20px; font-size: 15px; border-radius: 20px; }
+  .ipad .tab svg { display: none; }
+  .ipad .home-ind, .ipad .fade-bottom { display: none; }
+  .ipad .dhead { padding: 100px 28px 20px; }
+  .ipad .pills { max-width: 560px; }
+  .ipad .plot { max-width: 820px; }
+  .ipad .sep { margin-left: 116px; }
+  .ipad .group { margin: 0 auto; width: 700px; }
+  .ipad .gh { width: 700px; margin: 22px auto 7px; padding-left: 16px; }
+  .ipad .sheet-title { padding-top: 60px; }
+  .ipad .eps { display: grid; grid-template-columns: 1fr 1fr; }
+</style>
+</head>
+<body>
+<div class="shot" id="shot"></div>
+<script>
+const params = new URLSearchParams(location.search);
+const IPAD = params.has('ipad');
+if (IPAD) document.documentElement.classList.add('ipad');
+const S = +(params.get('s') || 1);
+
+// ---------- small helpers ----------
+let uid = 0;
+const id = p => p + (++uid);
+function rnd(seed) { let s = seed * 9301 + 49297; return () => ((s = (s * 9301 + 49297) % 233280) / 233280); }
+function mix(a, b, t) {
+  const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const x = p(a), y = p(b);
+  return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('');
+}
+
+// ---------- icons (SF Symbol look, 24-unit grid) ----------
+const ICON = {
+  home: '<path d="M3.5 10.6 12 3.5l8.5 7.1V20a1 1 0 0 1-1 1h-5v-6h-5v6h-5a1 1 0 0 1-1-1z" fill="currentColor"/>',
+  tv: '<rect x="2.5" y="6.5" width="19" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 3l4 3.5L16 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  film: '<rect x="3.5" y="3.5" width="17" height="17" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 3.5v17M16 3.5v17M3.5 8h4.5M3.5 12h17M3.5 16h4.5M16 8h4.5M16 16h4.5" stroke="currentColor" stroke-width="1.6"/>',
+  stack: '<rect x="3.5" y="8.5" width="17" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6 5.5h12M8.5 2.8h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  library: '<rect x="3.5" y="3.5" width="17" height="17" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m12 7.3 1.4 2.9 3.2.4-2.3 2.2.6 3.2L12 14.5 9.1 16l.6-3.2-2.3-2.2 3.2-.4z" fill="currentColor"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15.5 15.5 5 5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+  gear: '<circle cx="12" cy="12" r="7.4" fill="none" stroke="currentColor" stroke-width="3.2" stroke-dasharray="2.9 2.9"/><circle cx="12" cy="12" r="5.6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/>',
+  person: '<circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="9.6" r="3.2" fill="currentColor"/><path d="M6.4 18.2c1.2-2.4 3.2-3.6 5.6-3.6s4.4 1.2 5.6 3.6" fill="currentColor"/>',
+  refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M19.6 3.6v4.6H15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  play: '<path d="M7 4.2v15.6a.8.8 0 0 0 1.2.7l12.6-7.8a.8.8 0 0 0 0-1.4L8.2 3.5A.8.8 0 0 0 7 4.2z" fill="currentColor"/>',
+  pause: '<rect x="6" y="4" width="4.2" height="16" rx="1.2" fill="currentColor"/><rect x="13.8" y="4" width="4.2" height="16" rx="1.2" fill="currentColor"/>',
+  star: '<path d="m12 2.8 2.8 5.8 6.3.8-4.6 4.4 1.2 6.3L12 17l-5.7 3.1 1.2-6.3L2.9 9.4l6.3-.8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+  starf: '<path d="m12 2.8 2.8 5.8 6.3.8-4.6 4.4 1.2 6.3L12 17l-5.7 3.1 1.2-6.3L2.9 9.4l6.3-.8z" fill="currentColor"/>',
+  dots: '<circle cx="5.5" cy="12" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="18.5" cy="12" r="1.9" fill="currentColor"/>',
+  down: '<circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7v9m-4-4 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+  downf: '<circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M12 7v9m-4-4 4 4 4-4" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  back: '<path d="M15 4.5 7.5 12l7.5 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+  chev: '<path d="m9 5.5 6.5 6.5L9 18.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+  chevd: '<path d="m5.5 9 6.5 6.5L18.5 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+  b10: '<path d="M5.2 13a7 7 0 1 0 2.4-6.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M8.6 3.2 7.4 7.2l4 .8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><text x="12.3" y="16.4" font-size="7.4" font-weight="700" text-anchor="middle" fill="currentColor" font-family="Overpass">10</text>',
+  f10: '<path d="M18.8 13a7 7 0 1 1-2.4-6.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="m15.4 3.2 1.2 4-4 .8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><text x="11.7" y="16.4" font-size="7.4" font-weight="700" text-anchor="middle" fill="currentColor" font-family="Overpass">10</text>',
+  pip: '<rect x="2.5" y="4.5" width="19" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="11.5" y="11.5" width="7.5" height="5.5" rx="1.2" fill="currentColor"/>',
+  cc: '<rect x="2.5" y="5" width="19" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.2 10.2a2.3 2.3 0 1 0 0 3.6M16.4 10.2a2.3 2.3 0 1 0 0 3.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
+  speaker: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.2 9a4.2 4.2 0 0 1 0 6M17.8 6.5a7.8 7.8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  forward: '<path d="M3.5 6.2v11.6l8.5-5.8zM12 6.2v11.6l8.5-5.8z" fill="currentColor"/>',
+  grid: '<rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1.6" fill="currentColor"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="1.6" fill="currentColor"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="1.6" fill="currentColor"/><rect x="13" y="13" width="7.5" height="7.5" rx="1.6" fill="currentColor"/>',
+  plus: '<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+  check: '<circle cx="12" cy="12" r="10" fill="currentColor"/><path d="m7.5 12.3 3 3 6-6.3" fill="none" stroke="#000" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+  phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.5 18.5h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  ipad: '<rect x="3.5" y="2.5" width="17" height="19" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="18.6" r=".9" fill="currentColor"/>',
+  pc: '<rect x="2.5" y="4" width="19" height="12.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 20.5h7M12 16.5v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  qr: '<rect x="3" y="3" width="7" height="7" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="14" y="3" width="7" height="7" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3" y="14" width="7" height="7" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM18 14h3M14 18v3" fill="currentColor" stroke="currentColor" stroke-width="1.2"/>',
+  list: '<path d="M8.5 6.5h12M8.5 12h12M8.5 17.5h12" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="4.2" cy="6.5" r="1.3" fill="currentColor"/><circle cx="4.2" cy="12" r="1.3" fill="currentColor"/><circle cx="4.2" cy="17.5" r="1.3" fill="currentColor"/>',
+};
+const ic = (n, s = 22, extra = '') => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" ${extra}>${ICON[n]}</svg>`;
+
+// ---------- made-up artwork ----------
+function stars(r, W, H, n, op = .8) {
+  let s = '';
+  for (let i = 0; i < n; i++) s += `<circle cx="${(r() * W).toFixed(1)}" cy="${(r() * H).toFixed(1)}" r="${(r() * 1.1 + .25).toFixed(2)}" fill="#fff" opacity="${(r() * op + .15).toFixed(2)}"/>`;
+  return s;
+}
+function ridge(r, W, y, amp, steps) {
+  let p = `M0 ${y}`;
+  for (let i = 1; i <= steps; i++) p += ` L${(W * i / steps).toFixed(1)} ${(y - r() * amp + amp * .3).toFixed(1)}`;
+  return p;
+}
+function scene(kind, c, W, H, seed = 1) {
+  const r = rnd(seed), g = id('g'), g2 = id('h');
+  const [c0, c1, c2] = c, m = Math.min(W, H);
+  let defs = `<linearGradient id="${g}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c0}"/><stop offset=".75" stop-color="${c1}"/><stop offset="1" stop-color="${mix(c1, c2, .5)}"/></linearGradient>`;
+  let body = `<rect width="${W}" height="${H}" fill="url(#${g})"/>`;
+  const hz = H * .62;
+  switch (kind) {
+    case 'mountains': {
+      body += `<circle cx="${W * .7}" cy="${H * .34}" r="${m * .11}" fill="${c2}" opacity=".85"/>`;
+      [[.5, .3, .35], [.62, .22, .6], [.76, .16, .85]].forEach(([y, a, o], i) => {
+        body += `<path d="${ridge(r, W, H * y, H * a, 7 + i * 2)} L${W} ${H} L0 ${H}Z" fill="${mix(c0, '#000000', .2 + i * .25)}" opacity="${o + .15}"/>`;
+      });
+      body += `<path d="${ridge(r, W, H * .44, H * .14, 5)} L${W} ${H * .52} L0 ${H * .52}Z" fill="#fff" opacity=".12"/>`;
+      break;
+    }
+    case 'sun': {
+      defs += `<radialGradient id="${g2}"><stop offset="0" stop-color="${c2}"/><stop offset=".55" stop-color="${c2}" stop-opacity=".5"/><stop offset="1" stop-color="${c2}" stop-opacity="0"/></radialGradient>`;
+      body += `<circle cx="${W / 2}" cy="${hz}" r="${m * .55}" fill="url(#${g2})" opacity=".6"/><circle cx="${W / 2}" cy="${hz}" r="${m * .2}" fill="${c2}"/>`;
+      body += `<rect y="${hz}" width="${W}" height="${H - hz}" fill="${mix(c0, '#000000', .45)}"/>`;
+      for (let i = 0; i < 7; i++) body += `<rect x="${W / 2 - m * (.18 - i * .02)}" y="${hz + 6 + i * i * 2.4}" width="${m * (.36 - i * .04)}" height="${1.6 + i * .3}" fill="${c2}" opacity="${.55 - i * .06}"/>`;
+      body += `<path d="${ridge(r, W, hz + 2, H * .05, 9)} L${W} ${hz + 8} L0 ${hz + 8}Z" fill="${mix(c0, '#000000', .55)}"/>`;
+      break;
+    }
+    case 'city': {
+      body += `<circle cx="${W * .3}" cy="${H * .3}" r="${m * .09}" fill="${c2}" opacity=".7"/>` + stars(r, W, H * .4, 30, .5);
+      let x = -5;
+      while (x < W) {
+        const w = 10 + r() * W * .09, h = H * (.18 + r() * .38);
+        body += `<rect x="${x.toFixed(1)}" y="${(H - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${mix(c0, '#000000', .5)}"/>`;
+        for (let wy = H - h + 6; wy < H - 4; wy += 7) for (let wx = x + 3; wx < x + w - 3; wx += 5) if (r() > .6)
+          body += `<rect x="${wx.toFixed(1)}" y="${wy.toFixed(1)}" width="2" height="3" fill="${c2}" opacity="${(.4 + r() * .6).toFixed(2)}"/>`;
+        x += w + 2;
+      }
+      break;
+    }
+    case 'waves': {
+      body += `<circle cx="${W * .72}" cy="${H * .26}" r="${m * .07}" fill="${c2}" opacity=".9"/>`;
+      for (let i = 0; i < 6; i++) {
+        const y = H * (.5 + i * .09), a = 6 + i * 3;
+        let p = `M0 ${y}`;
+        for (let k = 0; k <= 8; k++) p += ` Q${W * (k + .5) / 8} ${y + (k % 2 ? a : -a)} ${W * (k + 1) / 8} ${y}`;
+        body += `<path d="${p} L${W} ${H} L0 ${H}Z" fill="${mix(c1, c0, .3 + i * .12)}" opacity=".92"/><path d="${p}" fill="none" stroke="${c2}" stroke-width="1" opacity="${.35 - i * .04}"/>`;
+      }
+      break;
+    }
+    case 'planet': {
+      defs += `<radialGradient id="${g2}" cx=".35" cy=".3"><stop offset="0" stop-color="${c2}"/><stop offset="1" stop-color="${c0}"/></radialGradient>`;
+      body = `<rect width="${W}" height="${H}" fill="${c0}"/>` + stars(r, W, H, 90);
+      body += `<circle cx="${W * .58}" cy="${H * .42}" r="${m * .32}" fill="url(#${g2})"/>`;
+      body += `<ellipse cx="${W * .58}" cy="${H * .42}" rx="${m * .52}" ry="${m * .1}" fill="none" stroke="${c2}" stroke-width="${m * .018}" opacity=".65" transform="rotate(-16 ${W * .58} ${H * .42})"/>`;
+      body += `<circle cx="${W * .2}" cy="${H * .75}" r="${m * .05}" fill="${c1}" opacity=".9"/>`;
+      break;
+    }
+    case 'road': {
+      defs = `<linearGradient id="${g}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient>`;
+      body = `<rect width="${W}" height="${hz}" fill="url(#${g})"/><circle cx="${W / 2}" cy="${hz}" r="${m * .14}" fill="#fff4d6" opacity=".9"/>`;
+      body += `<rect y="${hz}" width="${W}" height="${H - hz}" fill="${c0}"/>`;
+      body += `<path d="M${W / 2 - 2} ${hz} L${W / 2 + 2} ${hz} L${W * .82} ${H} L${W * .18} ${H}Z" fill="${mix(c0, '#000000', .45)}"/>`;
+      for (let i = 0; i < 6; i++) { const t = (i + .5) / 6, y = hz + (H - hz) * t * t; body += `<rect x="${W / 2 - .6 - t * 2}" y="${y}" width="${1.2 + t * 4}" height="${2 + t * 10}" fill="#f3d98a" opacity=".85"/>`; }
+      body += `<path d="${ridge(r, W, hz + 1, H * .05, 12)} L${W} ${hz + 2} L0 ${hz + 2}Z" fill="${mix(c0, '#000000', .3)}"/>`;
+      break;
+    }
+    case 'forest': {
+      defs = `<linearGradient id="${g}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient>`;
+      body = `<rect width="${W}" height="${H}" fill="url(#${g})"/><circle cx="${W * .5}" cy="${H * .36}" r="${m * .12}" fill="#fff" opacity=".35"/>`;
+      [[.58, .5], [.7, .75], [.84, 1]].forEach(([y, o], L) => {
+        for (let x = -10; x < W + 10; x += 8 + r() * 14) {
+          const h = H * (.14 + r() * .12) * (1 + L * .3), w = h * .38;
+          body += `<path d="M${x} ${H * y - h} L${x + w} ${H * y + 6} L${x - w} ${H * y + 6}Z" fill="${mix(c0, '#000000', .1 + L * .3)}" opacity="${o}"/>`;
+        }
+        body += `<rect y="${H * y + 4}" width="${W}" height="${H}" fill="${mix(c0, '#000000', .1 + L * .3)}" opacity="${o}"/>`;
+      });
+      break;
+    }
+    case 'aurora': {
+      body = `<rect width="${W}" height="${H}" fill="${c0}"/>` + stars(r, W, H * .7, 70);
+      defs += `<linearGradient id="${g2}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c2}" stop-opacity="0"/><stop offset=".6" stop-color="${c2}" stop-opacity=".75"/><stop offset="1" stop-color="${c1}" stop-opacity="0"/></linearGradient>`;
+      for (let i = 0; i < 3; i++) {
+        const y = H * (.2 + i * .1);
+        body += `<path d="M${-W * .1} ${y + 40} C${W * .25} ${y - 30}, ${W * .55} ${y + 70}, ${W * 1.1} ${y - 10} L${W * 1.1} ${y + 60} C${W * .55} ${y + 130}, ${W * .25} ${y + 30}, ${-W * .1} ${y + 100}Z" fill="url(#${g2})" opacity="${.7 - i * .18}"/>`;
+      }
+      body += `<path d="${ridge(r, W, H * .8, H * .1, 6)} L${W} ${H} L0 ${H}Z" fill="#05090a"/>`;
+      break;
+    }
+    case 'dunes': {
+      defs = `<linearGradient id="${g}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient>`;
+      body = `<rect width="${W}" height="${H}" fill="url(#${g})"/><circle cx="${W * .3}" cy="${H * .42}" r="${m * .1}" fill="#fff6e0" opacity=".9"/>`;
+      [[.55, .35], [.66, .6], [.8, .9]].forEach(([y, o], i) => {
+        body += `<path d="M0 ${H * y} C${W * .3} ${H * (y - .1)}, ${W * .55} ${H * (y + .06)}, ${W} ${H * (y - .05)} L${W} ${H} L0 ${H}Z" fill="${mix(c1, c0, o)}"/>`;
+      });
+      break;
+    }
+    case 'moon': {
+      body += stars(r, W, H * .5, 50);
+      body += `<circle cx="${W * .68}" cy="${H * .24}" r="${m * .1}" fill="${c2}"/><circle cx="${W * .68 + m * .045}" cy="${H * .24 - m * .02}" r="${m * .09}" fill="${mix(c0, c1, .3)}"/>`;
+      body += `<rect y="${H * .58}" width="${W}" height="${H * .42}" fill="${mix(c0, '#000000', .35)}"/>`;
+      for (let i = 0; i < 14; i++) { const x = r() * W; body += `<rect x="${x}" y="${H * .58 + 4 + r() * H * .36}" width="${6 + r() * 20}" height="1.4" fill="${c2}" opacity="${(.15 + r() * .4).toFixed(2)}"/>`; }
+      let x = 0; while (x < W) { const w = 6 + r() * 16, h = 4 + r() * 14; body += `<rect x="${x}" y="${H * .58 - h}" width="${w}" height="${h}" fill="${mix(c0, '#000000', .6)}"/><circle cx="${x + w / 2}" cy="${H * .58 - h - 2}" r="1.3" fill="${c2}"/>`; x += w + 3 + r() * 8; }
+      break;
+    }
+    case 'studio': {  // a newsroom-ish frame for live TV
+      body = `<rect width="${W}" height="${H}" fill="${c0}"/>`;
+      for (let i = 0; i < 6; i++) body += `<rect x="${W * i / 6}" y="0" width="${W / 6 - 3}" height="${H * .6}" fill="${c1}" opacity="${.25 + (i % 2) * .15}"/>`;
+      body += `<rect y="${H * .6}" width="${W}" height="${H * .4}" fill="${mix(c0, '#000000', .3)}"/><rect x="${W * .2}" y="${H * .68}" width="${W * .6}" height="${H * .12}" rx="4" fill="${c1}"/>`;
+      body += `<circle cx="${W * .5}" cy="${H * .4}" r="${m * .14}" fill="${mix(c2, '#000000', .55)}"/><path d="M${W * .5 - m * .3} ${H * .7} Q${W * .5} ${H * .42} ${W * .5 + m * .3} ${H * .7}Z" fill="${mix(c2, '#000000', .5)}"/>`;
+      body += `<rect y="${H * .84}" width="${W}" height="${H * .1}" fill="${c2}"/><rect x="${W * .04}" y="${H * .865}" width="${W * .5}" height="${H * .05}" fill="#000" opacity=".25"/>`;
+      break;
+    }
+    case 'pitch': {  // a football pitch from the stands
+      body = `<rect width="${W}" height="${H}" fill="#1f6b33"/>`;
+      for (let i = 0; i < 8; i++) body += `<rect x="${W * i / 8}" width="${W / 16}" height="${H}" fill="#fff" opacity=".04"/>`;
+      body += `<rect width="${W}" height="${H * .22}" fill="#141a22"/>` + stars(r, W, H * .2, 60, .6);
+      body += `<path d="M${W * .1} ${H * .3} L${W * .9} ${H * .3} L${W} ${H} L0 ${H}Z" fill="none" stroke="#fff" stroke-width="1.5" opacity=".55"/><path d="M${W * .5} ${H * .3} L${W * .5} ${H}" stroke="#fff" stroke-width="1.5" opacity=".55"/><ellipse cx="${W * .5}" cy="${H * .6}" rx="${W * .12}" ry="${H * .08}" fill="none" stroke="#fff" stroke-width="1.5" opacity=".55"/>`;
+      for (let i = 0; i < 9; i++) body += `<circle cx="${W * (.2 + r() * .6)}" cy="${H * (.4 + r() * .45)}" r="${m * .018}" fill="${i % 2 ? '#e8e8e8' : '#d33'}"/>`;
+      body += `<rect x="${W * .04}" y="${H * .06}" width="${W * .22}" height="${H * .08}" rx="2" fill="#000" opacity=".55"/>`;
+      break;
+    }
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice"><defs>${defs}</defs>${body}</svg>`;
+}
+
+const F = {   // made-up films and series
+  pass:    { t: 'High Pass',       c: ['#0e1522', '#3b4c66', '#dfe7f2'], k: 'mountains', y: 2025, len: '2h 6m', g: 'Adventure, Drama', rate: '7.8', seed: 3 },
+  salt:    { t: 'Saltroad',        c: ['#3b1d0e', '#c2622b', '#f3c27a'], k: 'road', seed: 5 },
+  tide:    { t: 'Tidewater',       c: ['#061a2e', '#0f4d74', '#5fb3d9'], k: 'waves', seed: 7 },
+  neon:    { t: 'Neon Avenue',     c: ['#16052b', '#6a1b7a', '#ff5fa2'], k: 'city', seed: 11 },
+  orbit:   { t: 'Far Orbit',       c: ['#05060f', '#1b2350', '#8aa4ff'], k: 'planet', seed: 13 },
+  ember:   { t: 'Emberfall',       c: ['#1a0605', '#7a1a0c', '#ff8a3d'], k: 'sun', seed: 17 },
+  dunes:   { t: 'The Quiet Dunes', c: ['#2a1708', '#a8642a', '#f6d29a'], k: 'dunes', seed: 19 },
+  grove:   { t: 'The Grove',       c: ['#08160d', '#3c7a4c', '#c4e6a8'], k: 'forest', seed: 23 },
+  aurora:  { t: 'Aurora Line',     c: ['#06141a', '#0e3b3a', '#7fe0b0'], k: 'aurora', seed: 29 },
+  harbour: { t: 'Harbour Lights',  c: ['#0a1420', '#24435e', '#f2c46d'], k: 'moon', seed: 31 },
+  coast:   { t: 'Coastline',       c: ['#071824', '#1d5f7a', '#9fe3ea'], k: 'waves', seed: 37 },
+  glass:   { t: 'City of Glass',   c: ['#071022', '#24396e', '#9cc8ff'], k: 'city', seed: 41 },
+  red:     { t: 'Red Canyon',      c: ['#2b0b06', '#b5482a', '#ffc58a'], k: 'dunes', seed: 43 },
+};
+function art(f, W, H, seed) {
+  const r = rnd(seed || f.seed), [c0, c1, c2] = f.c, m = Math.min(W, H);
+  const bg = id('a'), gl = id('b'), dk = id('c'), gr = id('d'), vg = id('e');
+  const hz = H * (W > H ? .7 : .66), cx = W * (.38 + r() * .24), cy = H * (W > H ? .38 : .4), rad = m * (W > H ? .2 : .2);
+  const dark = mix(c0, '#000000', .55), mid = mix(c0, c1, .45);
+  let defs = `<linearGradient id="${bg}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c0}"/><stop offset=".72" stop-color="${c1}"/><stop offset="1" stop-color="${mix(c1, c2, .35)}"/></linearGradient>
+    <radialGradient id="${gl}"><stop offset="0" stop-color="${c2}" stop-opacity=".75"/><stop offset=".45" stop-color="${c2}" stop-opacity=".18"/><stop offset="1" stop-color="${c2}" stop-opacity="0"/></radialGradient>
+    <linearGradient id="${dk}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${mix(c2, '#ffffff', .35)}"/><stop offset="1" stop-color="${c2}"/></linearGradient>
+    <radialGradient id="${vg}" cx=".5" cy=".45" r=".75"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".6"/></radialGradient>
+    <filter id="${gr}" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="${(1.6 * 200 / m).toFixed(2)}" numOctaves="2" seed="${seed || f.seed}"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .09 0"/></filter>`;
+  let b = `<rect width="${W}" height="${H}" fill="url(#${bg})"/>`;
+  if (f.k === 'aurora' || f.k === 'planet' || f.k === 'moon' || f.k === 'city')
+    for (let i = 0; i < 60; i++) b += `<circle cx="${(r() * W).toFixed(1)}" cy="${(r() * hz * .8).toFixed(1)}" r="${(r() * .7 + .2).toFixed(2)}" fill="#fff" opacity="${(r() * .6 + .1).toFixed(2)}"/>`;
+  b += `<circle cx="${cx}" cy="${cy}" r="${rad * 3.2}" fill="url(#${gl})"/>`;
+  if (f.k === 'aurora') {
+    for (let i = 0; i < 3; i++) { const y = H * (.18 + i * .09);
+      b += `<path d="M${-W * .1} ${y + m * .2} C${W * .3} ${y - m * .15}, ${W * .6} ${y + m * .35}, ${W * 1.1} ${y} L${W * 1.1} ${y + m * .25} C${W * .6} ${y + m * .6}, ${W * .3} ${y + m * .1}, ${-W * .1} ${y + m * .45}Z" fill="${c2}" opacity="${.22 - i * .05}"/>`; }
+  } else if (f.k === 'planet') {
+    b += `<circle cx="${cx}" cy="${cy}" r="${rad * 1.5}" fill="url(#${dk})"/><circle cx="${cx + rad * .5}" cy="${cy - rad * .3}" r="${rad * 1.5}" fill="${c0}" opacity=".55"/>
+      <ellipse cx="${cx}" cy="${cy}" rx="${rad * 2.4}" ry="${rad * .42}" fill="none" stroke="${c2}" stroke-width="${m * .012}" opacity=".7" transform="rotate(-14 ${cx} ${cy})"/>`;
+  } else if (f.k === 'moon') {
+    b += `<circle cx="${cx}" cy="${cy}" r="${rad * .8}" fill="url(#${dk})"/><circle cx="${cx + rad * .35}" cy="${cy - rad * .15}" r="${rad * .72}" fill="${mix(c0, c1, .3)}"/>`;
+  } else {
+    b += `<circle cx="${cx}" cy="${f.k === 'sun' ? hz : cy}" r="${f.k === 'sun' ? rad * 1.3 : rad}" fill="url(#${dk})"/>`;
+  }
+  // the horizon
+  const k = f.k;
+  if (k === 'mountains' || k === 'aurora') {
+    const pts = [[0, .78], [.14, .6], [.24, .7], [.42, .42], [.55, .62], [.7, .5], [.86, .72], [1, .58]];
+    b += `<path d="M0 ${hz} ${pts.map(([x, y]) => `L${W * x} ${hz - (1 - y) * H * .28}`).join(' ')} L${W} ${H} L0 ${H}Z" fill="${mid}"/>`;
+    b += `<path d="M0 ${hz + H * .06} C${W * .3} ${hz - H * .06}, ${W * .6} ${hz + H * .1}, ${W} ${hz} L${W} ${H} L0 ${H}Z" fill="${dark}"/>`;
+  } else if (k === 'dunes' || k === 'road') {
+    b += `<path d="M0 ${hz} C${W * .35} ${hz - H * .1}, ${W * .6} ${hz + H * .04}, ${W} ${hz - H * .05} L${W} ${H} L0 ${H}Z" fill="${mid}"/>`;
+    b += `<path d="M0 ${hz + H * .12} C${W * .4} ${hz + H * .02}, ${W * .7} ${hz + H * .16}, ${W} ${hz + H * .06} L${W} ${H} L0 ${H}Z" fill="${dark}"/>`;
+  } else if (k === 'waves' || k === 'moon' || k === 'sun') {
+    b += `<rect y="${hz}" width="${W}" height="${H - hz}" fill="${dark}"/>`;
+    for (let i = 0; i < 9; i++) { const y = hz + 3 + i * i * (H - hz) * .011, w = rad * (1.6 - i * .14);
+      b += `<rect x="${cx - w / 2 + (r() - .5) * 6}" y="${y}" width="${w}" height="${1 + i * .25}" rx="1" fill="${c2}" opacity="${(.5 - i * .045).toFixed(2)}"/>`; }
+  } else if (k === 'city' || k === 'neon') {
+    let x = 0; while (x < W) { const w = m * (.06 + r() * .1), h = H * (.08 + r() * .22);
+      b += `<rect x="${x.toFixed(1)}" y="${(hz - h).toFixed(1)}" width="${w.toFixed(1)}" height="${(h + H).toFixed(1)}" fill="${dark}"/>`; x += w + m * .012; }
+  } else if (k === 'forest') {
+    for (let x = -10; x < W + 10; x += m * (.05 + r() * .05)) { const h = H * (.1 + r() * .1);
+      b += `<path d="M${x} ${hz - h} L${x + h * .32} ${hz + 2} L${x - h * .32} ${hz + 2}Z" fill="${dark}"/>`; }
+    b += `<rect y="${hz}" width="${W}" height="${H - hz}" fill="${dark}"/>`;
+  } else {
+    b += `<path d="M0 ${hz} C${W * .4} ${hz - H * .05}, ${W * .7} ${hz + H * .05}, ${W} ${hz} L${W} ${H} L0 ${H}Z" fill="${dark}"/>`;
+  }
+  // a lone figure on the horizon
+  const fx = W * (.3 + r() * .4), fh = m * .07, fy = (k === 'waves' || k === 'moon' || k === 'sun' || k === 'city' || k === 'neon') ? hz : hz + H * .02;
+  b += `<g fill="#05070a"><circle cx="${fx}" cy="${fy - fh * .86}" r="${fh * .13}"/><path d="M${fx - fh * .13} ${fy - fh * .72} h${fh * .26} l${fh * .06} ${fh * .42} h-${fh * .1} l-${fh * .02} ${fh * .3} h-${fh * .2} l-${fh * .02} -${fh * .3} h-${fh * .1}z"/></g>`;
+  b += `<rect width="${W}" height="${H}" fill="url(#${vg})"/><rect width="${W}" height="${H}" filter="url(#${gr})"/>`;
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice"><defs>${defs}</defs>${b}</svg>`;
+}
+const SERIF = new Set(['tide', 'dunes', 'harbour', 'coast', 'grove']);
+function poster(f, w, extra = '') {
+  const key = Object.keys(F).find(k => F[k] === f), serif = SERIF.has(key);
+  const credit = ['LENA MARSH', 'OMAR HADDAD', 'RUTH CALDER', 'TOMAS BRANDT'][f.seed % 4];
+  return `<div class="poster" style="width:${w}px;height:${w * 1.5}px">${art(f, 200, 300)}
+    <div style="position:absolute;top:${w * .07}px;left:0;right:0;text-align:center;font-size:${(w * .055).toFixed(1)}px;letter-spacing:.3em;color:rgba(255,255,255,.7);font-weight:600">${credit}</div>
+    <div style="position:absolute;left:0;right:0;bottom:${w * .11}px;padding:0 8%;text-align:center;line-height:1;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.5);
+      ${serif ? `font-family:Georgia,serif;font-style:italic;font-weight:400;font-size:${(w * .15).toFixed(1)}px`
+              : `font-weight:700;text-transform:uppercase;letter-spacing:.14em;font-size:${(w * .108).toFixed(1)}px`}">${f.t}</div>${extra}</div>`;
+}
+function posterOld(f, w, extra = '') {
+  return `<div class="poster" style="width:${w}px;height:${w * 1.5}px">${scene(f.k, f.c, 200, 300, f.seed)}
+    <div class="ptitle" style="font-size:${(w * .118).toFixed(1)}px">${f.t}</div>${extra}</div>`;
+}
+const still = (f, seed) => art(f, 320, 180, seed || f.seed + 100);
+
+const CH = [   // made-up channels: name, logo colours, logo text
+  { n: 'Nova One',      b: '#e24a3b', l: 'NOVA', s: '1' },
+  { n: 'Atlas News',    b: '#2f6fe4', l: 'ATLAS', s: 'NEWS' },
+  { n: 'Falcon Sports', b: '#16a35a', l: 'FALCON', s: 'SPORTS' },
+  { n: 'Kids Planet',   b: '#f5b400', l: 'KIDS', s: 'PLANET' },
+  { n: 'Cine Gold',     b: '#c9a45c', l: 'CINE', s: 'GOLD' },
+  { n: 'Doc World',     b: '#7b61ff', l: 'DOC', s: 'WORLD' },
+  { n: 'Arena 2',       b: '#ff6b2c', l: 'ARENA', s: '2' },
+  { n: 'Musica',        b: '#e5489b', l: 'MUSICA', s: '' },
+  { n: 'Gulf Today',    b: '#14a6b8', l: 'GULF', s: 'TODAY' },
+];
+function logo(ch, w, h) {
+  const big = Math.min(h * .34, w * .16);
+  return `<div class="chan" style="width:${w}px;height:${h}px"><div style="display:flex;align-items:center;gap:${big * .3}px">
+    <div style="width:${big * 1.05}px;height:${big * 1.05}px;border-radius:${big * .3}px;background:${ch.b}"></div>
+    <div style="line-height:.95"><div style="font-size:${big}px;font-weight:700;letter-spacing:.02em">${ch.l}</div>
+    ${ch.s ? `<div style="font-size:${big * .52}px;font-weight:600;color:${ch.b};letter-spacing:.12em">${ch.s}</div>` : ''}</div></div></div>`;
+}
+
+const SKIN = ['#f1c7a5', '#d9a27c', '#a86f4c', '#7a4a30', '#e8b796', '#c48a62'];
+const HAIR = ['#2b1d16', '#5a3a22', '#141414', '#8a6a3f', '#3d2a1e', '#b9b2a8'];
+const BGS = ['#3a4656', '#4b3e52', '#3c5048', '#55473a', '#34454f', '#4d4340'];
+function face(i) {
+  const s = SKIN[i % 6], h = HAIR[(i * 5 + 1) % 6], b = BGS[i % 6], g = id('f');
+  const longHair = i % 3 === 1;
+  return `<svg viewBox="0 0 76 76"><defs><linearGradient id="${g}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${mix(b, '#ffffff', .15)}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>
+    <rect width="76" height="76" fill="url(#${g})"/>
+    ${longHair ? `<path d="M20 30 Q20 12 38 12 Q56 12 56 30 L58 58 L18 58Z" fill="${h}"/>` : ''}
+    <path d="M12 80 Q14 56 38 54 Q62 56 64 80Z" fill="${['#2d3440', '#6b2f2f', '#2f4a3a', '#ddd', '#3a3a5a', '#5a4a2a'][i % 6]}"/>
+    <rect x="32" y="44" width="12" height="12" rx="5" fill="${mix(s, '#000000', .1)}"/>
+    <ellipse cx="38" cy="33" rx="13" ry="15" fill="${s}"/>
+    ${longHair ? `<path d="M25 30 Q27 17 38 17 Q49 17 51 30 Q45 22 38 23 Q31 22 25 30Z" fill="${h}"/>` : `<path d="M24.5 31 Q24 17 38 16.5 Q52 17 51.5 31 Q49 23 38 23.5 Q27 23 24.5 31Z" fill="${h}"/>`}
+  </svg>`;
+}
+
+// ---------- shared chrome ----------
+const statusBar = (t = '9:41') => `<div class="status"><span>${t}</span><span class="ic">
+  <svg width="19" height="12" viewBox="0 0 19 12"><rect x="0" y="8" width="3" height="4" rx="1" fill="#fff"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="#fff"/><rect x="10" y="3" width="3" height="9" rx="1" fill="#fff"/><rect x="15" y="0" width="3" height="12" rx="1" fill="#fff"/></svg>
+  <svg width="17" height="12" viewBox="0 0 17 12"><path d="M8.5 2.2c2.5 0 4.7 1 6.4 2.6l1.2-1.2A10.6 10.6 0 0 0 8.5.5 10.6 10.6 0 0 0 .9 3.6l1.2 1.2A9 9 0 0 1 8.5 2.2zm0 3.4c1.5 0 2.9.6 4 1.6l1.2-1.2a7.3 7.3 0 0 0-10.4 0l1.2 1.2c1.1-1 2.5-1.6 4-1.6zm0 3.4c.7 0 1.3.3 1.8.7L8.5 11.5 6.7 9.7c.5-.4 1.1-.7 1.8-.7z" fill="#fff"/></svg>
+  <svg width="27" height="13" viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="#fff" opacity=".4"/><rect x="2" y="2" width="20" height="9" rx="2.2" fill="#fff"/><path d="M25 4.5v4c.8-.3 1.4-1.1 1.4-2s-.6-1.7-1.4-2z" fill="#fff" opacity=".45"/></svg>
+  </span></div>${IPAD ? '' : '<div class="island"></div>'}`;
+const TABS = [['home', 'Home'], ['tv', 'Live TV'], ['film', 'Films'], ['stack', 'Series'], ['library', 'Library']];
+const tabBar = on => `<div class="fade-bottom"></div><div class="tabbar">${TABS.map(([i, l], k) =>
+  `<div class="tab ${k === on ? 'on' : ''}">${ic(i, 23)}${l}</div>`).join('')}</div><div class="home-ind"></div>`;
+const toolbar = (left, right) => `<div class="toolbar"><div class="grp">${left}</div><div class="grp">${right}</div></div>`;
+const gb = (n, s = 21) => `<div class="gbtn">${ic(n, s)}</div>`;
+const gpair = (a, b) => `<div class="gbtn pair">${ic(a, 21)}${ic(b, 23)}</div>`;
+const bar = p => `<div class="bar"><i style="width:${p}%"></i></div>`;
+const wide = (f, w, t, sub, p, badge, seed) => `<div style="width:${w}px"><div class="img" style="height:${w * 9 / 16}px">${still(f, seed)}<div class="wide-shade"></div>
+  ${badge ? `<div class="badge">${badge}</div>` : ''}${p ? bar(p) : ''}</div><div class="cap1">${t}</div><div class="cap2">${sub}</div></div>`;
+const chanCard = (ch, w = 130) => `<div style="width:${w}px">${logo(ch, w, w * 10 / 16)}<div class="chan-name">${ch.n}</div></div>`;
+const posterCard = (f, w = 112, sub = '') => `<div style="width:${w}px">${poster(f, w)}<div class="cap1" style="white-space:normal;height:30px;line-height:15px">${f.t}</div>${sub ? `<div class="cap2">${sub}</div>` : ''}</div>`;
+
+const playerTop = (a, b) => `<div class="ptop"><div class="pbtn">${ic('x', 18)}</div><div class="tt"><div class="a">${a}</div><div class="b">${b}</div></div>
+  <div class="pbtn">${ic('grid', 17)}</div><div class="pbtn">${ic('pip', 19)}</div><div class="pbtn">${ic('cc', 19)}</div><div class="pbtn">${ic('speaker', 19)}</div></div>`;
+const scrub = (p, a, b) => `<div class="pbot"><div class="scrub"><i style="width:${p}%"></i><b style="left:${p}%"></b></div><div class="times"><span>${a}</span><span>${b}</span></div></div>`;
+const creditsRoll = (lines) => `<div class="credits">${lines.map(([k, v]) => `<b>${k}</b><div>${v}</div>`).join('')}</div>`;
+const isl = () => IPAD ? '' : '<div class="island-l"></div>';
+
+// ---------- the screens ----------
+const shots = [
+  // 1 · Home
+  { h: 'Your TV, <span class="hl">in one place</span>',
+    app: () => `${statusBar()}${toolbar(gb('refresh'), gpair('gear', 'person'))}
+      <div class="page"><div class="bigtitle">Home</div>
+        <div class="search">${ic('search', 18)}Search everything</div>
+        <div class="shelf"><h2>Continue watching</h2><div class="row">
+          ${wide(F.harbour, 220, 'Harbour Lights', 'S2 E4 · Low Tide · 23m left', 48, '', 201)}
+          ${wide(F.pass, 220, 'High Pass', '1h 12m left', 42, '', 202)}
+          ${wide(F.coast, 220, 'Coastline', 'S1 E2', 0, 'UP NEXT', 203)}
+          ${wide(F.orbit, 220, 'Far Orbit', '38m left', 70, '', 204)}</div></div>
+        <div class="shelf"><h2>Favourite channels</h2><div class="row">${[1, 2, 0, 5, 3, 4].map(i => chanCard(CH[i])).join('')}</div></div>
+        <div class="shelf"><h2>Recently added films</h2><div class="row">${[F.ember, F.neon, F.dunes, F.grove, F.salt, F.tide, F.red, F.aurora].map(f => posterCard(f)).join('')}</div></div>
+        <div class="shelf"><h2>Recently added series</h2><div class="row">${[F.glass, F.harbour, F.coast, F.aurora, F.orbit, F.tide, F.grove].map(f => posterCard(f)).join('')}</div></div>
+      </div>${tabBar(0)}` },
+
+  // 2 · A film
+  { h: 'Know what’s <span class="hl">worth watching</span>',
+    app: () => `${statusBar()}${toolbar(gb('back', 20), '')}
+      <div class="dhead"><div class="blur">${art(F.pass, 200, 300)}</div>
+        <div style="box-shadow:0 8px 24px rgba(0,0,0,.5);border-radius:12px;flex:none">${poster(F.pass, 120)}</div>
+        <div style="padding-top:8px"><div class="dtitle">High Pass</div><div class="facts">2025 · 2h 6m · Adventure, Drama · ★ 7.8</div></div></div>
+      <div class="pills" ${IPAD ? '' : ''}>
+        <div class="pill pro">${ic('play', 18)}Resume from 54:10</div>
+        <div class="bar" style="position:relative;left:0;right:0;bottom:0;height:4px;margin:0 4px"><i style="width:43%"></i></div>
+        <div class="pill">${ic('film', 19)}Trailer</div>
+        <div class="prow"><div class="pill">${ic('down', 20)}Download</div><div class="pill sq" style="color:#ffd60a">${ic('starf', 20)}</div><div class="pill sq">${ic('dots', 20)}</div></div>
+      </div>
+      <div class="plot">When a storm closes the only road over the mountains, a retired guide and a stranded doctor have one night to bring a family down the old pass before the snow buries it.</div>
+      <div class="shelf"><h2>Cast</h2><div class="people">${[
+        ['Lena Marsh', 'Director'], ['Omar Haddad', 'Elias'], ['Ruth Calder', 'Dr. Ines Vale'], ['Tomas Brandt', 'Karl'],
+        ['Maya Okafor', 'June'], ['Sami Nader', 'Young Elias'], ['Ivy Lund', 'The Ranger'], ['Noah Wren', 'Pilot']]
+        .map(([n, r], i) => `<div class="person"><div class="ph">${face(i)}</div><div class="n">${n}</div><div class="r">${r}</div></div>`).join('')}</div></div>
+      ${tabBar(2)}` },
+
+  // 3 · Skipping (player, landscape)
+  { h: 'Skip intros, recaps <span class="hl">and credits</span>',
+    lands: [
+      () => `<div class="still">${art(F.harbour, 852, 393, 77)}</div><div class="pshade"></div>${isl()}
+        ${playerTop('Harbour Lights', 'S2 E4 · Low Tide')}
+        <div class="pmid"><div class="pbtn" style="width:54px;height:54px;border-radius:27px">${ic('b10', 30)}</div><div class="pbtn big">${ic('pause', 34)}</div><div class="pbtn" style="width:54px;height:54px;border-radius:27px">${ic('f10', 30)}</div></div>
+        <div class="skips"><div class="skip">Skip recap</div><div class="skip pro">${ic('forward', 17)}Skip recap and intro</div></div>
+        ${scrub(4, '1:52', '−44:31')}`,
+      () => `${creditsRoll([['DIRECTED BY', 'Lena Marsh'], ['WRITTEN BY', 'Omar Haddad & Ruth Calder'], ['MUSIC', 'Tomas Brandt']])}${isl()}
+        <div class="upnext"><div class="img">${still(F.harbour, 305)}</div><div style="flex:1">
+          <div class="k">Next episode in 8</div><div class="t">S2 E5 · Breakwater</div><div class="pv"><i></i></div>
+          <div class="bt"><div class="f">Play now</div><div>Watch credits</div></div></div></div>`,
+      () => `${creditsRoll([['A FILM BY', 'Lena Marsh'], ['STARRING', 'Omar Haddad · Ruth Calder']])}${isl()}
+        <div class="upnext"><div class="img">${still(F.pass, 3)}</div><div style="flex:1">
+          <div class="t" style="margin-top:2px">High Pass</div>
+          <div class="bt"><div class="f">Back to home</div><div>Watch credits</div></div></div></div>`,
+    ] },
+
+  // 4 · A series
+  { h: 'Series that <span class="hl">remember your place</span>',
+    app: () => `${statusBar()}${toolbar(gb('back', 20), '')}
+      <div class="dhead"><div class="blur">${art(F.harbour, 200, 300)}</div>
+        <div style="box-shadow:0 8px 24px rgba(0,0,0,.5);border-radius:12px;flex:none">${poster(F.harbour, 120)}</div>
+        <div style="padding-top:8px"><div class="dtitle">Harbour Lights</div><div class="facts">2023 – 2025 · 3 seasons · Mystery, Drama · ★ 8.4</div></div></div>
+      <div class="pills"><div class="pill pro">${ic('play', 18)}Resume S2 E4 · 23m left</div>
+        <div class="prow"><div class="pill">${ic('film', 19)}Trailer</div><div class="pill sq" style="color:#ffd60a">${ic('starf', 20)}</div><div class="pill sq">${ic('dots', 20)}</div></div></div>
+      <div style="height:20px"></div>
+      <div class="seasons"><div class="chip">Season 1</div><div class="chip on">Season 2</div><div class="chip">Season 3</div></div>
+      <div class="eps" style="margin-top:8px">${[
+        ['1. The Lamp Keeper', '52m', 'A light goes dark on the night the ferry is due, and the keeper is nowhere to be found.', 100, 301],
+        ['2. Fog Bank', '48m', 'Nadia follows the logbook to a boat that should have sunk ten years ago.', 100, 302],
+        ['3. Salt in the Wound', '50m', 'The harbour master makes a deal he can’t take back.', 100, 303],
+        ['4. Low Tide', '47m', 'With the water out, the bay gives up something it has hidden since the storm.', 52, 304],
+        ['5. Breakwater', '51m', 'Old friends choose sides as the inquiry opens.', 0, 305],
+        ['6. Last Ferry', '55m', 'Everything comes back to the night of the crossing.', 0, 306]]
+        .map(([t, m, d, p, s]) => `<div class="ep"><div class="img">${still(F.harbour, s)}${p ? bar(p) : ''}${p === 100 ? `<div style="position:absolute;top:6px;right:6px;color:#30d158">${ic('check', 18)}</div>` : ''}</div>
+          <div style="min-width:0"><div class="t">${t}</div><div class="m">${m}${p && p < 100 ? ' · 23m left' : ''}</div><div class="d">${d}</div></div></div>`).join('')}</div>
+      ${tabBar(3)}` },
+
+  // 5 · Live TV
+  { h: 'Every channel, <span class="hl">by category</span>',
+    app: () => `${statusBar()}${toolbar(gb('list', 20), gpair('gear', 'person'))}
+      <div class="page"><div class="bigtitle">Live TV</div>
+        <div class="search">${ic('search', 18)}Search channels</div>
+        <div class="cats"><div class="chip on">All</div><div class="chip">News</div><div class="chip">Sports</div><div class="chip">Films</div><div class="chip">Kids</div><div class="chip">Music</div></div>
+        ${[[1, 'News', true], [2, 'Sports', true], [0, 'Entertainment', true], [5, 'Documentaries', false], [8, 'News', false],
+           [4, 'Films', false], [3, 'Kids', false], [6, 'Sports', false], [7, 'Music', false]]
+          .map(([c, cat, fav]) => `<div class="lrow">${logo(CH[c], 76, 48)}<div class="info">
+            <div class="nm">${CH[c].n}</div><div class="nxt">${cat}</div></div>
+            <div style="color:${fav ? '#ffd60a' : 'rgba(255,255,255,.35)'}">${ic(fav ? 'starf' : 'star', 20)}</div></div><div class="sep"></div>`).join('')}
+      </div>${tabBar(1)}` },
+
+  // 6 · Split screen (landscape)
+  { h: 'Watch <span class="hl">four at once</span>',
+    lands: [
+      () => `<div class="split">
+          <div class="cell on">${scene('pitch', ['#000000', '#000000', '#000000'], 424, 195, 5)}<div class="clabel"><span class="live-dot"></span>Falcon Sports${ic('speaker', 14)}</div></div>
+          <div class="cell">${art(F.glass, 424, 195, 6)}<div class="clabel"><span class="live-dot"></span>Atlas News</div></div>
+          <div class="cell">${art(F.aurora, 424, 195, 8)}<div class="clabel"><span class="live-dot"></span>Doc World</div></div>
+          <div class="cell">${art(F.neon, 424, 195, 9)}<div class="clabel"><span class="live-dot"></span>Cine Gold</div></div></div>${isl()}
+        <div class="ovl" style="top:16px;right:24px;display:flex;gap:10px"><div class="skip">${ic('plus', 16)}Add stream</div><div class="skip">${ic('x', 15)}Exit</div></div>`,
+      () => `<div class="split" style="grid-template-rows:1fr">
+          <div class="cell">${art(F.red, 424, 393, 12)}<div class="clabel"><span class="live-dot"></span>Nova One</div></div>
+          <div class="cell on">${scene('pitch', ['#000000', '#000000', '#000000'], 424, 393, 14)}<div class="clabel"><span class="live-dot"></span>Arena 2${ic('speaker', 14)}</div></div></div>${isl()}`,
+      () => `<div class="split" style="grid-template-columns:2fr 1fr">
+          <div class="cell on" style="grid-row:span 2">${art(F.orbit, 560, 393, 15)}<div class="clabel">Far Orbit${ic('speaker', 14)}</div></div>
+          <div class="cell">${art(F.coast, 280, 195, 16)}<div class="clabel"><span class="live-dot"></span>Gulf Today</div></div>
+          <div class="cell">${art(F.grove, 280, 195, 17)}<div class="clabel"><span class="live-dot"></span>Doc World</div></div></div>${isl()}`,
+    ] },
+
+  // 7 · Downloads
+  { h: 'Take it <span class="hl">offline</span>',
+    app: () => `${statusBar()}${toolbar('', gpair('gear', 'person'))}
+      <div class="page"><div class="bigtitle">Library</div>
+        <div class="seg"><div>Favourites</div><div class="on">Downloads</div></div>
+        <div class="storage">Downloads use 9.8 GB · 41.2 GB free on this device</div>
+        ${[[F.pass, 'High Pass', 'Film · 2.4 GB', 'done'],
+           [F.harbour, 'Harbour Lights', 'Season 2 · 6 episodes · 3.1 GB', 'done'],
+           [F.orbit, 'Far Orbit', 'Film · 1.9 GB', 64],
+           [F.coast, 'Coastline', 'S1 E1–E3 · 1.2 GB', 'wait'],
+           [F.dunes, 'The Quiet Dunes', 'Film · 1.2 GB', 'done'],
+           [F.salt, 'Saltroad', 'Film · 1.6 GB', 'done'],
+           [F.grove, 'The Grove', 'Season 1 · 8 episodes · 3.9 GB', 'done']]
+          .map(([f, t, m, st]) => `<div class="dl"><div class="img"><div class="poster" style="width:60px;height:90px">${art(f, 200, 300)}</div></div>
+            <div style="flex:1"><div class="t">${t}</div><div class="m">${m}</div>
+            ${st === 'done' ? `<div class="st green">${ic('check', 15)}<span>Downloaded</span></div>`
+              : st === 'wait' ? `<div class="st" style="color:var(--sec)">Waiting for the other downloads</div>`
+              : `<div class="st">Downloading… ${st}%</div><div class="pb"><i style="width:${st}%"></i></div>`}</div>
+            <div style="color:var(--sec)">${ic('chev', 16)}</div></div>`).join('')}
+      </div>${tabBar(4)}` },
+
+  // 8 · One account
+  { h: 'One account, <span class="hl">every screen</span>',
+    app: () => `${statusBar()}
+      <div class="sheet-title">Shasha account</div>
+      <div style="position:absolute;top:62px;right:16px">${gb('x', 18)}</div>
+      <div style="text-align:center;margin-top:22px"><div style="width:72px;height:72px;border-radius:36px;background:var(--high);margin:0 auto;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:700">S</div>
+        <div style="font-size:17px;font-weight:600;margin-top:10px">sam@example.com</div><div style="font-size:13px;color:var(--sec);margin-top:3px" class="green">Synced just now</div></div>
+      <div class="gh">Playlists</div>
+      <div class="group"><div class="item"><div class="ico">${ic('tv', 19)}</div><div class="grow">Home playlist<div class="sub">Active · Expires 12 Mar 2027</div></div><span class="green">${ic('check', 20)}</span></div>
+        <div class="item"><div class="ico">${ic('tv', 19)}</div><div class="grow">Sports pack<div class="sub">Active · 2 connections</div></div></div></div>
+      <div class="gh">Signed-in devices</div>
+      <div class="group">
+        <div class="item"><div class="ico">${ic('phone', 19)}</div><div class="grow">Sam’s iPhone<div class="sub">This device</div></div></div>
+        <div class="item"><div class="ico">${ic('tv', 19)}</div><div class="grow">Living room TV<div class="sub">Watching now</div></div></div>
+        <div class="item"><div class="ico">${ic('ipad', 19)}</div><div class="grow">iPad<div class="sub">2 hours ago</div></div></div>
+        <div class="item"><div class="ico">${ic('pc', 19)}</div><div class="grow">Study computer<div class="sub">Yesterday</div></div></div></div>
+      <div style="height:18px"></div>
+      <div class="group"><div class="item" style="justify-content:center;gap:10px;font-weight:600">${ic('qr', 20)}Sign in a TV</div></div>
+      <div class="home-ind"></div>` },
+];
+
+// ---------- build ----------
+const s = shots[Math.min(Math.max(S, 1), shots.length) - 1];
+let device;
+if (s.lands && IPAD) device = `<div class="device landscape"><div class="land"><div class="app" style="background:#000">${s.lands[0]()}</div></div></div>`;
+else if (s.lands) device = s.lands.map((f, i) => `<div class="mini" style="top:${200 + i * 236}px"><div class="app" style="background:#000">${f()}</div></div>`).join('');
+else device = `<div class="device"><div class="app">${s.app()}</div></div>`;
+document.getElementById('shot').innerHTML = `<div class="caption"><h1>${s.h}</h1></div>${device}`;
+</script>
+</body>
+</html>
