@@ -190,6 +190,9 @@ struct SettingsView: View {
                 downloadWhileWatching = Store.shared.downloadWhileWatching
                 autoRefresh = Store.shared.autoRefreshDays
             }
+            // A fresh list when the language changes: one kept across the switch kept its old
+            // words (and, from Arabic, its right-to-left letters) until Settings was reopened.
+            .id(l10n.language)
             .navigationTitle(L("tab_settings"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

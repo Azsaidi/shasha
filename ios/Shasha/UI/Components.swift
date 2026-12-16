@@ -294,6 +294,19 @@ struct FilledStyle: ButtonStyle {
     }
 }
 
+/// The same size as [FilledStyle], in the card colour: the second button beside it.
+struct QuietPillStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.app(.body, .semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 9)
+            .background(Theme.cardHigh, in: Capsule())
+            .opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
 struct PressableStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label

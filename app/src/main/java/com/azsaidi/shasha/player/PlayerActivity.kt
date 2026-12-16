@@ -146,6 +146,15 @@ class PlayerActivity : ComponentActivity() {
     private var timeBar: DefaultTimeBar? = null
     private var upNextShownFor = -1
     private var upNextCancelledFor = -1
+    /** "Watch credits" pressed: the card comes back only for the last seconds. */
+    private var creditsWatchedFor = -1
+    /** The episode the card already moved on from (once only, also when the player lags). */
+    private var upNextPlayedFor = -1
+    private lateinit var upNextImage: android.widget.ImageView
+    private lateinit var upNextCancel: TextView
+    private var upNextAtCredits = false
+    /** A skip button put away with Back: not shown again for that part. */
+    private var skipDismissed: SkipTimes.Part? = null
 
     private var items: List<PlayItem> = emptyList()
     private var startIndex = 0
@@ -222,6 +231,8 @@ class PlayerActivity : ComponentActivity() {
             applyCurrentClarity()
             hideUpNext()
             upNextCancelledFor = -1
+            creditsWatchedFor = -1
+            upNextPlayedFor = -1
             p.pauseAtEndOfMediaItems = false
             if (previous >= 0 && previous != index && items.getOrNull(index)?.kind == WatchKind.EPISODE) {
                 announceEpisode(index)
@@ -306,7 +317,16 @@ class PlayerActivity : ComponentActivity() {
 
         // On TV, Back first hides the on-screen controls, then leaves the player.
         onBackPressedDispatcher.addCallback(this) {
-            if (isTv && playerView.isControllerFullyVisible) playerView.hideController() else finish()
+            when {
+                isTv && playerView.isControllerFullyVisible -> playerView.hideController()
+                // Back on the "next episode" card or a skip button puts it away (as on Netflix).
+                isTv && upNextCard.findFocus() != null -> upNextCancel.performClick()
+                isTv && skipRow.findFocus() != null -> {
+                    skipDismissed = skipShown
+                    hideSkip()
+                }
+                else -> finish()
+            }
         }
 
         addOnPictureInPictureModeChangedListener { info ->
@@ -621,47 +641,72 @@ class PlayerActivity : ComponentActivity() {
         }
         titleCard.addView(titleCardText)
 
-        // Countdown card near the end of an episode.
+        // "Next episode" card: from the end credits, or the last seconds when they aren't known.
+        // In the app's colours and font: the episode's picture, its name, a countdown line, two buttons.
         upNextCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(14), dp(18), dp(14))
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(12), dp(18), dp(12))
             background = GradientDrawable().apply {
-                cornerRadius = dp(16).toFloat()
-                setColor(0xE6101418.toInt())
+                cornerRadius = dp(18).toFloat()
+                setColor(0xF2111214.toInt())
+                setStroke(dp(1), 0xFF323539.toInt())
             }
             visibility = View.GONE
         }
+        upNextImage = android.widget.ImageView(this).apply {
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            clipToOutline = true
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, dp(12).toFloat())
+                }
+            }
+            setBackgroundColor(0xFF232528.toInt())
+        }
+        val upNextText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         upNextCountdown = TextView(this).apply {
-            setTextColor(0xFFD5D8DC.toInt())
+            setTextColor(0xFFA6AAB0.toInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = appFont(medium = true)
         }
         upNextTitle = TextView(this).apply {
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextColor(0xFFF1F2F4.toInt())
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            typeface = appFont(bold = true)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, dp(4), 0, dp(10))
+            setPadding(0, dp(2), 0, dp(8))
         }
         upNextProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 1000
             progressTintList = android.content.res.ColorStateList.valueOf(0xFFD5D8DC.toInt())
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFF3A3D42.toInt())
         }
         val upNextButtons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(12), 0, 0)
         }
-        upNextPlay = pill(getString(R.string.play_now)) { player?.seekToNextMediaItem() }
-        val upNextCancel = pill(getString(R.string.cancel)) {
-            upNextCancelledFor = player?.currentMediaItemIndex ?: -1
-            player?.pauseAtEndOfMediaItems = true
+        upNextPlay = pill(getString(R.string.play_now)) { playNextNow() }
+        upNextCancel = pill(getString(R.string.cancel)) {
+            val index = player?.currentMediaItemIndex ?: -1
+            if (upNextAtCredits) {
+                // Watch the credits: the countdown comes back for the last seconds.
+                creditsWatchedFor = index
+            } else {
+                upNextCancelledFor = index
+                player?.pauseAtEndOfMediaItems = true
+            }
             hideUpNext()
         }
         upNextButtons.addView(upNextPlay)
         upNextButtons.addView(upNextCancel, pillParams())
-        upNextCard.addView(upNextCountdown)
-        upNextCard.addView(upNextTitle)
-        upNextCard.addView(upNextProgress, LinearLayout.LayoutParams(dp(260), dp(4)))
-        upNextCard.addView(upNextButtons)
+        upNextText.addView(upNextCountdown)
+        upNextText.addView(upNextTitle, LinearLayout.LayoutParams(dp(250), ViewGroup.LayoutParams.WRAP_CONTENT))
+        upNextText.addView(upNextProgress, LinearLayout.LayoutParams(dp(250), dp(3)))
+        upNextText.addView(upNextButtons)
+        upNextCard.addView(upNextImage, LinearLayout.LayoutParams(dp(176), dp(99)).apply { marginEnd = dp(16) })
+        upNextCard.addView(upNextText)
 
         root.addView(playerView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         skipBack = skipBubble()
@@ -677,12 +722,15 @@ class PlayerActivity : ComponentActivity() {
                 setMargins(dp(24), dp(24), dp(24), dp(96))
             },
         )
+        // Both the same size: only the order (the main one last, nearest the corner) and the
+        // remote's focus tell them apart.
         skipButton = pill("") { skipPart() }.apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            setPadding(dp(22), dp(11), dp(22), dp(11))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setPadding(dp(20), dp(10), dp(20), dp(10))
         }
         skipRecapOnly = pill(getString(R.string.skip_recap)) { skipPart(recapOnly = true) }.apply {
-            setPadding(dp(16), dp(9), dp(16), dp(9))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setPadding(dp(20), dp(10), dp(20), dp(10))
         }
         skipRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -970,6 +1018,7 @@ class PlayerActivity : ComponentActivity() {
 
     private fun pill(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
         text = label
+        typeface = appFont(medium = true)
         setTextColor(darkWhenFocused)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         setPadding(dp(14), dp(7), dp(14), dp(7))
@@ -977,6 +1026,18 @@ class PlayerActivity : ComponentActivity() {
         isFocusable = true
         setOnClickListener { onClick() }
     }
+
+    /** The app's font (Overpass). */
+    private fun appFont(medium: Boolean = false, bold: Boolean = false): android.graphics.Typeface? = runCatching {
+        androidx.core.content.res.ResourcesCompat.getFont(
+            this,
+            when {
+                bold -> R.font.overpass_semibold
+                medium -> R.font.overpass_medium
+                else -> R.font.overpass_regular
+            },
+        )
+    }.getOrNull()
 
     /** Every button in the player: round, solid white when selected with the remote. */
     private fun buttonBackground(fill: Int): StateListDrawable {
@@ -1163,24 +1224,69 @@ class PlayerActivity : ComponentActivity() {
             hideUpNext()
             return
         }
-        val remaining = duration - p.currentPosition
-        if (remaining > UP_NEXT_MS || remaining < 0) {
+        val position = p.currentPosition
+        val remaining = duration - position
+        // From the end credits when TheIntroDB knows them, else the last seconds of the episode.
+        val credits = if (index == creditsWatchedFor) null else creditsStart(index, duration)
+        val from = credits ?: (duration - UP_NEXT_MS)
+        if (position < from || remaining < 0) {
             hideUpNext()
             return
         }
-        if (upNextShownFor != index) {
+        val atCredits = credits != null
+        if (upNextShownFor != index || upNextAtCredits != atCredits) {
             upNextShownFor = index
+            upNextAtCredits = atCredits
             val next = items[nextIndex]
             upNextTitle.text = next.title.substringAfter(" · ", next.title) + (next.subtitle?.let { " · $it" } ?: "")
-            upNextCard.apply {
-                visibility = View.VISIBLE
-                alpha = 0f
-                translationY = dp(40).toFloat()
-                animate().alpha(1f).translationY(0f).setDuration(350).start()
+            upNextCancel.text = getString(if (atCredits) R.string.watch_credits else R.string.cancel)
+            showImage(upNextImage, next.image)
+            if (upNextCard.visibility != View.VISIBLE) {
+                upNextCard.apply {
+                    visibility = View.VISIBLE
+                    alpha = 0f
+                    translationY = dp(40).toFloat()
+                    animate().alpha(1f).translationY(0f).setDuration(350).start()
+                }
             }
         }
-        upNextCountdown.text = getString(R.string.next_episode_in, ceil(remaining / 1000.0).toInt().coerceAtLeast(1))
-        upNextProgress.progress = (1000 * (1 - remaining.toFloat() / UP_NEXT_MS)).toInt().coerceIn(0, 1000)
+        // On TV, OK plays the next episode straight away (as on Netflix): the card takes the
+        // remote whenever nothing else is on screen.
+        if (isTv && !playerView.isControllerFullyVisible && upNextCard.findFocus() == null && skipRow.findFocus() == null) {
+            upNextPlay.requestFocus()
+        }
+        // The countdown runs with the video (it stops when paused): from the credits, it moves
+        // on by itself once it reaches zero, before the episode has ended.
+        val left = minOf(from + UP_NEXT_MS, duration) - position
+        upNextCountdown.text = getString(R.string.next_episode_in, ceil(left / 1000.0).toInt().coerceAtLeast(1))
+        upNextProgress.progress = (1000 * (1 - left.toFloat() / UP_NEXT_MS)).toInt().coerceIn(0, 1000)
+        if (atCredits && left <= 0 && from + UP_NEXT_MS < duration - 1_000 && p.isPlaying) playNextNow()
+    }
+
+    /** Where this episode's end credits start, if TheIntroDB knows and the times fit this cut. */
+    private fun creditsStart(index: Int, duration: Long): Long? {
+        if (skipPartsFor != index) return null
+        return skipParts.firstOrNull {
+            it.kind == SkipTimes.Kind.CREDITS && it.start > duration / 2 && it.start < duration - UP_NEXT_MS
+        }?.start
+    }
+
+    private fun playNextNow() {
+        val p = player ?: return
+        val index = p.currentMediaItemIndex
+        if (upNextPlayedFor == index) return
+        upNextPlayedFor = index
+        hideUpNext()
+        p.seekToNextMediaItem()
+    }
+
+    private fun showImage(view: android.widget.ImageView, url: String?) {
+        view.setImageDrawable(null)
+        view.visibility = if (url.isNullOrBlank()) View.GONE else View.VISIBLE
+        if (url.isNullOrBlank()) return
+        coil.Coil.imageLoader(this).enqueue(
+            coil.request.ImageRequest.Builder(this).data(url).size(480).target(view).build(),
+        )
     }
 
     /**
@@ -1200,7 +1306,7 @@ class PlayerActivity : ComponentActivity() {
             val numbers = episodeNumbers(item)
             if (numbers != null) lifecycleScope.launch {
                 val found = SkipTimes.lookUpEpisode(name, numbers.first, numbers.second)
-                if (found.isNotEmpty() && skipPartsFor == index) skipParts = found
+                if (found.isNotEmpty() && skipPartsFor == index) addParts(found)
             }
         }
         if (item.kind == WatchKind.MOVIE) {
@@ -1208,9 +1314,15 @@ class PlayerActivity : ComponentActivity() {
             lifecycleScope.launch {
                 val tmdb = runCatching { api.vodInfo(item.streamId).tmdbId }.getOrNull() ?: return@launch
                 val found = SkipTimes.lookUp(tmdb)
-                if (found.isNotEmpty() && skipPartsFor == index) skipParts = found
+                if (found.isNotEmpty() && skipPartsFor == index) addParts(found)
             }
         }
+    }
+
+    /** TheIntroDB's times, keeping an intro heard by [themeMatch] when it has none. */
+    private fun addParts(found: List<SkipTimes.Part>) {
+        val heard = if (found.any { it.kind == SkipTimes.Kind.INTRO }) emptyList() else skipParts.filter { it.kind == SkipTimes.Kind.INTRO }
+        skipParts = (found + heard).sortedBy { it.start }
     }
 
     /** Season and episode: from the item, or read back from its "S1 E2" title (Continue watching, downloads). */
@@ -1252,8 +1364,8 @@ class PlayerActivity : ComponentActivity() {
     private fun themeFound(episodeKey: String, start: Long, end: Long) {
         val item = currentItem() ?: return
         if (item.key != episodeKey || skipPartsFor != player?.currentMediaItemIndex) return
-        if (skipParts.isNotEmpty()) return
-        skipParts = listOf(SkipTimes.Part(SkipTimes.Kind.INTRO, start, end))
+        if (skipParts.any { it.kind == SkipTimes.Kind.INTRO }) return
+        skipParts = (skipParts + SkipTimes.Part(SkipTimes.Kind.INTRO, start, end)).sortedBy { it.start }
     }
 
     private fun updateSkip() {
@@ -1266,13 +1378,20 @@ class PlayerActivity : ComponentActivity() {
         val position = p.currentPosition
         val part = skipParts.firstOrNull {
             // Times past the end belong to a different cut of the episode: not these.
-            it.end < p.duration && position >= it.start && position < it.end - 2_000
+            it.kind != SkipTimes.Kind.CREDITS && it.end < p.duration && position >= it.start && position < it.end - 2_000
         }
-        if (part == null) {
+        if (part == null || part == skipDismissed) {
             hideSkip()
             return
         }
-        if (skipShown == part) return
+        if (skipShown == part) {
+            // On TV the main button keeps the remote whenever nothing else is on screen: also when
+            // it came up while the controls were showing (an episode started with Next, say).
+            if (isTv && !playerView.isControllerFullyVisible && upNextCard.findFocus() == null && skipRow.findFocus() == null) {
+                skipButton.requestFocus()
+            }
+            return
+        }
         skipShown = part
         // The intro right after the recap: the main button skips both.
         val intro = if (part.kind == SkipTimes.Kind.RECAP) {
@@ -1306,6 +1425,11 @@ class PlayerActivity : ComponentActivity() {
         val target = if (recapOnly) part.end else skipTo
         p.seekTo(target.coerceAtMost((p.duration - 1_000).coerceAtLeast(0)))
         hideSkip()
+        // The remote goes back to play/pause.
+        if (isTv) {
+            playerView.showController()
+            playerView.findViewById<View>(androidx.media3.ui.R.id.exo_play_pause)?.requestFocus()
+        }
     }
 
     private fun hideSkip() {

@@ -623,28 +623,39 @@ struct PlayerScreen: View {
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
     }
 
+    /// "Next episode" card: from the end credits, or the last seconds when they aren't known. In the
+    /// app's colours: the episode's picture, its name, a countdown line and two buttons of one size.
     private func upNextCard(_ remaining: Double, _ next: PlayItem) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(L("next_episode_in", max(Int(remaining.rounded(.up)), 1)))
-                .font(.app(.caption, .bold))
-                .foregroundStyle(Color.accentColor)
-            Text(episodeLine(next))
-                .font(.app(.headline))
-                .lineLimit(2)
-            ProgressView(value: min(max(1 - remaining / PlayerModel.upNextSeconds, 0), 1))
-                .tint(Color.accentColor)
-                .frame(width: 240)
-            HStack(spacing: 10) {
-                Button(L("play_now")) { model.playNextNow() }
-                    .buttonStyle(FilledStyle())
-                Button(L("cancel")) { model.cancelUpNext() }
-                    .buttonStyle(.bordered)
+        HStack(spacing: 14) {
+            if let image = next.image, !image.isEmpty {
+                CachedImage(url: image, placeholder: "play.rectangle")
+                    .frame(width: 112, height: 63)
+                    .background(Theme.cardHigh)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L("next_episode_in", max(Int(remaining.rounded(.up)), 1)))
+                    .font(.app(.caption, .semibold))
+                    .foregroundStyle(.white.opacity(0.6))
+                Text(episodeLine(next))
+                    .font(.app(.subheadline, .bold))
+                    .lineLimit(2)
+                ProgressView(value: min(max(1 - remaining / PlayerModel.upNextSeconds, 0), 1))
+                    .tint(Theme.accent)
+                HStack(spacing: 8) {
+                    Button(L("play_now")) { model.playNextNow() }
+                        .buttonStyle(FilledStyle())
+                    Button(L(model.upNextAtCredits ? "watch_credits" : "cancel")) { model.cancelUpNext() }
+                        .buttonStyle(QuietPillStyle())
+                }
+                .padding(.top, 4)
             }
         }
         .foregroundStyle(.white)
-        .padding(18)
-        .frame(width: 290, alignment: .leading)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
+        .padding(12)
+        .frame(maxWidth: 380, alignment: .leading)
+        .background(Theme.background.opacity(0.95), in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.08)))
     }
 
     private func announceCard(_ item: PlayItem) -> some View {

@@ -1,9 +1,10 @@
 import Foundation
 
-/// Where intros and recaps are, for the "Skip intro" / "Skip recap" button.
+/// Where intros, recaps and end credits are, for the "Skip intro" / "Skip recap" button and the
+/// "next episode" card (shown as the credits start).
 /// From TheIntroDB, a free shared database: films by their TMDB number, series found through TVmaze.
 enum SkipTimes {
-    enum Kind { case intro, recap }
+    enum Kind { case intro, recap, credits }
 
     /// One part to skip, in seconds.
     struct Part: Equatable {
@@ -84,10 +85,10 @@ enum SkipTimes {
         var parts: [Part] = []
         if (response as? HTTPURLResponse)?.statusCode == 200,
            let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
-            for (name, kind) in [("recap", Kind.recap), ("intro", Kind.intro)] {
+            for (name, kind) in [("recap", Kind.recap), ("intro", Kind.intro), ("credits", Kind.credits)] {
                 for o in json[name] as? [[String: Any]] ?? [] {
-                    // "To the end" makes no sense for an intro or recap.
-                    guard let end = (o["end_ms"] as? NSNumber)?.doubleValue else { continue }
+                    // "To the end": only the credits (an intro or recap can't run to the end).
+                    guard let end = (o["end_ms"] as? NSNumber)?.doubleValue ?? (kind == .credits ? Double.infinity : nil) else { continue }
                     let start = (o["start_ms"] as? NSNumber)?.doubleValue ?? 0
                     if end - start >= 5000 { parts.append(Part(kind: kind, start: start / 1000, end: end / 1000)) }
                 }

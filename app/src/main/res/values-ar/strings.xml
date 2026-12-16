@@ -99,6 +99,7 @@
     <string name="show_original">عرض الأصل</string>
     <string name="show_translation">عرض الترجمة</string>
     <string name="skip_intro">تخطي المقدمة</string>
+    <string name="watch_credits">مشاهدة شارة النهاية</string>
     <string name="skip_recap_intro">تخطي الملخص والمقدمة</string>
     <string name="skip_recap">تخطي الملخص</string>
     <string name="auto_trailers">تشغيل الإعلانات التشويقية تلقائيًا</string>

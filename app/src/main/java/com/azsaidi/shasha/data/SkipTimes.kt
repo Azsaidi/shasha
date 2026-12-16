@@ -8,12 +8,13 @@ import java.net.URL
 import java.net.URLEncoder
 
 /**
- * Where intros and recaps are, for the "Skip intro" / "Skip recap" button.
+ * Where intros, recaps and end credits are, for the "Skip intro" / "Skip recap" button and the
+ * "next episode" card (shown as the credits start).
  * From TheIntroDB, a free shared database; for series it doesn't know, the player listens for the
  * series' theme (see ThemeMatch).
  */
 object SkipTimes {
-    enum class Kind { INTRO, RECAP }
+    enum class Kind { INTRO, RECAP, CREDITS }
 
     /** One part to skip, in milliseconds. */
     data class Part(val kind: Kind, val start: Long, val end: Long)
@@ -102,14 +103,17 @@ object SkipTimes {
 
     private fun parse(json: JSONObject): List<Part> {
         val out = mutableListOf<Part>()
-        for ((name, kind) in listOf("recap" to Kind.RECAP, "intro" to Kind.INTRO)) {
+        for ((name, kind) in listOf("recap" to Kind.RECAP, "intro" to Kind.INTRO, "credits" to Kind.CREDITS)) {
             val arr = json.optJSONArray(name) ?: continue
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 val start = if (o.isNull("start_ms")) 0L else o.optLong("start_ms")
-                // "To the end" makes no sense for an intro or recap.
-                if (o.isNull("end_ms")) continue
-                val end = o.optLong("end_ms")
+                // "To the end": only the credits (an intro or recap can't run to the end).
+                val end = when {
+                    !o.isNull("end_ms") -> o.optLong("end_ms")
+                    kind == Kind.CREDITS -> Long.MAX_VALUE
+                    else -> continue
+                }
                 if (end - start >= 5_000) out.add(Part(kind, start, end))
             }
         }

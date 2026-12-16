@@ -20,6 +20,8 @@ final class PlayerModel: ObservableObject, Identifiable {
     @Published private(set) var epgLines: [String] = []
     /// Seconds left before the next episode starts, while the countdown shows.
     @Published private(set) var upNextRemaining: Double?
+    /// The card came up at the end credits: its second button is "Watch credits".
+    @Published private(set) var upNextAtCredits = false
     /// The intro or recap you're in, for the "Skip intro" / "Skip recap" button.
     @Published private(set) var skipOffer: SkipTimes.Part?
     /// Where the intro right after the recap ends: the main button then skips both.
@@ -52,6 +54,8 @@ final class PlayerModel: ObservableObject, Identifiable {
     private var timer: Timer?
     private var sleepEnd: Date?
     private var upNextCancelledFor: Int?
+    /// "Watch credits" pressed: the card comes back only for the last seconds.
+    private var creditsWatchedFor: Int?
     private var retried = Set<Int>()
     private var lastSaved = Date()
     private var epgTask: Task<Void, Never>?
@@ -345,7 +349,7 @@ final class PlayerModel: ObservableObject, Identifiable {
         let p = position
         let part = pipActive || duration <= 0 ? nil : skipParts.first {
             // Times past the end belong to a different cut of the episode: not these.
-            $0.end < duration && p >= $0.start && p < $0.end - 2
+            $0.kind != .credits && $0.end < duration && p >= $0.start && p < $0.end - 2
         }
         if part != skipOffer {
             skipOffer = part
@@ -496,9 +500,17 @@ final class PlayerModel: ObservableObject, Identifiable {
         announceEpisode()
     }
 
+    /// "Cancel", or at the credits "Watch credits" (the countdown comes back for the last seconds).
     func cancelUpNext() {
-        upNextCancelledFor = index
+        if upNextAtCredits { creditsWatchedFor = index } else { upNextCancelledFor = index }
         withAnimation(.easeIn(duration: 0.25)) { upNextRemaining = nil }
+    }
+
+    /// Where this episode's end credits start, if TheIntroDB knows and the times fit this cut.
+    private func creditsStart() -> Double? {
+        skipParts.first {
+            $0.kind == .credits && $0.start > duration / 2 && $0.start < duration - PlayerModel.upNextSeconds
+        }?.start
     }
 
     private func updateUpNext() {
@@ -506,15 +518,25 @@ final class PlayerModel: ObservableObject, Identifiable {
             if upNextRemaining != nil { withAnimation(.easeIn(duration: 0.25)) { upNextRemaining = nil } }
             return
         }
+        // From the end credits when TheIntroDB knows them, else the last seconds of the episode.
+        let credits = creditsWatchedFor == index ? nil : creditsStart()
+        let from = credits ?? duration - PlayerModel.upNextSeconds
         let remaining = duration - position
-        if remaining > PlayerModel.upNextSeconds || remaining < 0 {
+        if position < from || remaining < 0 {
             if upNextRemaining != nil { withAnimation(.easeIn(duration: 0.25)) { upNextRemaining = nil } }
             return
         }
+        // The countdown runs with the video (it stops when paused): from the credits, it moves on
+        // by itself once it reaches zero, before the episode has ended.
+        let left = min(from + PlayerModel.upNextSeconds, duration) - position
+        if upNextAtCredits != (credits != nil) { upNextAtCredits = credits != nil }
         if upNextRemaining == nil {
-            withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { upNextRemaining = remaining }
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { upNextRemaining = left }
         } else {
-            upNextRemaining = remaining
+            upNextRemaining = left
+        }
+        if credits != nil, left <= 0, from + PlayerModel.upNextSeconds < duration - 1, state == .playing {
+            playNextNow()
         }
     }
 
