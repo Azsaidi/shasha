@@ -15,15 +15,69 @@ enum SkipTimes {
 
     @MainActor private static var looked: [String: [Part]] = [:]
 
-    /// A film by its TMDB number: from TheIntroDB, and what it lacks (often the credits) from
-    /// PublicMetaDB. Empty when neither knows it.
+    /// A film by its TMDB number: from TheIntroDB, then what it lacks (often the credits) from
+    /// PublicMetaDB, then SkipDB. Empty when none knows it.
     @MainActor
     static func lookUp(tmdbId: String) async -> [Part] {
         guard let n = Int64(tmdbId) else { return [] }
-        let first = await ask("tmdb_id=\(n)")
-        if first.contains(where: { $0.kind == .intro }), first.contains(where: { $0.kind == .credits }) { return first }
-        let more = await publicMetaDb("tmdb_id=\(n)&media_type=movie")
-        return (first + more.filter { m in !first.contains { $0.kind == m.kind } }).sorted { $0.start < $1.start }
+        var parts = await ask("tmdb_id=\(n)")
+        func complete() -> Bool { parts.contains { $0.kind == .intro } && parts.contains { $0.kind == .credits } }
+        func add(_ more: [Part]) {
+            parts = (parts + more.filter { m in !parts.contains { $0.kind == m.kind } }).sorted { $0.start < $1.start }
+        }
+        if !complete() { add(await publicMetaDb("tmdb_id=\(n)&media_type=movie")) }
+        if !complete(), let imdb = await imdbId(n) { add(await skipDb(imdb)) }
+        return parts
+    }
+
+    /// SkipDB (free, open, no key): by IMDb number. Its "outro" is the end credits.
+    @MainActor
+    private static func skipDb(_ imdb: String) async -> [Part] {
+        let key = "skipdb:" + imdb
+        if let known = looked[key] { return known }
+        guard let url = URL(string: "https://api.skipdb.tv/api/segments?imdb_id=" + imdb) else { return [] }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 10
+        request.setValue("Shasha/1.1 (IPTV player app)", forHTTPHeaderField: "User-Agent")
+        guard let reply = try? await URLSession.shared.data(for: request) else { return [] }
+        let (data, response) = reply
+        var parts: [Part] = []
+        if (response as? HTTPURLResponse)?.statusCode == 200,
+           let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+           let segments = json["segments"] as? [String: Any] {
+            for (name, kind) in [("recap", Kind.recap), ("intro", Kind.intro), ("outro", Kind.credits)] {
+                guard let o = segments[name] as? [String: Any],
+                      let start = (o["start_ms"] as? NSNumber)?.doubleValue,
+                      let end = (o["end_ms"] as? NSNumber)?.doubleValue ?? (kind == .credits ? Double.infinity : nil)
+                else { continue }
+                if end - start >= 5000 { parts.append(Part(kind: kind, start: start / 1000, end: end / 1000)) }
+            }
+        }
+        parts.sort { $0.start < $1.start }
+        looked[key] = parts
+        return parts
+    }
+
+    /// A film's IMDb number from its TMDB number, through Wikidata (remembered once found).
+    @MainActor
+    private static func imdbId(_ tmdbId: Int64) async -> String? {
+        let saved = "tmdb-imdb:\(tmdbId)"
+        if let known = UserDefaults.standard.string(forKey: saved) { return known }
+        var comps = URLComponents(string: "https://query.wikidata.org/sparql")!
+        comps.queryItems = [URLQueryItem(name: "query", value: "SELECT ?i WHERE { ?f wdt:P4947 \"\(tmdbId)\"; wdt:P345 ?i } LIMIT 1")]
+        guard let url = comps.url else { return nil }
+        var request = URLRequest(url: url, timeoutInterval: 12)
+        request.setValue("application/sparql-results+json", forHTTPHeaderField: "Accept")
+        request.setValue("Shasha/1.1 (IPTV player app)", forHTTPHeaderField: "User-Agent")
+        guard let reply = try? await URLSession.shared.data(for: request),
+              (reply.1 as? HTTPURLResponse)?.statusCode == 200,
+              let json = (try? JSONSerialization.jsonObject(with: reply.0)) as? [String: Any],
+              let rows = (json["results"] as? [String: Any])?["bindings"] as? [[String: Any]],
+              let value = (rows.first?["i"] as? [String: Any])?["value"] as? String,
+              value.range(of: "^tt[0-9]{7,9}$", options: .regularExpression) != nil
+        else { return nil }
+        UserDefaults.standard.set(value, forKey: saved)
+        return value
     }
 
     /// PublicMetaDB, through Shasha's relay (it holds the key). Remembered like TheIntroDB.

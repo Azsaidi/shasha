@@ -22,15 +22,85 @@ object SkipTimes {
     private val looked = HashMap<String, List<Part>>()
 
     /**
-     * A film by its TMDB number: from TheIntroDB, and what it lacks (often the credits) from
-     * PublicMetaDB. Empty when neither knows it.
+     * A film by its TMDB number: from TheIntroDB, then what it lacks (often the credits) from
+     * PublicMetaDB, then SkipDB. Empty when none knows it.
      */
     suspend fun lookUp(tmdbId: String): List<Part> {
         val id = tmdbId.toLongOrNull() ?: return emptyList()
-        val first = ask("tmdb_id=$id")
-        if (Kind.entries.all { k -> first.any { it.kind == k } || k == Kind.RECAP }) return first
-        val more = publicMetaDb("tmdb_id=$id&media_type=movie")
-        return (first + more.filter { m -> first.none { it.kind == m.kind } }).sortedBy { it.start }
+        var parts = ask("tmdb_id=$id")
+        fun complete() = parts.any { it.kind == Kind.INTRO } && parts.any { it.kind == Kind.CREDITS }
+        fun add(more: List<Part>) {
+            parts = (parts + more.filter { m -> parts.none { it.kind == m.kind } }).sortedBy { it.start }
+        }
+        if (!complete()) add(publicMetaDb("tmdb_id=$id&media_type=movie"))
+        if (!complete()) imdbId(id)?.let { add(skipDb(it)) }
+        return parts
+    }
+
+    /** SkipDB (free, open, no key): by IMDb number. Its "outro" is the end credits. */
+    private suspend fun skipDb(imdb: String): List<Part> {
+        val key = "skipdb:$imdb"
+        synchronized(looked) { looked[key] }?.let { return it }
+        val parts = withContext(Dispatchers.IO) {
+            runCatching {
+                val conn = (URL("https://api.skipdb.tv/api/segments?imdb_id=$imdb").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8_000
+                    readTimeout = 10_000
+                    setRequestProperty("User-Agent", "Shasha/1.1 (IPTV player app)")
+                }
+                try {
+                    if (conn.responseCode != 200) return@runCatching emptyList()
+                    val segments = JSONObject(conn.inputStream.bufferedReader().readText()).optJSONObject("segments")
+                        ?: return@runCatching emptyList()
+                    val out = mutableListOf<Part>()
+                    for ((name, kind) in listOf("recap" to Kind.RECAP, "intro" to Kind.INTRO, "outro" to Kind.CREDITS)) {
+                        val o = segments.optJSONObject(name) ?: continue
+                        if (o.isNull("start_ms")) continue
+                        val start = o.optLong("start_ms")
+                        val end = if (o.isNull("end_ms")) {
+                            if (kind == Kind.CREDITS) Long.MAX_VALUE else continue
+                        } else {
+                            o.optLong("end_ms")
+                        }
+                        if (end - start >= 5_000) out.add(Part(kind, start, end))
+                    }
+                    out.sortedBy { it.start }
+                } finally {
+                    conn.disconnect()
+                }
+            }.getOrNull()
+        } ?: return emptyList()
+        synchronized(looked) { looked[key] = parts }
+        return parts
+    }
+
+    /** A film's IMDb number from its TMDB number, through Wikidata (remembered once found). */
+    private suspend fun imdbId(tmdbId: Long): String? {
+        val saved = "tmdb-imdb:$tmdbId"
+        Store.showId(saved)?.let { return it.ifEmpty { null } }
+        val found = withContext(Dispatchers.IO) {
+            runCatching {
+                val query = "SELECT ?i WHERE { ?f wdt:P4947 \"$tmdbId\"; wdt:P345 ?i } LIMIT 1"
+                val conn = (URL("https://query.wikidata.org/sparql?query=" + URLEncoder.encode(query, "UTF-8")).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8_000
+                    readTimeout = 12_000
+                    setRequestProperty("Accept", "application/sparql-results+json")
+                    setRequestProperty("User-Agent", "Shasha/1.1 (IPTV player app)")
+                }
+                try {
+                    if (conn.responseCode != 200) return@runCatching null
+                    val rows = JSONObject(conn.inputStream.bufferedReader().readText())
+                        .getJSONObject("results").getJSONArray("bindings")
+                    val v = rows.optJSONObject(0)?.optJSONObject("i")?.optString("value").orEmpty()
+                    if (v.matches(Regex("tt\\d{7,9}"))) v else ""
+                } finally {
+                    conn.disconnect()
+                }
+            }.getOrNull()
+        } ?: return null // No network: ask again next time.
+        // Only once found: a new film may get its number later.
+        if (found.isNotEmpty()) Store.setShowId(saved, found)
+        return found.ifEmpty { null }
     }
 
     /** PublicMetaDB, through Shasha's relay (it holds the key). Remembered like TheIntroDB. */
