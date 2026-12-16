@@ -733,7 +733,7 @@ final class VLCEngine: NSObject, PlaybackEngine {
                 startGoodSince = nil
                 clockOffset = 0
                 startFixes = 0
-                startCheckAt = Date().addingTimeInterval(5)
+                startCheckAt = Date().addingTimeInterval(8)
                 pendingStart = 0
                 lastPollTime = -1
                 startJumpAt = Date()
