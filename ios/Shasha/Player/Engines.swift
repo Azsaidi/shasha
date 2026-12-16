@@ -516,6 +516,12 @@ final class VLCEngine: NSObject, PlaybackEngine {
     /// Where to resume. Applied by seeking once playback starts: VLC's ":start-time" option makes
     /// it count time from that point, which broke the time bar and saved progress.
     private var pendingStart: Double = 0
+    /// The resume spot, until VLC's clock agrees with it. After that jump VLC sometimes goes on
+    /// counting from where it started (0:00) while the picture is at the right place; a pause and
+    /// play puts its clock right. If that doesn't, the jump didn't happen and is made again.
+    private var startTarget: Double = 0
+    private var startFixes = 0
+    private var startCheckAt = Date.distantFuture
     private var pipController: VLCPictureInPictureWindowControlling?
     private var pipOn = false
     private var appObservers: [Any] = []
@@ -676,6 +682,8 @@ final class VLCEngine: NSObject, PlaybackEngine {
         media.addOption(":http-user-agent=\(Http.userAgent)")
         media.addOption(":network-caching=1500")
         pendingStart = start
+        startTarget = 0
+        startCheckAt = .distantFuture
         currentURL = url
         player.media = media
         shouldPlay = true
@@ -689,9 +697,13 @@ final class VLCEngine: NSObject, PlaybackEngine {
         surface.videoSize = player.videoSize
         if pendingStart > 0, player.isPlaying, player.isSeekable, (player.media?.length.intValue ?? 0) > 0 {
             player.time = VLCTime(int: Int32(pendingStart * 1000))
+            startTarget = pendingStart
+            startFixes = 0
+            startCheckAt = Date().addingTimeInterval(2)
             pendingStart = 0
             lastPollTime = -1
         }
+        checkStart()
         // VLC can stay in "buffering" while it plays; moving time means it's playing.
         let now = position
         defer { lastPollTime = now }
@@ -726,9 +738,40 @@ final class VLCEngine: NSObject, PlaybackEngine {
         }
     }
 
+    /// Straight after the resume jump: puts VLC's clock right if it still says 0:00 (see `startTarget`).
+    private func checkStart() {
+        guard startTarget > 0 else { return }
+        let reported = Double(player.time.intValue) / 1000
+        if reported >= startTarget - 15 {
+            startTarget = 0
+            return
+        }
+        guard Date() >= startCheckAt, player.isPlaying, shouldPlay else { return }
+        switch startFixes {
+        case 0:
+            startFixes = 1
+            startCheckAt = Date().addingTimeInterval(2.5)
+            settleUntil = Date().addingTimeInterval(5)
+            player.pause()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                guard let self, self.shouldPlay, !self.stoppedByUs else { return }
+                self.player.play()
+            }
+        case 1:
+            startFixes = 2
+            startCheckAt = Date().addingTimeInterval(3)
+            player.time = VLCTime(int: Int32(startTarget * 1000))
+        default:
+            startTarget = 0
+        }
+    }
+
     var position: Double {
         if pendingStart > 0 { return pendingStart }
-        return Double(player.time.intValue) / 1000
+        let reported = Double(player.time.intValue) / 1000
+        // VLC's clock hasn't caught up with the resume jump yet: show the spot it jumped to.
+        if startTarget > 0, reported < startTarget - 15 { return startTarget }
+        return reported
     }
 
     var duration: Double {
@@ -801,6 +844,7 @@ final class VLCEngine: NSObject, PlaybackEngine {
 
     func seek(to seconds: Double) {
         pendingStart = 0
+        startTarget = 0
         player.time = VLCTime(int: Int32(max(seconds, 0) * 1000))
     }
 
