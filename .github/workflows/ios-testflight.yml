@@ -1,0 +1,90 @@
+name: iOS → TestFlight
+
+# Builds the iPhone app and uploads it to TestFlight: the same steps as codemagic.yaml, on GitHub's
+# Macs (free for a public repo, so no build minutes run out). Started by hand: Actions → this
+# workflow → "Run workflow".
+#
+# Needs four repository secrets (Settings → Secrets and variables → Actions):
+#   APP_STORE_CONNECT_ISSUER_ID       App Store Connect → Users and Access → Integrations → Issuer ID
+#   APP_STORE_CONNECT_KEY_IDENTIFIER  the API key's Key ID
+#   APP_STORE_CONNECT_PRIVATE_KEY     the whole .p8 file of that key (BEGIN … END lines included)
+#   CERTIFICATE_PRIVATE_KEY           the signing key Codemagic uses (its "ios_signing" group)
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ios-testflight
+  cancel-in-progress: false
+
+jobs:
+  testflight:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.APP_STORE_CONNECT_KEY_IDENTIFIER }}
+      APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+      CERTIFICATE_PRIVATE_KEY: ${{ secrets.CERTIFICATE_PRIVATE_KEY }}
+      BUNDLE_ID: com.azsaidi.shasha
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the build number is the commit count, as for the Android app
+
+      - name: Check the secrets are set
+        run: |
+          missing=""
+          for name in APP_STORE_CONNECT_ISSUER_ID APP_STORE_CONNECT_KEY_IDENTIFIER APP_STORE_CONNECT_PRIVATE_KEY CERTIFICATE_PRIVATE_KEY; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then echo "::error::Missing repository secrets:$missing"; exit 1; fi
+
+      - name: Tools
+        run: |
+          brew install xcodegen
+          pip3 install --break-system-packages codemagic-cli-tools || pip3 install codemagic-cli-tools
+
+      - name: Generate project and install VLC (CocoaPods)
+        run: |
+          cd ios
+          xcodegen generate
+          for attempt in 1 2 3; do pod install --repo-update && break; sleep $((attempt * 15)); done
+
+      - name: Version
+        run: |
+          N=$(git rev-list --count HEAD)
+          echo "Build number $N (1.1.0.$N)"
+          cd ios && agvtool new-version -all "$N"
+
+      - name: Code signing
+        run: |
+          keychain initialize
+          app-store-connect fetch-signing-files "$BUNDLE_ID" \
+            --type IOS_APP_STORE \
+            --certificate-key=@env:CERTIFICATE_PRIVATE_KEY \
+            --create
+          keychain add-certificates
+          xcode-project use-profiles --project ios/Shasha.xcodeproj
+
+      - name: Build IPA
+        run: |
+          xcode-project build-ipa --workspace ios/Shasha.xcworkspace --scheme Shasha
+
+      - name: Upload to TestFlight
+        run: |
+          app-store-connect publish --path "$(ls build/ios/ipa/*.ipa | head -1)"
+
+      - name: Keep the IPA and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shasha-ios
+          path: |
+            build/ios/ipa/*.ipa
+            /tmp/xcodebuild_logs/*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Remove the signing keychain
+        if: always()
+        run: keychain use-login || true
