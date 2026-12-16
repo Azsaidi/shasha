@@ -13,7 +13,7 @@ final class L10n: ObservableObject {
     private(set) var bundle: Bundle = .main
     private(set) var code: String = "en"
 
-    var locale: Locale { Locale(identifier: code == "ar" ? "ar" : "en_GB") }
+    var locale: Locale { Locale(identifier: code == "ar" ? "ar@numbers=latn" : "en_GB") }
     var isRTL: Bool { code == "ar" }
     var layoutDirection: LayoutDirection { isRTL ? .rightToLeft : .leftToRight }
 

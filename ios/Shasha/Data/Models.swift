@@ -196,7 +196,7 @@ func tidyEpisodeTitle(_ title: String?, seriesName: String?) -> String? {
     t = t.replacingOccurrences(of: "\\s{2,}", with: " ", options: .regularExpression)
     t = t.trimmingCharacters(in: CharacterSet(charactersIn: " -–—:·|.,_").union(.whitespaces))
     if t.count < 2 { return nil }
-    if t.range(of: "^(?i)(episode|ep|e)\\s*\\d+$", options: .regularExpression) != nil { return nil }
+    if t.range(of: "^(?i)(episode|ep|e|الحلقة|حلقة)\\s*[0-9٠-٩]+$", options: .regularExpression) != nil { return nil }
     return t
 }
 
@@ -206,7 +206,7 @@ extension WatchEntry {
         guard let sub = subtitle else { return nil }
         guard kind == .episode else { return sub }
         let parts = sub.components(separatedBy: " · ")
-        let code = localizedEpisodeCodes(parts.first ?? sub)
+        let code = parts.first ?? sub
         let name = tidyEpisodeTitle(parts.dropFirst().joined(separator: " · "), seriesName: seriesName ?? title)
         return [code, name].compactMap { $0 }.joined(separator: " · ")
     }

@@ -77,7 +77,7 @@ struct HomeView: View {
                 shelf(L("continue_watching")) {
                     ForEach(resume) { entry in
                         Button { Actions.play(entry) } label: {
-                            WideCard(title: entry.title, subtitle: entry.displaySubtitle, timeLeft: entry.timeLeft, image: entry.image,
+                            WideCard(title: entry.title, subtitle: entry.displaySubtitle.map(localizedEpisodeCodes), timeLeft: entry.timeLeft, image: entry.image,
                                      progress: entry.progress, badge: entry.upNext ? L("up_next") : nil)
                                 .frame(width: 220)
                         }

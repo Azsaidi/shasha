@@ -20,10 +20,13 @@ object Language {
 
     /** Wraps an activity's base context so its resources (and layout direction) use the chosen language. */
     fun wrap(base: Context): Context {
+        // Arabic with 0-9 digits, not ٠-٩: numbers from the provider (years, ratings) are 0-9, and
+        // the two mixed on one line (2006 · ٩ مواسم · ★ 8).
+        val arabic = Locale.forLanguageTag("ar-u-nu-latn")
         val locale = when (current(base)) {
             ENGLISH -> Locale.UK
-            ARABIC -> Locale("ar")
-            else -> return base
+            ARABIC -> arabic
+            else -> if (base.resources.configuration.locales[0].language == "ar") arabic else return base
         }
         Locale.setDefault(locale)
         val config = Configuration(base.resources.configuration)

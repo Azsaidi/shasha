@@ -16,7 +16,7 @@ fun tidyEpisodeTitle(title: String?, seriesName: String?): String? {
     t = t.replace(edgeJunk, "")
     if (t.isBlank() || t.length < 2) return null
     // A bare "Episode 2" adds nothing either.
-    if (Regex("(?i)^(episode|ep|e)\\s*\\d+$").matches(t)) return null
+    if (Regex("(?i)^(episode|ep|e|الحلقة|حلقة)\\s*[0-9٠-٩]+$").matches(t)) return null
     return t
 }
 

@@ -352,7 +352,7 @@ struct StreamPicker: View {
                         if !resume.isEmpty {
                             Section(L("continue_watching")) {
                                 ForEach(resume) { e in
-                                    row([e.title, e.displaySubtitle].compactMap { $0 }.joined(separator: " · "), e.image) {
+                                    row([e.title, e.displaySubtitle.map(localizedEpisodeCodes)].compactMap { $0 }.joined(separator: " · "), e.image) {
                                         onPick(Playback.entryItem(e))
                                     }
                                 }

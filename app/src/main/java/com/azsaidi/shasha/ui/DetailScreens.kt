@@ -526,8 +526,13 @@ private fun EpisodeRow(
     ListItem(
         headlineContent = {
             val tidy = tidyEpisodeTitle(episode.title, seriesName)
-            val name = (if (original) tidy else tidy?.let { translatedTitle(it) ?: it }) ?: stringResource(R.string.episode_n, episode.number)
-            Text("${episode.number}. $name", maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val name = if (original) tidy else tidy?.let { translatedTitle(it) ?: it }
+            // "3. Name", or "Episode 3" when it has no name of its own (not "3. Episode 3").
+            Text(
+                if (name != null) "${episode.number}. $name" else stringResource(R.string.episode_n, episode.number),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         },
         supportingContent = {
             val details = listOfNotNull(
