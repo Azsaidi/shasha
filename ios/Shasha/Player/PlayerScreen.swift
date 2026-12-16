@@ -202,20 +202,36 @@ struct PlayerScreen: View {
             }
 
             if !model.hiding, model.upNextRemaining == nil, let part = model.skipOffer {
-                Button {
-                    model.skipPart()
-                } label: {
-                    HStack(spacing: 5) {
-                        Text(L(part.kind == .recap ? "skip_recap" : "skip_intro"))
-                        Image(systemName: "forward.end.fill").font(.system(size: 11))
+                HStack(spacing: 4) {
+                    // The intro follows the recap: skipping both is the main one.
+                    if model.skipBothTo != nil {
+                        Button {
+                            model.skipPart(recapOnly: true)
+                        } label: {
+                            Text(L("skip_recap"))
+                                .font(.app(.footnote))
+                                .foregroundStyle(.white.opacity(0.8))
+                                .shadow(color: .black.opacity(0.7), radius: 4)
+                                .padding(10)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressableStyle())
                     }
-                    .font(.app(.subheadline, .semibold))
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.7), radius: 4)
-                    .padding(10)
-                    .contentShape(Rectangle())
+                    Button {
+                        model.skipPart()
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(L(model.skipBothTo != nil ? "skip_recap_intro" : part.kind == .recap ? "skip_recap" : "skip_intro"))
+                            Image(systemName: "forward.end.fill").font(.system(size: 11))
+                        }
+                        .font(.app(.subheadline, .semibold))
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.7), radius: 4)
+                        .padding(10)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressableStyle())
                 }
-                .buttonStyle(PressableStyle())
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 .padding(.trailing, 24)
                 .padding(.bottom, model.controlsVisible ? 110 : 40)

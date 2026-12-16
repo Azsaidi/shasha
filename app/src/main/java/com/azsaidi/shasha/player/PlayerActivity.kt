@@ -128,6 +128,11 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var upNextPlay: TextView
     /** "Skip intro" / "Skip recap". */
     private lateinit var skipButton: TextView
+    /** "Skip recap" beside "Skip recap and intro", when the intro follows the recap. */
+    private lateinit var skipRecapOnly: TextView
+    private lateinit var skipRow: LinearLayout
+    /** Where the main button goes: past the intro too, when it follows the recap. */
+    private var skipTo = 0L
     private var skipParts: List<SkipTimes.Part> = emptyList()
     private var skipPartsFor = -1
     private var skipShown: SkipTimes.Part? = null
@@ -403,7 +408,7 @@ class PlayerActivity : ComponentActivity() {
         // on a hidden button (Next, after an episode moved on by itself), and OK then pressed it
         // and skipped an episode. Only the "next episode" card's buttons, once moved onto, take it.
         if (event.action == KeyEvent.ACTION_DOWN && isOk(event.keyCode) && player != null && !inPip &&
-            !playerView.isControllerFullyVisible && upNextCard.findFocus() == null && !skipButton.isFocused
+            !playerView.isControllerFullyVisible && upNextCard.findFocus() == null && skipRow.findFocus() == null
         ) {
             if (event.repeatCount == 0) {
                 playerView.showController()
@@ -675,10 +680,19 @@ class PlayerActivity : ComponentActivity() {
         skipButton = pill("") { skipPart() }.apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             setPadding(dp(22), dp(11), dp(22), dp(11))
+        }
+        skipRecapOnly = pill(getString(R.string.skip_recap)) { skipPart(recapOnly = true) }.apply {
+            setPadding(dp(16), dp(9), dp(16), dp(9))
+        }
+        skipRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
+            addView(skipRecapOnly, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(10) })
+            addView(skipButton)
         }
         root.addView(
-            skipButton,
+            skipRow,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply {
                 setMargins(dp(24), dp(24), dp(32), dp(110))
             },
@@ -1260,8 +1274,24 @@ class PlayerActivity : ComponentActivity() {
         }
         if (skipShown == part) return
         skipShown = part
-        skipButton.text = getString(if (part.kind == SkipTimes.Kind.RECAP) R.string.skip_recap else R.string.skip_intro)
-        skipButton.apply {
+        // The intro right after the recap: the main button skips both.
+        val intro = if (part.kind == SkipTimes.Kind.RECAP) {
+            skipParts.firstOrNull {
+                it.kind == SkipTimes.Kind.INTRO && it.end < p.duration && it.start >= part.end - 5_000 && it.start - part.end <= 30_000
+            }
+        } else {
+            null
+        }
+        skipTo = intro?.end ?: part.end
+        skipButton.text = getString(
+            when {
+                intro != null -> R.string.skip_recap_intro
+                part.kind == SkipTimes.Kind.RECAP -> R.string.skip_recap
+                else -> R.string.skip_intro
+            },
+        )
+        skipRecapOnly.visibility = if (intro != null) View.VISIBLE else View.GONE
+        skipRow.apply {
             visibility = View.VISIBLE
             alpha = 0f
             animate().alpha(1f).setDuration(250).start()
@@ -1270,19 +1300,20 @@ class PlayerActivity : ComponentActivity() {
         if (isTv && !playerView.isControllerFullyVisible && upNextCard.findFocus() == null) skipButton.requestFocus()
     }
 
-    private fun skipPart() {
+    private fun skipPart(recapOnly: Boolean = false) {
         val p = player ?: return
         val part = skipShown ?: return
-        p.seekTo(part.end.coerceAtMost((p.duration - 1_000).coerceAtLeast(0)))
+        val target = if (recapOnly) part.end else skipTo
+        p.seekTo(target.coerceAtMost((p.duration - 1_000).coerceAtLeast(0)))
         hideSkip()
     }
 
     private fun hideSkip() {
-        if (skipShown == null && skipButton.visibility != View.VISIBLE) return
+        if (skipShown == null && skipRow.visibility != View.VISIBLE) return
         skipShown = null
-        if (skipButton.isFocused && isTv) playerView.requestFocus()
-        skipButton.animate().cancel()
-        skipButton.visibility = View.GONE
+        if (skipRow.findFocus() != null && isTv) playerView.requestFocus()
+        skipRow.animate().cancel()
+        skipRow.visibility = View.GONE
     }
 
     private fun hideUpNext() {

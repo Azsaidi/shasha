@@ -22,6 +22,8 @@ final class PlayerModel: ObservableObject, Identifiable {
     @Published private(set) var upNextRemaining: Double?
     /// The intro or recap you're in, for the "Skip intro" / "Skip recap" button.
     @Published private(set) var skipOffer: SkipTimes.Part?
+    /// Where the intro right after the recap ends: the main button then skips both.
+    @Published private(set) var skipBothTo: Double?
     private var skipParts: [SkipTimes.Part] = []
     @Published private(set) var announce: PlayItem?
     @Published private(set) var sleepMinutes = 0
@@ -345,17 +347,26 @@ final class PlayerModel: ObservableObject, Identifiable {
             // Times past the end belong to a different cut of the episode: not these.
             $0.end < duration && p >= $0.start && p < $0.end - 2
         }
-        if part != skipOffer { skipOffer = part }
+        if part != skipOffer {
+            skipOffer = part
+            skipBothTo = part.flatMap { recap in
+                guard recap.kind == .recap else { return nil }
+                return skipParts.first {
+                    $0.kind == .intro && $0.end < duration && $0.start >= recap.end - 5 && $0.start - recap.end <= 30
+                }?.end
+            }
+        }
     }
 
-    /// The "Skip intro" / "Skip recap" button.
-    func skipPart() {
+    /// The "Skip intro" / "Skip recap" button; `recapOnly` for "Skip recap" beside "Skip recap and intro".
+    func skipPart(recapOnly: Bool = false) {
         guard let part = skipOffer, let engine else { return }
         resumeTarget = 0
-        let target = min(part.end, max(duration - 1, 0))
+        let target = min(recapOnly ? part.end : skipBothTo ?? part.end, max(duration - 1, 0))
         engine.seek(to: target)
         position = target
         skipOffer = nil
+        skipBothTo = nil
     }
 
     func change(_ step: Int) {

@@ -101,6 +101,7 @@
     <string name="show_original">Show original</string>
     <string name="show_translation">Show translation</string>
     <string name="skip_intro">Skip intro</string>
+    <string name="skip_recap_intro">Skip recap and intro</string>
     <string name="skip_recap">Skip recap</string>
     <string name="auto_trailers">Play trailers automatically</string>
     <string name="trailer">Trailer</string>
