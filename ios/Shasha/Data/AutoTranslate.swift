@@ -13,6 +13,10 @@ final class AutoTranslate: ObservableObject {
     @Published var on: Bool = Store.shared.autoTranslate {
         didSet { Store.shared.autoTranslate = on }
     }
+    /// Names too (films, series, channels, people), not only descriptions and genres.
+    @Published var titles: Bool = Store.shared.translateTitles {
+        didSet { Store.shared.translateTitles = titles }
+    }
     /// Goes up when there's something new to translate; the hidden helper view watches it.
     @Published private(set) var asked = 0
 
@@ -64,6 +68,9 @@ final class AutoTranslate: ObservableObject {
         }
         return nil
     }
+
+    /// A name (film, series, episode, channel, person): translated only with "Translate titles" on.
+    func title(_ text: String?) -> String? { titles ? translation(text) : nil }
 
     fileprivate func hasPending(_ target: String) -> Bool { !(pending[target]?.isEmpty ?? true) }
 
@@ -144,7 +151,7 @@ struct AutoText: View {
     init(_ text: String) { self.text = text }
 
     var body: some View {
-        Text(tr.translation(text) ?? text)
+        Text(tr.title(text) ?? text)
     }
 }
 

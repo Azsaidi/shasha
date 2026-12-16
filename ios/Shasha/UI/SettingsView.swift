@@ -140,6 +140,11 @@ struct SettingsView: View {
                         Toggle(isOn: $translator.on) {
                             Text(L("auto_translate"))
                         }
+                        if translator.on {
+                            Toggle(isOn: $translator.titles) {
+                                Text(L("translate_titles"))
+                            }
+                        }
                     }
                 } footer: {
                     Text(L("live_format_hint"))
@@ -168,7 +173,7 @@ struct SettingsView: View {
                 }
 
                 Section(L("language")) {
-                    Picker(L("language"), selection: Binding(get: { l10n.language }, set: { l10n.set($0) })) {
+                    Picker(L("language"), selection: Binding(get: { l10n.language }, set: { switchLanguage($0) })) {
                         Text(L("lang_system")).tag(L10n.system)
                         Text(L("lang_en")).tag(L10n.english)
                         Text(L("lang_ar")).tag(L10n.arabic)
@@ -234,6 +239,19 @@ struct SettingsView: View {
             } message: {
                 Text(removeAccountBody())
             }
+        }
+    }
+
+    /// Closes Settings, changes the language once it has gone, then opens it again. A page that
+    /// stays open across the switch keeps parts of the old direction (mirrored letters going back
+    /// from Arabic to English); one opened afresh is built entirely in the new language.
+    private func switchLanguage(_ value: String) {
+        guard value != l10n.language else { return }
+        let nav = AppNav.shared
+        nav.showSettings = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            L10n.shared.set(value)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { nav.showSettings = true }
         }
     }
 

@@ -73,7 +73,10 @@ struct MovieDetailView: View {
 
     /// In the app's language when it's written in the other one, unless "Show original" was tapped.
     private func shown(_ text: String) -> String { original ? text : tr.translation(text) ?? text }
-    private var translatedAny: Bool { tr.translation(info?.name ?? item.name) != nil || tr.translation(info?.plot) != nil }
+    private func shownName(_ text: String) -> String { original ? text : tr.title(text) ?? text }
+    private var translatedAny: Bool {
+        tr.title(info?.name ?? item.name) != nil || tr.translation(info?.plot) != nil || tr.translation(info?.genre) != nil
+    }
 
     private var entry: WatchEntry? { session.historyEntry(.movie, item.id) }
     private var ext: String? { info?.ext ?? item.ext }
@@ -81,7 +84,7 @@ struct MovieDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                DetailHeader(title: shown(info?.name ?? item.name), image: info?.cover ?? item.icon, facts: facts, trailer: trailer)
+                DetailHeader(title: shownName(info?.name ?? item.name), image: info?.cover ?? item.icon, facts: facts, trailer: trailer)
 
                 VStack(alignment: .leading, spacing: 12) {
                     if let entry, entry.resumable {
@@ -149,10 +152,10 @@ struct MovieDetailView: View {
                     }
                     if translatedAny { TranslatedNote(original: $original) }
                     if let director = info?.director {
-                        Text(L("director", director)).font(.app(.subheadline)).foregroundStyle(.secondary)
+                        Text(L("director", shownName(director))).font(.app(.subheadline)).foregroundStyle(.secondary)
                     }
                     if let cast = info?.cast {
-                        Text(L("cast", cast)).font(.app(.subheadline)).foregroundStyle(.secondary)
+                        Text(L("cast", shownName(cast))).font(.app(.subheadline)).foregroundStyle(.secondary)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -174,7 +177,7 @@ struct MovieDetailView: View {
     private var facts: [String] {
         var out: [String] = []
         if let y = yearLabel(item.year ?? firstYear(in: info?.releaseDate), title: info?.name ?? item.name) { out.append(y) }
-        if let g = info?.genre { out.append(g) }
+        if let g = info?.genre { out.append(shown(g)) }
         if let d = info?.duration { out.append(d) }
         if let r = info?.rating ?? item.rating, let v = Double(r), v > 0 { out.append("★ \(String(format: "%.1f", v))") }
         return out
@@ -243,12 +246,15 @@ struct SeriesDetailView: View {
 
     /// In the app's language when it's written in the other one, unless "Show original" was tapped.
     private func shown(_ text: String) -> String { original ? text : tr.translation(text) ?? text }
-    private var translatedAny: Bool { tr.translation(info?.name ?? item.name) != nil || tr.translation(info?.plot) != nil }
+    private func shownName(_ text: String) -> String { original ? text : tr.title(text) ?? text }
+    private var translatedAny: Bool {
+        tr.title(info?.name ?? item.name) != nil || tr.translation(info?.plot) != nil || tr.translation(info?.genre) != nil
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                DetailHeader(title: shown(info?.name ?? item.name), image: info?.cover ?? item.icon, facts: facts, trailer: trailer)
+                DetailHeader(title: shownName(info?.name ?? item.name), image: info?.cover ?? item.icon, facts: facts, trailer: trailer)
 
                 VStack(alignment: .leading, spacing: 12) {
                     if let info {
@@ -311,7 +317,7 @@ struct SeriesDetailView: View {
         var out: [String] = []
         if let y = yearLabel(item.year ?? firstYear(in: info?.releaseDate), title: info?.name ?? item.name) { out.append(y) }
         if let n = info?.seasonNumbers.count, n > 0 { out.append(LP("seasons", n)) }
-        if let g = info?.genre { out.append(g) }
+        if let g = info?.genre { out.append(shown(g)) }
         if let r = info?.rating ?? item.rating, let v = Double(r), v > 0 { out.append("★ \(String(format: "%.1f", v))") }
         return out
     }
@@ -421,7 +427,7 @@ private struct EpisodeRow: View {
 
     var body: some View {
         let entry = session.historyEntry(.episode, episode.id)
-        let name = tidyEpisodeTitle(episode.title, seriesName: seriesName).map { original ? $0 : tr.translation($0) ?? $0 }
+        let name = tidyEpisodeTitle(episode.title, seriesName: seriesName).map { original ? $0 : tr.title($0) ?? $0 }
         let dl = downloads.find(.episode, episode.id).flatMap { downloads.status[$0.key] }
         HStack(alignment: .top, spacing: 12) {
             ZStack(alignment: .bottom) {

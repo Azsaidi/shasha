@@ -1714,6 +1714,13 @@ private fun SettingsTab(
             checked = AutoTranslate.on.value,
             onChange = { AutoTranslate.set(it) },
         )
+        if (AutoTranslate.on.value) {
+            SettingSwitch(
+                title = stringResource(R.string.translate_titles),
+                checked = AutoTranslate.titles.value,
+                onChange = { AutoTranslate.setTitles(it) },
+            )
+        }
 
         SettingsHeader(stringResource(R.string.tab_downloads))
         SettingSwitch(

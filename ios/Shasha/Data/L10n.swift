@@ -49,10 +49,39 @@ final class L10n: ObservableObject {
 extension View {
     /// The app's language and its direction. Sheets and full-screen pages don't always take them
     /// along from the page under them (Settings came out left-to-right in Arabic).
-    func appLanguage() -> some View {
-        environment(\.layoutDirection, L10n.shared.layoutDirection)
-            .environment(\.locale, L10n.shared.locale)
+    func appLanguage() -> some View { modifier(AppLanguage()) }
+}
+
+private struct AppLanguage: ViewModifier {
+    @ObservedObject private var l10n = L10n.shared
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.layoutDirection, l10n.layoutDirection)
+            .environment(\.locale, l10n.locale)
     }
+}
+
+/// "S1 E2" or "م1 ح2" (saved in whichever language the app had then) in the app's language now.
+func localizedEpisodeCodes(_ text: String) -> String {
+    let pattern = "(?:\\bS\\s*([0-9]+)\\s*E\\s*([0-9]+)\\b|م\\s*([0-9٠-٩]+)\\s*ح\\s*([0-9٠-٩]+))"
+    guard let re = try? NSRegularExpression(pattern: pattern) else { return text }
+    let ns = text as NSString
+    var out = text
+    for m in re.matches(in: text, range: NSRange(location: 0, length: ns.length)).reversed() {
+        func number(_ i: Int) -> Int? {
+            let r = m.range(at: i)
+            guard r.location != NSNotFound else { return nil }
+            var digits = ""
+            for u in ns.substring(with: r).unicodeScalars {
+                if (0x0660...0x0669).contains(u.value) { digits += String(u.value - 0x0660) } else { digits.unicodeScalars.append(u) }
+            }
+            return Int(digits)
+        }
+        guard let s = number(1) ?? number(3), let e = number(2) ?? number(4) else { continue }
+        out = (out as NSString).replacingCharacters(in: m.range, with: L("episode_code", s, e))
+    }
+    return out
 }
 
 /// Localised text for a key.

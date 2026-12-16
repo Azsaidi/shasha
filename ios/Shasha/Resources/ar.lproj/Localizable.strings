@@ -62,6 +62,7 @@
 "server" = "الخادم";
 "username" = "اسم المستخدم";
 "auto_translate" = "ترجمة الأسماء والأوصاف";
+"translate_titles" = "ترجمة العناوين أيضًا";
 "translated" = "مترجم";
 "show_original" = "عرض الأصل";
 "show_translation" = "عرض الترجمة";

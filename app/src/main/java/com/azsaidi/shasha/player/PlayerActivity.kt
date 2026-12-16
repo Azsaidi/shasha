@@ -37,6 +37,7 @@ import android.widget.ProgressBar
 import android.widget.Toast
 import androidx.media3.ui.DefaultTimeBar
 import com.azsaidi.shasha.data.SkipTimes
+import com.azsaidi.shasha.data.localizedEpisodeCodes
 import com.azsaidi.shasha.data.Language
 import kotlin.math.ceil
 import androidx.activity.ComponentActivity
@@ -1238,7 +1239,7 @@ class PlayerActivity : ComponentActivity() {
             upNextShownFor = index
             upNextAtCredits = atCredits
             val next = items[nextIndex]
-            upNextTitle.text = next.title.substringAfter(" · ", next.title) + (next.subtitle?.let { " · $it" } ?: "")
+            upNextTitle.text = localizedEpisodeCodes(next.title, this).substringAfter(" · ") + (next.subtitle?.let { " · $it" } ?: "")
             upNextCancel.text = getString(if (atCredits) R.string.watch_credits else R.string.cancel)
             showImage(upNextImage, next.image)
             if (upNextCard.visibility != View.VISIBLE) {
@@ -1461,7 +1462,7 @@ class PlayerActivity : ComponentActivity() {
             .withEndAction { curtain.visibility = View.GONE }
             .start()
 
-        titleCardText.text = item.title.substringAfter(" · ", item.title) + (item.subtitle?.let { "\n$it" } ?: "")
+        titleCardText.text = localizedEpisodeCodes(item.title, this).substringAfter(" · ") + (item.subtitle?.let { "\n$it" } ?: "")
         titleCard.animate().cancel()
         titleCard.visibility = View.VISIBLE
         titleCard.alpha = 0f
@@ -1696,7 +1697,7 @@ class PlayerActivity : ComponentActivity() {
     private fun onItemStarted(index: Int, seekToSaved: Boolean = true) {
         val item = items.getOrNull(index) ?: return
         loadSkipParts(index, item)
-        titleView.text = item.title
+        titleView.text = localizedEpisodeCodes(item.title, this)
         if (item.isLive) {
             record(item, 0, 0)
             loadEpg(item)

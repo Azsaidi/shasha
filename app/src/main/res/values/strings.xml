@@ -97,6 +97,7 @@
     <string name="rotation_auto">Auto-rotate</string>
     <string name="auto_pip">Picture-in-picture when leaving</string>
     <string name="auto_translate">Translate names and descriptions</string>
+    <string name="translate_titles">Translate titles too</string>
     <string name="translated">Translated</string>
     <string name="show_original">Show original</string>
     <string name="show_translation">Show translation</string>

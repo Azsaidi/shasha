@@ -95,6 +95,7 @@
     <string name="rotation_auto">تدوير تلقائي</string>
     <string name="auto_pip">صورة داخل صورة عند المغادرة</string>
     <string name="auto_translate">ترجمة الأسماء والأوصاف</string>
+    <string name="translate_titles">ترجمة العناوين أيضًا</string>
     <string name="translated">مترجم</string>
     <string name="show_original">عرض الأصل</string>
     <string name="show_translation">عرض الترجمة</string>

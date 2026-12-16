@@ -206,7 +206,7 @@ extension WatchEntry {
         guard let sub = subtitle else { return nil }
         guard kind == .episode else { return sub }
         let parts = sub.components(separatedBy: " · ")
-        let code = parts.first ?? sub
+        let code = localizedEpisodeCodes(parts.first ?? sub)
         let name = tidyEpisodeTitle(parts.dropFirst().joined(separator: " · "), seriesName: seriesName ?? title)
         return [code, name].compactMap { $0 }.joined(separator: " · ")
     }

@@ -62,6 +62,7 @@
 "server" = "Server";
 "username" = "Username";
 "auto_translate" = "Translate names and descriptions";
+"translate_titles" = "Translate titles too";
 "translated" = "Translated";
 "show_original" = "Show original";
 "show_translation" = "Show translation";

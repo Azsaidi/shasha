@@ -186,8 +186,9 @@ fun MovieScreen(id: String, onBack: () -> Unit) {
     val title = item?.name ?: info?.name ?: stringResource(R.string.movie)
     val image = info?.cover ?: item?.icon
     // Name and description in the app's language when they're in the other one.
-    val titleTranslated = translated(title)
+    val titleTranslated = translatedTitle(title)
     val plotTranslated = translated(info?.plot)
+    val genreTranslated = translated(info?.genre)
     var original by rememberSaveable { mutableStateOf(false) }
     val shownTitle = if (original) title else titleTranslated ?: title
 
@@ -221,7 +222,7 @@ fun MovieScreen(id: String, onBack: () -> Unit) {
                     Text(shownTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     MetaText(listOf(yearLabel(info?.releaseDate, title), info?.duration, (info?.rating ?: item?.rating)?.let { "★ $it" }))
                     info?.genre?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(if (original) it else genreTranslated ?: it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (entry?.finished == true) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -255,12 +256,12 @@ fun MovieScreen(id: String, onBack: () -> Unit) {
             )
 
             info?.plot?.let { ExpandableText(if (original) it else plotTranslated ?: it) }
-            if (titleTranslated != null || plotTranslated != null) TranslatedNote(original) { original = !original }
+            if (titleTranslated != null || plotTranslated != null || genreTranslated != null) TranslatedNote(original) { original = !original }
             info?.director?.let {
-                Text(stringResource(R.string.director, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.director, if (original) it else translatedTitle(it) ?: it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             info?.cast?.let {
-                Text(stringResource(R.string.cast, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.cast, if (original) it else translatedTitle(it) ?: it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     } }
@@ -330,8 +331,9 @@ fun SeriesScreen(id: String, onBack: () -> Unit) {
     }
 
     val title = item?.name ?: (state as? Load.Ready<SeriesInfo>)?.value?.name ?: stringResource(R.string.tab_series)
-    val titleTranslated = translated(title)
+    val titleTranslated = translatedTitle(title)
     val plotTranslated = translated((state as? Load.Ready<SeriesInfo>)?.value?.plot)
+    val genreTranslated = translated((state as? Load.Ready<SeriesInfo>)?.value?.genre)
     var original by rememberSaveable { mutableStateOf(false) }
     val shownTitle = if (original) title else titleTranslated ?: title
     val trailer = rememberTrailer((state as? Load.Ready<SeriesInfo>)?.value?.trailer, playFocus)
@@ -368,7 +370,7 @@ fun SeriesScreen(id: String, onBack: () -> Unit) {
                     item {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             if (!wide) TrailerVideo(trailer)
-                            SeriesHeader(item, info, title, shownTitle) {
+                            SeriesHeader(item, info, title, shownTitle, if (original) info.genre else genreTranslated ?: info.genre) {
                                 if (wide) TrailerVideo(trailer, Modifier.padding(start = 16.dp).width(360.dp))
                             }
                             if (action != null) {
@@ -384,7 +386,7 @@ fun SeriesScreen(id: String, onBack: () -> Unit) {
                             val toChips = if (chips) Modifier.focusProperties { down = seasonFocus } else Modifier
                             // The last control before the seasons takes the link to the Season chips
                             // (Down from it goes there), so "Show original" can't be skipped.
-                            val note = titleTranslated != null || plotTranslated != null
+                            val note = titleTranslated != null || plotTranslated != null || genreTranslated != null
                             val last = Modifier.focusRequester(aboveSeasons).then(toChips)
                             FavoriteButton(item, if (plot == null && !note) last else Modifier)
                             plot?.let { ExpandableText(if (original) it else plotTranslated ?: it, if (note) Modifier else last) }
@@ -476,7 +478,7 @@ fun SeriesScreen(id: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun SeriesHeader(item: StreamItem?, info: SeriesInfo, title: String, shownTitle: String, beside: @Composable () -> Unit) {
+private fun SeriesHeader(item: StreamItem?, info: SeriesInfo, title: String, shownTitle: String, genre: String?, beside: @Composable () -> Unit) {
     Row {
         Thumb(
             info.cover ?: item?.icon,
@@ -497,7 +499,7 @@ private fun SeriesHeader(item: StreamItem?, info: SeriesInfo, title: String, sho
                     (info.rating ?: item?.rating)?.let { "★ $it" },
                 )
             )
-            info.genre?.let {
+            genre?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -524,7 +526,7 @@ private fun EpisodeRow(
     ListItem(
         headlineContent = {
             val tidy = tidyEpisodeTitle(episode.title, seriesName)
-            val name = (if (original) tidy else tidy?.let { translated(it) ?: it }) ?: stringResource(R.string.episode_n, episode.number)
+            val name = (if (original) tidy else tidy?.let { translatedTitle(it) ?: it }) ?: stringResource(R.string.episode_n, episode.number)
             Text("${episode.number}. $name", maxLines = 2, overflow = TextOverflow.Ellipsis)
         },
         supportingContent = {

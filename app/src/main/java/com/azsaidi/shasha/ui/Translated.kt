@@ -38,9 +38,13 @@ fun translated(text: String?): String? {
     return result
 }
 
+/** A name (film, series, episode, channel, person): translated only with "Translate titles" on. */
+@Composable
+fun translatedTitle(text: String?): String? = if (AutoTranslate.titles.value) translated(text) else null
+
 /** A name in the app's language: for cards and rows, where there's no room for "Show original". */
 @Composable
-fun autoName(text: String): String = translated(text) ?: text
+fun autoName(text: String): String = translatedTitle(text) ?: text
 
 /** "Translated · Show original", under text that was translated. Tap to switch back and forth. */
 @Composable

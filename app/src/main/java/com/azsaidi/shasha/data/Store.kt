@@ -128,6 +128,11 @@ object Store {
         get() = prefs.getBoolean("auto_translate", true)
         set(value) = prefs.edit().putBoolean("auto_translate", value).apply()
 
+    /** With translating on: also film, series and channel names (off: only descriptions, genres…). */
+    var translateTitles: Boolean
+        get() = prefs.getBoolean("translate_titles", true)
+        set(value) = prefs.edit().putBoolean("translate_titles", value).apply()
+
     /** Look for a new version when the app opens (at most every few hours). */
     var autoCheckUpdates: Boolean
         get() = prefs.getBoolean("auto_check_updates", true)

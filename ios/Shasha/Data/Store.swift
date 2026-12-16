@@ -157,6 +157,12 @@ final class Store {
         set { defaults.set(newValue, forKey: "autoTranslate") }
     }
 
+    /// With translating on: also film, series and channel names (off: only descriptions, genres…).
+    var translateTitles: Bool {
+        get { defaults.object(forKey: "translateTitles") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "translateTitles") }
+    }
+
     /// Start the trailer, without sound, when a film or series page opens.
     var autoTrailers: Bool {
         get { defaults.object(forKey: "autoTrailers") as? Bool ?? true }

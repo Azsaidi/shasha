@@ -426,7 +426,7 @@ private fun ContinueCard(entry: WatchEntry, modifier: Modifier, onClick: () -> U
         } else {
             null
         }
-        val detail = listOfNotNull(entry.displaySubtitle(), remaining).joinToString(" · ")
+        val detail = listOfNotNull(entry.displaySubtitle(androidx.compose.ui.platform.LocalContext.current), remaining).joinToString(" · ")
         Text(
             detail.ifEmpty { " " },
             style = MaterialTheme.typography.labelSmall,

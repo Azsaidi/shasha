@@ -20,6 +20,8 @@ import kotlin.coroutines.resume
 object AutoTranslate {
     /** On/off, from Settings. Kept as state so pages change at once when it's switched. */
     val on = mutableStateOf(true)
+    /** Names too (films, series, channels, people), not only descriptions and genres. */
+    val titles = mutableStateOf(true)
 
     private val cache = LruCache<String, String>(4000)
     private val clients = HashMap<String, Translator>()
@@ -30,6 +32,12 @@ object AutoTranslate {
 
     fun load() {
         on.value = Store.autoTranslate
+        titles.value = Store.translateTitles
+    }
+
+    fun setTitles(value: Boolean) {
+        Store.translateTitles = value
+        titles.value = value
     }
 
     fun set(value: Boolean) {

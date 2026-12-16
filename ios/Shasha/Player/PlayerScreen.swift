@@ -414,7 +414,7 @@ struct PlayerScreen: View {
             .accessibilityLabel(L("close"))
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(model.current?.title ?? "")
+                Text(localizedEpisodeCodes(model.current?.title ?? ""))
                     .font(.app(.headline))
                     .lineLimit(1)
                 if let current = model.current, current.isLive {
@@ -674,7 +674,7 @@ struct PlayerScreen: View {
     }
 
     private func episodeLine(_ item: PlayItem) -> String {
-        let parts = item.title.components(separatedBy: " · ")
+        let parts = localizedEpisodeCodes(item.title).components(separatedBy: " · ")
         let code = parts.count > 1 ? parts.dropFirst().joined(separator: " · ") : item.title
         return code + (item.subtitle.map { " · \($0)" } ?? "")
     }
@@ -874,7 +874,7 @@ struct QueueSheet: View {
                                     .background(Color.white.opacity(0.06))
                                     .clipShape(RoundedRectangle(cornerRadius: 6))
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(item.title).lineLimit(1).foregroundStyle(.primary)
+                                    Text(localizedEpisodeCodes(item.title)).lineLimit(1).foregroundStyle(.primary)
                                     if let s = item.subtitle { Text(s).font(.app(.caption)).foregroundStyle(.secondary).lineLimit(1) }
                                 }
                                 Spacer()
