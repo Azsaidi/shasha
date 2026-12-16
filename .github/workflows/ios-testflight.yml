@@ -24,7 +24,10 @@ concurrency:
 
 jobs:
   testflight:
-    runs-on: macos-26
+    # GitHub's standard Mac (macos-15, the biggest pool): the newest Mac type (macos-26) is often
+    # short, so builds waited or were dropped. macos-15 has Xcode 26.3, enough for Apple's current
+    # rule (iOS 26 SDK). From April 2027 Apple wants Xcode 27: switch to the Mac type that has it.
+    runs-on: macos-15
     timeout-minutes: 60
     env:
       APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
