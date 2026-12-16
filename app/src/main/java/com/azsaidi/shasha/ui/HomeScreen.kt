@@ -1975,6 +1975,22 @@ fun UpdateDialogs() {
                 ) { Text(stringResource(R.string.cancel)) }
             },
         )
+        is Updater.State.Ready -> AlertDialog(
+            onDismissRequest = { Updater.dismiss() },
+            icon = { Icon(Icons.Filled.SystemUpdate, contentDescription = null) },
+            title = { Text(stringResource(R.string.update_ready)) },
+            text = { Text(stringResource(R.string.update_ready_body, state.version)) },
+            confirmButton = {
+                TextButton(onClick = { Updater.install(context, state.file) }, modifier = Modifier.focusRing(ButtonShape)) {
+                    Text(stringResource(R.string.install))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { Updater.dismiss() }, modifier = Modifier.focusRing(ButtonShape)) {
+                    Text(stringResource(R.string.update_later))
+                }
+            },
+        )
         is Updater.State.NeedsPermission -> AlertDialog(
             onDismissRequest = { Updater.dismiss() },
             title = { Text(stringResource(R.string.update_permission_title)) },

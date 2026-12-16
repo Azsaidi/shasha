@@ -44,6 +44,8 @@ object Updater {
         data class Downloading(val release: Release, val fraction: Float?) : State
         /** Android wants the "install unknown apps" permission for Shasha first. */
         data class NeedsPermission(val file: File) : State
+        /** A downloaded update that Android (before 12) can't install without a question: ours first, with "Later". */
+        data class Ready(val version: String, val file: File) : State
         data class Failed(val message: String) : State
     }
 
@@ -76,6 +78,7 @@ object Updater {
 
     /** A downloaded update waiting to be installed. */
     private var pending: File? = null
+    private var pendingVersion: String = ""
     /** Android wants the user to confirm the pending update: ask at the next calm moment. */
     private var askToInstall = false
 
@@ -91,7 +94,9 @@ object Updater {
         val file = pending
         if (file != null && askToInstall && file.exists() && Store.autoInstallUpdates) {
             askToInstall = false
-            install(context, file)
+            // Not Android's own install box straight away: it covered the app as it opened from the
+            // TV home screen. Our question, where "Later" goes on into the app.
+            if (state is State.Idle || state is State.UpToDate || state is State.Failed) state = State.Ready(pendingVersion, file)
             return
         }
         if (!Store.autoCheckUpdates) {
@@ -145,6 +150,7 @@ object Updater {
             return
         }
         pending = file
+        pendingVersion = release.version
         Log.i(TAG, "downloaded ${release.version}; installs when the app is left${if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) " (asks next time it opens)" else ""}")
         if (!inForeground) onBackground(context) else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) askToInstall = true
     }

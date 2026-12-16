@@ -426,4 +426,6 @@
     <string name="hide_hint">To hide something from Home, press and hold it.</string>
     <string name="cast_title">Cast</string>
     <string name="director_role">Director</string>
+    <string name="update_ready">Update ready</string>
+    <string name="update_ready_body">Version %1$s has downloaded. Install it now?</string>
 </resources>

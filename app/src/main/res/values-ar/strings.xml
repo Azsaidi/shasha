@@ -427,4 +427,6 @@
     <string name="hide_hint">لإخفاء شيء من الرئيسية، اضغط عليه مطولاً.</string>
     <string name="cast_title">طاقم العمل</string>
     <string name="director_role">المخرج</string>
+    <string name="update_ready">التحديث جاهز</string>
+    <string name="update_ready_body">تم تنزيل الإصدار %1$s. تثبيته الآن؟</string>
 </resources>
