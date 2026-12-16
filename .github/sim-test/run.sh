@@ -4,14 +4,14 @@
 set -u
 OUT=/tmp/simtest
 BUNDLE=com.azsaidi.shasha
-URL=http://127.0.0.1:8765/test.mkv
 mkdir -p "$OUT"
 
-# name start seconds
-SCENARIOS="resume:300:25 pauseplay:300:30 seekbar:300:25 skip:300:25 zero:0:20 pauseearly:300:25 skipearly:300:25"
+# name:start:seconds[:port]  (port 8766 = a server without byte ranges: VLC can't seek)
+SCENARIOS="${SCENARIOS:-resume:300:25 pauseplay:300:30 seekbar:300:25 skip:300:25 zero:0:20 pauseearly:300:25 skipearly:300:25 norange:300:25:8766}"
 
 for entry in $SCENARIOS; do
-  IFS=: read -r name start secs <<< "$entry"
+  IFS=: read -r name start secs port <<< "$entry"
+  URL="http://127.0.0.1:${port:-8765}/test.mkv"
   echo "::group::scenario $name (start $start s)"
   xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null || true
   sleep 1

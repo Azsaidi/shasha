@@ -43,9 +43,13 @@ jobs:
             -c:v libx264 -preset veryfast -g 50 -pix_fmt yuv420p -c:a aac -b:a 96k \
             /tmp/media/test.mkv
           ls -la /tmp/media
-          (cd /tmp/media && nohup python3 -m http.server 8765 > /tmp/http.log 2>&1 &)
+          mkdir -p /tmp/simtest
+          # 8765 with byte ranges (VLC can seek, as with IPTV servers); 8766 without (can't seek).
+          nohup python3 .github/sim-test/serve.py /tmp/media 8765 > /tmp/simtest/http-8765.log 2>&1 &
+          nohup python3 .github/sim-test/serve.py /tmp/media 8766 --no-range > /tmp/simtest/http-8766.log 2>&1 &
           sleep 2
-          curl -sI http://127.0.0.1:8765/test.mkv | head -3
+          curl -s -D - -o /dev/null -H "Range: bytes=100-199" http://127.0.0.1:8765/test.mkv
+          curl -s -D - -o /dev/null http://127.0.0.1:8766/test.mkv
 
       - name: Generate project and install VLC (CocoaPods)
         run: |

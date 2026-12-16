@@ -9,7 +9,7 @@ import os
 import sys
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/simtest"
-SCENARIOS = ["resume", "pauseplay", "seekbar", "skip", "zero", "pauseearly", "skipearly"]
+SCENARIOS = ["resume", "pauseplay", "seekbar", "skip", "zero", "pauseearly", "skipearly", "norange"]
 summary = []
 failed = False
 
