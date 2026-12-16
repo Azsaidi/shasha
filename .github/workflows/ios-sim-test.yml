@@ -10,6 +10,10 @@ on:
     branches: [ios-sim-test]
     paths: ["ios/**", ".github/workflows/ios-sim-test.yml", ".github/sim-test/**"]
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "Mac type (macos-15-intel or macos-15)"
+        default: macos-15-intel
 
 concurrency:
   group: ios-sim-test-${{ github.ref }}
@@ -17,7 +21,9 @@ concurrency:
 
 jobs:
   simulator:
-    runs-on: macos-15
+    # Intel Macs by default: the arm64 pool (macos-15) is often full and drops waiting jobs
+    # after 15 minutes. The simulator test needs no particular Mac type.
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
