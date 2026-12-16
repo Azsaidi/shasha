@@ -23,8 +23,6 @@ final class PlayerModel: ObservableObject, Identifiable {
     /// The intro or recap you're in, for the "Skip intro" / "Skip recap" button.
     @Published private(set) var skipOffer: SkipTimes.Part?
     private var skipParts: [SkipTimes.Part] = []
-    /// A run of forward jumps (the time bar, or ±10 again and again) while watching an episode.
-    private var seekRun: (from: Double, to: Double, at: Date)?
     @Published private(set) var announce: PlayItem?
     @Published private(set) var sleepMinutes = 0
     @Published var gravity: VideoGravity = .fit { didSet { engine?.gravity = gravity } }
@@ -291,14 +289,12 @@ final class PlayerModel: ObservableObject, Identifiable {
         guard let engine, duration > 0 else { return }
         resumeTarget = 0
         let target = min(max(engine.position + seconds, 0), duration - 1)
-        seeked(from: engine.position, to: target)
         engine.seek(to: target)
         position = target
         if reveal || controlsVisible { showControls() }
     }
 
     func seek(to seconds: Double) {
-        seeked(from: engine?.position ?? position, to: seconds)
         resumeTarget = 0
         engine?.seek(to: seconds)
         position = seconds
@@ -307,15 +303,12 @@ final class PlayerModel: ObservableObject, Identifiable {
 
     // MARK: Skip intro / recap
 
-    /// Where this film's or episode's intro and recap are: learned from you, then TheIntroDB for films.
+    /// Where this film's or episode's intro and recap are, from TheIntroDB.
     private func loadSkipParts(_ item: PlayItem, _ i: Int) {
         skipParts = []
         skipOffer = nil
-        seekRun = nil
         guard !item.isLive else { return }
         if item.kind == .episode, item.seriesId != nil {
-            if let learned = SkipTimes.learned(skipKey(item)) { skipParts = [learned] }
-            // The real times, when TheIntroDB knows the show, take over from the learned guess.
             let name = item.seriesName ?? item.title.components(separatedBy: " · ").first ?? item.title
             if let numbers = episodeNumbers(item) {
                 Task {
@@ -346,33 +339,11 @@ final class PlayerModel: ObservableObject, Identifiable {
         return n.count >= 2 ? (n[0], n[1]) : nil
     }
 
-    private func skipKey(_ item: PlayItem) -> String { "\(item.accountId):\(item.seriesId ?? "")" }
-
-    /// You moved the position yourself: jumping well past the start of an episode teaches where its intro ends.
-    private func seeked(from: Double, to: Double) {
-        let now = Date()
-        if let run = seekRun, now.timeIntervalSince(run.at) < 4, abs(from - run.to) < 5 {
-            seekRun = (run.from, to, now)
-        } else if to > from {
-            seekRun = (from, to, now)
-        } else {
-            seekRun = nil
-        }
-    }
-
     private func updateSkip() {
-        // A run of jumps that has settled: remember it for the series.
-        if let run = seekRun, Date().timeIntervalSince(run.at) > 4 {
-            seekRun = nil
-            if let item = current, item.kind == .episode, item.seriesId != nil {
-                SkipTimes.learn(skipKey(item), from: run.from, to: run.to)
-            }
-        }
         let p = position
-        // A learned intro is only roughly where it was in the other episode: offered a little early.
         let part = pipActive || duration <= 0 ? nil : skipParts.first {
             // Times past the end belong to a different cut of the episode: not these.
-            $0.end < duration && p >= ($0.learned ? $0.start - 10 : $0.start) && p < $0.end - 2
+            $0.end < duration && p >= $0.start && p < $0.end - 2
         }
         if part != skipOffer { skipOffer = part }
     }
@@ -385,7 +356,6 @@ final class PlayerModel: ObservableObject, Identifiable {
         engine.seek(to: target)
         position = target
         skipOffer = nil
-        seekRun = nil
     }
 
     func change(_ step: Int) {

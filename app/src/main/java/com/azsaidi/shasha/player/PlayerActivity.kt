@@ -131,12 +131,13 @@ class PlayerActivity : ComponentActivity() {
     private var skipParts: List<SkipTimes.Part> = emptyList()
     private var skipPartsFor = -1
     private var skipShown: SkipTimes.Part? = null
-    private var itemStartedAt = 0L
-    private var ownSeekAt = 0L
-    // A run of forward jumps (the time bar, or ±10 pressed again and again) while watching an episode.
-    private var seekRunFrom = -1L
-    private var seekRunTo = -1L
-    private var seekRunAt = 0L
+    // Listening for a series' theme (see ThemeMatch).
+    private var soundTap: SoundTap? = null
+    private val themeMatch by lazy {
+        ThemeMatch(java.io.File(filesDir, "themes")) { episodeKey, start, end -> runOnUiThread { themeFound(episodeKey, start, end) } }
+    }
+    private var listeningTo: String? = null
+    private val heldSound = ArrayList<SoundTap.Chunk>()
     private var timeBar: DefaultTimeBar? = null
     private var upNextShownFor = -1
     private var upNextCancelledFor = -1
@@ -254,10 +255,6 @@ class PlayerActivity : ComponentActivity() {
         override fun onPlayerError(error: PlaybackException) {
             handleError(error)
         }
-
-        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
-            if (reason == Player.DISCONTINUITY_REASON_SEEK) seeked(oldPosition, newPosition)
-        }
     }
 
     private val pipReceiver = object : BroadcastReceiver() {
@@ -327,6 +324,7 @@ class PlayerActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         handler.removeCallbacksAndMessages(null)
+        themeMatch.close()
         if (receiverRegistered) runCatching { unregisterReceiver(pipReceiver) }
     }
 
@@ -1171,17 +1169,19 @@ class PlayerActivity : ComponentActivity() {
         upNextProgress.progress = (1000 * (1 - remaining.toFloat() / UP_NEXT_MS)).toInt().coerceIn(0, 1000)
     }
 
-    /** Where this film's or episode's intro and recap are: learned from you, then TheIntroDB for films. */
+    /**
+     * Where this film's or episode's intro and recap are: from TheIntroDB, or for a series it doesn't
+     * know, heard as the episode plays (its theme, found by comparing earlier episodes).
+     */
     private fun loadSkipParts(index: Int, item: PlayItem) {
         skipParts = emptyList()
         skipPartsFor = index
-        seekRunFrom = -1
-        itemStartedAt = SystemClock.elapsedRealtime()
         hideSkip()
         if (item.isLive) return
+        val listen = item.kind == WatchKind.EPISODE && item.seriesId != null
+        listeningTo = if (listen) item.key else null
+        themeMatch.start(if (listen) skipKey(item) else null, if (listen) item.key else null)
         if (item.kind == WatchKind.EPISODE && item.seriesId != null) {
-            SkipTimes.learned(skipKey(item))?.let { skipParts = listOf(it) }
-            // The real times, when TheIntroDB knows the show, take over from the learned guess.
             val name = item.seriesName ?: item.title.substringBefore(" · ")
             val numbers = episodeNumbers(item)
             if (numbers != null) lifecycleScope.launch {
@@ -1210,47 +1210,49 @@ class PlayerActivity : ComponentActivity() {
 
     private fun skipKey(item: PlayItem) = "${item.accountId}:${item.seriesId}"
 
-    /** You moved the position yourself: jumping well past the start of an episode teaches where its intro ends. */
-    private fun seeked(old: Player.PositionInfo, new: Player.PositionInfo) {
-        val now = SystemClock.elapsedRealtime()
-        // Our own seeks (Skip, resuming where you left off) teach nothing.
-        if (now - ownSeekAt < 1_500 || now - itemStartedAt < 5_000 || old.mediaItemIndex != new.mediaItemIndex) {
-            seekRunFrom = -1
+    /** Passes the episode's sound on to [themeMatch]: sound of the next episode, decoded early, waits until it plays. */
+    private fun drainSound() {
+        val tap = soundTap ?: return
+        heldSound.addAll(tap.drain())
+        val key = listeningTo
+        val p = player
+        if (key == null || p == null) {
+            heldSound.clear()
             return
         }
-        val from = old.positionMs
-        val to = new.positionMs
-        if (seekRunFrom >= 0 && now - seekRunAt < 4_000 && kotlin.math.abs(from - seekRunTo) < 5_000) {
-            seekRunTo = to
-        } else if (to > from) {
-            seekRunFrom = from
-            seekRunTo = to
-        } else {
-            seekRunFrom = -1
-            return
+        val position = p.currentPosition
+        val now = System.currentTimeMillis()
+        val it = heldSound.iterator()
+        while (it.hasNext()) {
+            val chunk = it.next()
+            if (kotlin.math.abs(chunk.mediaMs - position) < 10_000) {
+                themeMatch.feed(key, chunk)
+                it.remove()
+            } else if (now - chunk.arrivedAt > 30_000) {
+                it.remove()
+            }
         }
-        seekRunAt = now
+    }
+
+    /** The series' theme was heard in this episode: that's the intro, unless TheIntroDB gave times. */
+    private fun themeFound(episodeKey: String, start: Long, end: Long) {
+        val item = currentItem() ?: return
+        if (item.key != episodeKey || skipPartsFor != player?.currentMediaItemIndex) return
+        if (skipParts.isNotEmpty()) return
+        skipParts = listOf(SkipTimes.Part(SkipTimes.Kind.INTRO, start, end))
     }
 
     private fun updateSkip() {
+        drainSound()
         val p = player ?: return
-        // A run of jumps that has settled: remember it for the series.
-        if (seekRunFrom >= 0 && SystemClock.elapsedRealtime() - seekRunAt > 4_000) {
-            val item = currentItem()
-            if (item?.kind == WatchKind.EPISODE && item.seriesId != null) {
-                SkipTimes.learn(skipKey(item), seekRunFrom, seekRunTo)
-            }
-            seekRunFrom = -1
-        }
         if (inPip || skipPartsFor != p.currentMediaItemIndex || p.duration == C.TIME_UNSET) {
             hideSkip()
             return
         }
         val position = p.currentPosition
-        // A learned intro is only roughly where it was in the other episode: offered a little early.
         val part = skipParts.firstOrNull {
             // Times past the end belong to a different cut of the episode: not these.
-            it.end < p.duration && position >= (if (it.learned) it.start - 10_000 else it.start) && position < it.end - 2_000
+            it.end < p.duration && position >= it.start && position < it.end - 2_000
         }
         if (part == null) {
             hideSkip()
@@ -1271,7 +1273,6 @@ class PlayerActivity : ComponentActivity() {
     private fun skipPart() {
         val p = player ?: return
         val part = skipShown ?: return
-        ownSeekAt = SystemClock.elapsedRealtime()
         p.seekTo(part.end.coerceAtMost((p.duration - 1_000).coerceAtLeast(0)))
         hideSkip()
     }
@@ -1461,10 +1462,12 @@ class PlayerActivity : ComponentActivity() {
                 enableFloatOutput: Boolean,
                 enableAudioTrackPlaybackParams: Boolean,
             ): androidx.media3.exoplayer.audio.AudioSink =
-                androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
-                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioProcessors(arrayOf(clarityProcessor))
-                    .build()
+                SoundTap(
+                    androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                        .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                        .setAudioProcessors(arrayOf(clarityProcessor))
+                        .build(),
+                ).also { soundTap = it }
         }.setEnableDecoderFallback(true)
         val exo = ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(mediaSourceFactory)

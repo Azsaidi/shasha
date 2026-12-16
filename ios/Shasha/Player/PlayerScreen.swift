@@ -205,7 +205,15 @@ struct PlayerScreen: View {
                 Button {
                     model.skipPart()
                 } label: {
-                    Text(L(part.kind == .recap ? "skip_recap" : "skip_intro")).pill()
+                    HStack(spacing: 5) {
+                        Text(L(part.kind == .recap ? "skip_recap" : "skip_intro"))
+                        Image(systemName: "forward.end.fill").font(.system(size: 11))
+                    }
+                    .font(.app(.subheadline, .semibold))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.7), radius: 4)
+                    .padding(10)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle())
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)

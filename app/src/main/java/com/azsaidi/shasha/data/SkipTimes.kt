@@ -9,14 +9,14 @@ import java.net.URLEncoder
 
 /**
  * Where intros and recaps are, for the "Skip intro" / "Skip recap" button.
- * Two sources: TheIntroDB (a free shared database, looked up by the film's or show's TMDB number),
- * and what this app learns from you: skip past the intro once in a series and later episodes offer it.
+ * From TheIntroDB, a free shared database; for series it doesn't know, the player listens for the
+ * series' theme (see ThemeMatch).
  */
 object SkipTimes {
     enum class Kind { INTRO, RECAP }
 
-    /** One part to skip, in milliseconds. [learned] ones are a guess, so they're offered a little early. */
-    data class Part(val kind: Kind, val start: Long, val end: Long, val learned: Boolean = false)
+    /** One part to skip, in milliseconds. */
+    data class Part(val kind: Kind, val start: Long, val end: Long)
 
     private val looked = HashMap<String, List<Part>>()
 
@@ -114,22 +114,5 @@ object SkipTimes {
             }
         }
         return out.sortedBy { it.start }
-    }
-
-    /** The intro this app saw you skip in another episode of the series, if any. */
-    fun learned(seriesKey: String): Part? {
-        val saved = Store.skipLearned(seriesKey) ?: return null
-        val (start, end) = saved.split(':').mapNotNull { it.toLongOrNull() }.takeIf { it.size == 2 } ?: return null
-        return Part(Kind.INTRO, start, end, learned = true)
-    }
-
-    /**
-     * You jumped forward from [from] to [to] in an episode: if it looks like skipping the intro
-     * (near the start, 20 s to 4 min long), remember it for the rest of the series.
-     */
-    fun learn(seriesKey: String, from: Long, to: Long) {
-        val length = to - from
-        if (from > 12 * 60_000L || length < 20_000L || length > 4 * 60_000L) return
-        Store.setSkipLearned(seriesKey, "$from:$to")
     }
 }

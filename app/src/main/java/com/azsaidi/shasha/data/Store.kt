@@ -119,10 +119,6 @@ object Store {
         get() = prefs.getBoolean("auto_trailers", true)
         set(value) = prefs.edit().putBoolean("auto_trailers", value).apply()
 
-    /** Where the intro ends in a series ("start:end" in ms), learned from you skipping it. */
-    fun skipLearned(seriesKey: String): String? = prefs.getString("skip:$seriesKey", null)
-    fun setSkipLearned(seriesKey: String, value: String) = prefs.edit().putString("skip:$seriesKey", value).apply()
-
     /** A series' number for TheIntroDB ("tvdb_id=…"), "" when TVmaze doesn't know it, null when not asked yet. */
     fun showId(name: String): String? = prefs.getString("show:${name.lowercase()}", null)
     fun setShowId(name: String, value: String) = prefs.edit().putString("show:${name.lowercase()}", value).apply()

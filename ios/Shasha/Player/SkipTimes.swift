@@ -1,17 +1,15 @@
 import Foundation
 
 /// Where intros and recaps are, for the "Skip intro" / "Skip recap" button.
-/// Two sources: TheIntroDB (a free shared database, looked up by the film's TMDB number), and what
-/// this app learns from you: skip past the intro once in a series and later episodes offer it.
+/// From TheIntroDB, a free shared database: films by their TMDB number, series found through TVmaze.
 enum SkipTimes {
     enum Kind { case intro, recap }
 
-    /// One part to skip, in seconds. `learned` ones are a guess, so they're offered a little early.
+    /// One part to skip, in seconds.
     struct Part: Equatable {
         let kind: Kind
         let start: Double
         let end: Double
-        var learned = false
     }
 
     @MainActor private static var looked: [String: [Part]] = [:]
@@ -98,21 +96,5 @@ enum SkipTimes {
         parts.sort { $0.start < $1.start }
         looked[query] = parts
         return parts
-    }
-
-    /// The intro this app saw you skip in another episode of the series, if any.
-    static func learned(_ seriesKey: String) -> Part? {
-        guard let saved = UserDefaults.standard.string(forKey: "skip:" + seriesKey) else { return nil }
-        let v = saved.split(separator: ":").compactMap { Double($0) }
-        guard v.count == 2 else { return nil }
-        return Part(kind: .intro, start: v[0], end: v[1], learned: true)
-    }
-
-    /// You jumped forward from `from` to `to` in an episode: if it looks like skipping the intro
-    /// (near the start, 20 s to 4 min long), remember it for the rest of the series.
-    static func learn(_ seriesKey: String, from: Double, to: Double) {
-        let length = to - from
-        guard from <= 12 * 60, length >= 20, length <= 4 * 60 else { return }
-        UserDefaults.standard.set("\(from):\(to)", forKey: "skip:" + seriesKey)
     }
 }
