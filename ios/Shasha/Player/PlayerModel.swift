@@ -313,8 +313,16 @@ final class PlayerModel: ObservableObject, Identifiable {
         skipOffer = nil
         seekRun = nil
         guard !item.isLive else { return }
-        if item.kind == .episode, item.seriesId != nil, let learned = SkipTimes.learned(skipKey(item)) {
-            skipParts = [learned]
+        if item.kind == .episode, item.seriesId != nil {
+            if let learned = SkipTimes.learned(skipKey(item)) { skipParts = [learned] }
+            // The real times, when TheIntroDB knows the show, take over from the learned guess.
+            let name = item.seriesName ?? item.title.components(separatedBy: " · ").first ?? item.title
+            if let numbers = episodeNumbers(item) {
+                Task {
+                    let found = await SkipTimes.lookUpEpisode(seriesName: name, season: numbers.0, episode: numbers.1)
+                    if !found.isEmpty, index == i, current?.streamId == item.streamId { skipParts = found }
+                }
+            }
         }
         guard item.kind == .movie, let api = Session.shared.api else { return }
         Task {
@@ -322,6 +330,20 @@ final class PlayerModel: ObservableObject, Identifiable {
             let found = await SkipTimes.lookUp(tmdbId: tmdb)
             if !found.isEmpty, index == i, current?.streamId == item.streamId { skipParts = found }
         }
+    }
+
+    /// Season and episode: from the item, or read back from its "S1 E2" title (Continue watching, downloads).
+    private func episodeNumbers(_ item: PlayItem) -> (Int, Int)? {
+        if let s = item.season, let e = item.episode { return (s, e) }
+        let code = item.title.components(separatedBy: " · ").dropFirst().last ?? item.subtitle ?? ""
+        var digits = ""
+        for c in code.unicodeScalars {
+            if (0x0660...0x0669).contains(c.value) { digits.append(String(c.value - 0x0660)) }
+            else if CharacterSet.decimalDigits.contains(c) && c.isASCII { digits.unicodeScalars.append(c) }
+            else { digits.append(" ") }
+        }
+        let n = digits.split(separator: " ").compactMap { Int($0) }
+        return n.count >= 2 ? (n[0], n[1]) : nil
     }
 
     private func skipKey(_ item: PlayItem) -> String { "\(item.accountId):\(item.seriesId ?? "")" }
@@ -348,7 +370,10 @@ final class PlayerModel: ObservableObject, Identifiable {
         }
         let p = position
         // A learned intro is only roughly where it was in the other episode: offered a little early.
-        let part = pipActive || duration <= 0 ? nil : skipParts.first { p >= ($0.learned ? $0.start - 10 : $0.start) && p < $0.end - 2 }
+        let part = pipActive || duration <= 0 ? nil : skipParts.first {
+            // Times past the end belong to a different cut of the episode: not these.
+            $0.end < duration && p >= ($0.learned ? $0.start - 10 : $0.start) && p < $0.end - 2
+        }
         if part != skipOffer { skipOffer = part }
     }
 

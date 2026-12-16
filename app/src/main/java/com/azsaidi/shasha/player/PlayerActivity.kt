@@ -1181,6 +1181,13 @@ class PlayerActivity : ComponentActivity() {
         if (item.isLive) return
         if (item.kind == WatchKind.EPISODE && item.seriesId != null) {
             SkipTimes.learned(skipKey(item))?.let { skipParts = listOf(it) }
+            // The real times, when TheIntroDB knows the show, take over from the learned guess.
+            val name = item.seriesName ?: item.title.substringBefore(" · ")
+            val numbers = episodeNumbers(item)
+            if (numbers != null) lifecycleScope.launch {
+                val found = SkipTimes.lookUpEpisode(name, numbers.first, numbers.second)
+                if (found.isNotEmpty() && skipPartsFor == index) skipParts = found
+            }
         }
         if (item.kind == WatchKind.MOVIE) {
             val api = Session.api ?: return
@@ -1190,6 +1197,15 @@ class PlayerActivity : ComponentActivity() {
                 if (found.isNotEmpty() && skipPartsFor == index) skipParts = found
             }
         }
+    }
+
+    /** Season and episode: from the item, or read back from its "S1 E2" title (Continue watching, downloads). */
+    private fun episodeNumbers(item: PlayItem): Pair<Int, Int>? {
+        if (item.season != null && item.episode != null) return item.season to item.episode
+        val code = item.title.substringAfterLast(" · ", "").ifEmpty { item.subtitle.orEmpty() }
+            .map { if (it in '\u0660'..'\u0669') '0' + (it - '\u0660') else it }.joinToString("")
+        val n = Regex("\\d+").findAll(code).map { it.value.toInt() }.toList()
+        return if (n.size >= 2) n[0] to n[1] else null
     }
 
     private fun skipKey(item: PlayItem) = "${item.accountId}:${item.seriesId}"
@@ -1232,7 +1248,10 @@ class PlayerActivity : ComponentActivity() {
         }
         val position = p.currentPosition
         // A learned intro is only roughly where it was in the other episode: offered a little early.
-        val part = skipParts.firstOrNull { position >= (if (it.learned) it.start - 10_000 else it.start) && position < it.end - 2_000 }
+        val part = skipParts.firstOrNull {
+            // Times past the end belong to a different cut of the episode: not these.
+            it.end < p.duration && position >= (if (it.learned) it.start - 10_000 else it.start) && position < it.end - 2_000
+        }
         if (part == null) {
             hideSkip()
             return

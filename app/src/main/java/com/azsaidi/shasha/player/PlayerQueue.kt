@@ -29,6 +29,8 @@ data class PlayItem(
     val extension: String? = null,
     val seriesId: String? = null,
     val seriesName: String? = null,
+    val season: Int? = null,
+    val episode: Int? = null,
 ) {
     val isLive: Boolean get() = kind == WatchKind.LIVE
     val key: String get() = WatchEntry.keyOf(kind, streamId)
@@ -199,6 +201,8 @@ object Playback {
             extension = ep.extension,
             seriesId = seriesId,
             seriesName = seriesName,
+            season = ep.season,
+            episode = ep.number,
         )
     }
 

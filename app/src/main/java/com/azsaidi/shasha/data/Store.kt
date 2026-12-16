@@ -123,6 +123,10 @@ object Store {
     fun skipLearned(seriesKey: String): String? = prefs.getString("skip:$seriesKey", null)
     fun setSkipLearned(seriesKey: String, value: String) = prefs.edit().putString("skip:$seriesKey", value).apply()
 
+    /** A series' number for TheIntroDB ("tvdb_id=…"), "" when TVmaze doesn't know it, null when not asked yet. */
+    fun showId(name: String): String? = prefs.getString("show:${name.lowercase()}", null)
+    fun setShowId(name: String, value: String) = prefs.edit().putString("show:${name.lowercase()}", value).apply()
+
     /** Show names and descriptions in the app's language when they're written in the other one. */
     var autoTranslate: Boolean
         get() = prefs.getBoolean("auto_translate", true)

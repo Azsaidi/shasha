@@ -12,6 +12,8 @@ struct PlayItem: Identifiable, Hashable {
     var ext: String? = nil
     var seriesId: String? = nil
     var seriesName: String? = nil
+    var season: Int? = nil
+    var episode: Int? = nil
 
     var isLive: Bool { kind == .live }
     var key: String { WatchEntry.key(kind, streamId) }
@@ -215,7 +217,8 @@ enum Playback {
             title: "\(seriesName) · \(L("episode_code", ep.season, ep.number))",
             url: url, kind: .episode, streamId: ep.id, accountId: acc.id,
             subtitle: tidyEpisodeTitle(ep.title, seriesName: seriesName),
-            image: ep.image ?? cover, ext: ep.ext, seriesId: seriesId, seriesName: seriesName
+            image: ep.image ?? cover, ext: ep.ext, seriesId: seriesId, seriesName: seriesName,
+            season: ep.season, episode: ep.number
         )
     }
 

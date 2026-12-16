@@ -5,6 +5,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 
 /**
  * Where intros and recaps are, for the "Skip intro" / "Skip recap" button.
@@ -19,14 +20,70 @@ object SkipTimes {
 
     private val looked = HashMap<String, List<Part>>()
 
-    /** From TheIntroDB: a film (no season) or one episode. Empty when it doesn't know it. */
-    suspend fun lookUp(tmdbId: String, season: Int? = null, episode: Int? = null): List<Part> {
-        val key = "$tmdbId/$season/$episode"
-        synchronized(looked) { looked[key] }?.let { return it }
+    /** From TheIntroDB: a film by its TMDB number. Empty when it doesn't know it. */
+    suspend fun lookUp(tmdbId: String): List<Part> =
+        tmdbId.toLongOrNull()?.let { ask("tmdb_id=$it") } ?: emptyList()
+
+    /**
+     * From TheIntroDB: one episode of a series, found by the series' name. The provider gives no
+     * number for a series, so TVmaze (a free show database) turns the name into TheTVDB's number,
+     * which TheIntroDB goes by.
+     */
+    suspend fun lookUpEpisode(seriesName: String, season: Int, episode: Int): List<Part> {
+        val show = showId(seriesName) ?: return emptyList()
+        return ask("$show&season=$season&episode=$episode")
+    }
+
+    /** "tvdb_id=…" or "imdb_id=…" for a series name, or null. Remembered, also when there's none. */
+    private suspend fun showId(seriesName: String): String? {
+        val name = cleanName(seriesName)
+        if (name.length < 2) return null
+        Store.showId(name)?.let { return it.ifEmpty { null } }
+        val found = withContext(Dispatchers.IO) {
+            runCatching {
+                val conn = (URL("https://api.tvmaze.com/singlesearch/shows?q=" + URLEncoder.encode(name, "UTF-8")).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8_000
+                    readTimeout = 8_000
+                }
+                try {
+                    when (conn.responseCode) {
+                        200 -> {
+                            val ext = JSONObject(conn.inputStream.bufferedReader().readText()).optJSONObject("externals")
+                            val tvdb = ext?.optLong("thetvdb", 0L) ?: 0L
+                            val imdb = ext?.optString("imdb").orEmpty()
+                            when {
+                                tvdb > 0 -> "tvdb_id=$tvdb"
+                                imdb.matches(Regex("tt\\d{7,8}")) -> "imdb_id=$imdb"
+                                else -> ""
+                            }
+                        }
+                        404 -> ""
+                        else -> null
+                    }
+                } finally {
+                    conn.disconnect()
+                }
+            }.getOrNull()
+        } ?: return null // No network: ask again next time.
+        Store.setShowId(name, found)
+        return found.ifEmpty { null }
+    }
+
+    /** The name as TVmaze would know it: without "EN - ", "[4K]", "(2008)" and the like. */
+    fun cleanName(name: String): String = name
+        .replace(Regex("[\\[(（][^\\])）]*[\\])）]"), " ")
+        .replace(Regex("^\\s*\\|?\\s*[A-Za-z]{2,3}\\s*[|:-]\\s+"), " ")
+        .replace(Regex("\\b(4K|UHD|FHD|HD|SD|HEVC|H\\.?265|MULTI|VOSTFR)\\b", RegexOption.IGNORE_CASE), " ")
+        .replace(Regex("\\b(19|20)\\d{2}\\s*$"), " ")
+        .replace(Regex("[|_]+"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim(' ', '-', ':', '.')
+
+    private suspend fun ask(query: String): List<Part> {
+        synchronized(looked) { looked[query] }?.let { return it }
         val parts = withContext(Dispatchers.IO) {
             runCatching {
-                var url = "https://api.theintrodb.org/v4/media?tmdb_id=${tmdbId.toLong()}"
-                if (season != null && episode != null) url += "&season=$season&episode=$episode"
+                val url = "https://api.theintrodb.org/v4/media?$query"
                 val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 8_000
                     readTimeout = 8_000
@@ -39,7 +96,7 @@ object SkipTimes {
                 }
             }.getOrNull()
         } ?: return emptyList() // No network: ask again next time.
-        synchronized(looked) { looked[key] = parts }
+        synchronized(looked) { looked[query] = parts }
         return parts
     }
 
