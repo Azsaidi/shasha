@@ -117,6 +117,7 @@ struct MultiViewScreen: View {
                 multi.add(item)
                 model.poke()
             }
+            .appLanguage()
         }
     }
 

@@ -156,7 +156,7 @@ struct PosterCard: View {
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 10))
-            Text(title)
+            AutoText(title)
                 .font(.app(.caption, .semibold))
                 .lineLimit(2, reservesSpace: true)
                 .foregroundStyle(.white)
@@ -218,7 +218,7 @@ struct WideCard: View {
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 10))
-            Text(title)
+            AutoText(title)
                 .font(.app(.caption, .semibold))
                 .lineLimit(1)
             // A long episode name is cut short, never the time.

@@ -119,6 +119,15 @@ object Store {
         get() = prefs.getBoolean("auto_trailers", true)
         set(value) = prefs.edit().putBoolean("auto_trailers", value).apply()
 
+    /** Where the intro ends in a series ("start:end" in ms), learned from you skipping it. */
+    fun skipLearned(seriesKey: String): String? = prefs.getString("skip:$seriesKey", null)
+    fun setSkipLearned(seriesKey: String, value: String) = prefs.edit().putString("skip:$seriesKey", value).apply()
+
+    /** Show names and descriptions in the app's language when they're written in the other one. */
+    var autoTranslate: Boolean
+        get() = prefs.getBoolean("auto_translate", true)
+        set(value) = prefs.edit().putBoolean("auto_translate", value).apply()
+
     /** Look for a new version when the app opens (at most every few hours). */
     var autoCheckUpdates: Boolean
         get() = prefs.getBoolean("auto_check_updates", true)

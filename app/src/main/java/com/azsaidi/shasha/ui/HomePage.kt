@@ -415,7 +415,7 @@ private fun ContinueCard(entry: WatchEntry, modifier: Modifier, onClick: () -> U
             )
         }
         Text(
-            entry.title,
+            autoName(entry.title),
             style = MaterialTheme.typography.labelLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

@@ -151,6 +151,12 @@ final class Store {
         set { defaults.set(newValue, forKey: "downloadWhileWatching") }
     }
 
+    /// Show names and descriptions in the app's language when they're written in the other one.
+    var autoTranslate: Bool {
+        get { defaults.object(forKey: "autoTranslate") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "autoTranslate") }
+    }
+
     /// Start the trailer, without sound, when a film or series page opens.
     var autoTrailers: Bool {
         get { defaults.object(forKey: "autoTrailers") as? Bool ?? true }

@@ -61,6 +61,16 @@
 "no_favourites_hint" = "اضغط مطولًا على قناة أو ملصق لعرض الخيارات، أو اضغط على نجمة القناة، لإضافتها هنا.";
 "server" = "الخادم";
 "username" = "اسم المستخدم";
+"auto_translate" = "ترجمة الأسماء والأوصاف";
+"translated" = "مترجم";
+"show_original" = "عرض الأصل";
+"show_translation" = "عرض الترجمة";
+"skip_intro" = "تخطي المقدمة";
+"skip_recap" = "تخطي الملخص";
+"status_active" = "نشط";
+"status_expired" = "منتهي";
+"status_banned" = "محظور";
+"status_disabled" = "معطّل";
 "status" = "الحالة";
 "expires" = "ينتهي في";
 "connections" = "الاتصالات";

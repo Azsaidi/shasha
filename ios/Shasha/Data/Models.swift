@@ -104,6 +104,8 @@ struct VodInfo {
     var ext: String?
     /// A YouTube id or link.
     var trailer: String?
+    /// The film's number on TMDB, when the provider gives it.
+    var tmdbId: String? = nil
 }
 
 struct EpgEntry {

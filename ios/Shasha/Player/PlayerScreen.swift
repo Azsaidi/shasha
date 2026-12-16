@@ -201,6 +201,20 @@ struct PlayerScreen: View {
                 errorCard(message)
             }
 
+            if !model.hiding, model.upNextRemaining == nil, let part = model.skipOffer {
+                Button {
+                    model.skipPart()
+                } label: {
+                    Text(L(part.kind == .recap ? "skip_recap" : "skip_intro")).pill()
+                }
+                .buttonStyle(PressableStyle())
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .padding(.trailing, 24)
+                .padding(.bottom, model.controlsVisible ? 110 : 40)
+                .transition(.opacity)
+                .animation(.easeOut(duration: 0.2), value: model.controlsVisible)
+            }
+
             if let remaining = model.upNextRemaining, let next = model.upNextItem {
                 upNextCard(remaining, next)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
@@ -224,13 +238,13 @@ struct PlayerScreen: View {
             model.start()
         }
         .sheet(isPresented: $showTracks) {
-            TracksSheet(engine: model.engine)
+            TracksSheet(engine: model.engine).appLanguage()
         }
         .sheet(isPresented: $showList) {
-            QueueSheet(model: model)
+            QueueSheet(model: model).appLanguage()
         }
         .sheet(isPresented: $model.showSound) {
-            SoundSheet(model: model)
+            SoundSheet(model: model).appLanguage()
         }
     }
 

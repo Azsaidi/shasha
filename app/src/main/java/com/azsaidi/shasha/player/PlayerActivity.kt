@@ -36,6 +36,7 @@ import android.widget.TextView
 import android.widget.ProgressBar
 import android.widget.Toast
 import androidx.media3.ui.DefaultTimeBar
+import com.azsaidi.shasha.data.SkipTimes
 import com.azsaidi.shasha.data.Language
 import kotlin.math.ceil
 import androidx.activity.ComponentActivity
@@ -125,6 +126,17 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var upNextCountdown: TextView
     private lateinit var upNextProgress: ProgressBar
     private lateinit var upNextPlay: TextView
+    /** "Skip intro" / "Skip recap". */
+    private lateinit var skipButton: TextView
+    private var skipParts: List<SkipTimes.Part> = emptyList()
+    private var skipPartsFor = -1
+    private var skipShown: SkipTimes.Part? = null
+    private var itemStartedAt = 0L
+    private var ownSeekAt = 0L
+    // A run of forward jumps (the time bar, or ±10 pressed again and again) while watching an episode.
+    private var seekRunFrom = -1L
+    private var seekRunTo = -1L
+    private var seekRunAt = 0L
     private var timeBar: DefaultTimeBar? = null
     private var upNextShownFor = -1
     private var upNextCancelledFor = -1
@@ -181,6 +193,7 @@ class PlayerActivity : ComponentActivity() {
     private val upNextTicker = object : Runnable {
         override fun run() {
             updateUpNext()
+            updateSkip()
             handler.postDelayed(this, 250)
         }
     }
@@ -240,6 +253,10 @@ class PlayerActivity : ComponentActivity() {
 
         override fun onPlayerError(error: PlaybackException) {
             handleError(error)
+        }
+
+        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) seeked(oldPosition, newPosition)
         }
     }
 
@@ -388,7 +405,7 @@ class PlayerActivity : ComponentActivity() {
         // on a hidden button (Next, after an episode moved on by itself), and OK then pressed it
         // and skipped an episode. Only the "next episode" card's buttons, once moved onto, take it.
         if (event.action == KeyEvent.ACTION_DOWN && isOk(event.keyCode) && player != null && !inPip &&
-            !playerView.isControllerFullyVisible && upNextCard.findFocus() == null
+            !playerView.isControllerFullyVisible && upNextCard.findFocus() == null && !skipButton.isFocused
         ) {
             if (event.repeatCount == 0) {
                 playerView.showController()
@@ -655,6 +672,17 @@ class PlayerActivity : ComponentActivity() {
             upNextCard,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply {
                 setMargins(dp(24), dp(24), dp(24), dp(96))
+            },
+        )
+        skipButton = pill("") { skipPart() }.apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setPadding(dp(22), dp(11), dp(22), dp(11))
+            visibility = View.GONE
+        }
+        root.addView(
+            skipButton,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply {
+                setMargins(dp(24), dp(24), dp(32), dp(110))
             },
         )
         root.addView(topBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
@@ -1143,6 +1171,100 @@ class PlayerActivity : ComponentActivity() {
         upNextProgress.progress = (1000 * (1 - remaining.toFloat() / UP_NEXT_MS)).toInt().coerceIn(0, 1000)
     }
 
+    /** Where this film's or episode's intro and recap are: learned from you, then TheIntroDB for films. */
+    private fun loadSkipParts(index: Int, item: PlayItem) {
+        skipParts = emptyList()
+        skipPartsFor = index
+        seekRunFrom = -1
+        itemStartedAt = SystemClock.elapsedRealtime()
+        hideSkip()
+        if (item.isLive) return
+        if (item.kind == WatchKind.EPISODE && item.seriesId != null) {
+            SkipTimes.learned(skipKey(item))?.let { skipParts = listOf(it) }
+        }
+        if (item.kind == WatchKind.MOVIE) {
+            val api = Session.api ?: return
+            lifecycleScope.launch {
+                val tmdb = runCatching { api.vodInfo(item.streamId).tmdbId }.getOrNull() ?: return@launch
+                val found = SkipTimes.lookUp(tmdb)
+                if (found.isNotEmpty() && skipPartsFor == index) skipParts = found
+            }
+        }
+    }
+
+    private fun skipKey(item: PlayItem) = "${item.accountId}:${item.seriesId}"
+
+    /** You moved the position yourself: jumping well past the start of an episode teaches where its intro ends. */
+    private fun seeked(old: Player.PositionInfo, new: Player.PositionInfo) {
+        val now = SystemClock.elapsedRealtime()
+        // Our own seeks (Skip, resuming where you left off) teach nothing.
+        if (now - ownSeekAt < 1_500 || now - itemStartedAt < 5_000 || old.mediaItemIndex != new.mediaItemIndex) {
+            seekRunFrom = -1
+            return
+        }
+        val from = old.positionMs
+        val to = new.positionMs
+        if (seekRunFrom >= 0 && now - seekRunAt < 4_000 && kotlin.math.abs(from - seekRunTo) < 5_000) {
+            seekRunTo = to
+        } else if (to > from) {
+            seekRunFrom = from
+            seekRunTo = to
+        } else {
+            seekRunFrom = -1
+            return
+        }
+        seekRunAt = now
+    }
+
+    private fun updateSkip() {
+        val p = player ?: return
+        // A run of jumps that has settled: remember it for the series.
+        if (seekRunFrom >= 0 && SystemClock.elapsedRealtime() - seekRunAt > 4_000) {
+            val item = currentItem()
+            if (item?.kind == WatchKind.EPISODE && item.seriesId != null) {
+                SkipTimes.learn(skipKey(item), seekRunFrom, seekRunTo)
+            }
+            seekRunFrom = -1
+        }
+        if (inPip || skipPartsFor != p.currentMediaItemIndex || p.duration == C.TIME_UNSET) {
+            hideSkip()
+            return
+        }
+        val position = p.currentPosition
+        // A learned intro is only roughly where it was in the other episode: offered a little early.
+        val part = skipParts.firstOrNull { position >= (if (it.learned) it.start - 10_000 else it.start) && position < it.end - 2_000 }
+        if (part == null) {
+            hideSkip()
+            return
+        }
+        if (skipShown == part) return
+        skipShown = part
+        skipButton.text = getString(if (part.kind == SkipTimes.Kind.RECAP) R.string.skip_recap else R.string.skip_intro)
+        skipButton.apply {
+            visibility = View.VISIBLE
+            alpha = 0f
+            animate().alpha(1f).setDuration(250).start()
+        }
+        // On TV, OK skips it straight away (as on Netflix) while nothing else is on screen.
+        if (isTv && !playerView.isControllerFullyVisible && upNextCard.findFocus() == null) skipButton.requestFocus()
+    }
+
+    private fun skipPart() {
+        val p = player ?: return
+        val part = skipShown ?: return
+        ownSeekAt = SystemClock.elapsedRealtime()
+        p.seekTo(part.end.coerceAtMost((p.duration - 1_000).coerceAtLeast(0)))
+        hideSkip()
+    }
+
+    private fun hideSkip() {
+        if (skipShown == null && skipButton.visibility != View.VISIBLE) return
+        skipShown = null
+        if (skipButton.isFocused && isTv) playerView.requestFocus()
+        skipButton.animate().cancel()
+        skipButton.visibility = View.GONE
+    }
+
     private fun hideUpNext() {
         if (upNextShownFor == -1 && upNextCard.visibility != View.VISIBLE) return
         upNextShownFor = -1
@@ -1396,6 +1518,7 @@ class PlayerActivity : ComponentActivity() {
 
     private fun onItemStarted(index: Int, seekToSaved: Boolean = true) {
         val item = items.getOrNull(index) ?: return
+        loadSkipParts(index, item)
         titleView.text = item.title
         if (item.isLive) {
             record(item, 0, 0)

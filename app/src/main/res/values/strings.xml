@@ -81,6 +81,10 @@
     <!-- Settings -->
     <string name="server">Server</string>
     <string name="username">Username</string>
+    <string name="status_active">Active</string>
+    <string name="status_expired">Expired</string>
+    <string name="status_banned">Banned</string>
+    <string name="status_disabled">Disabled</string>
     <string name="status">Status</string>
     <string name="expires">Expires</string>
     <string name="connections">Connections</string>
@@ -92,6 +96,12 @@
     <string name="rotation_portrait">Portrait</string>
     <string name="rotation_auto">Auto-rotate</string>
     <string name="auto_pip">Picture-in-picture when leaving</string>
+    <string name="auto_translate">Translate names and descriptions</string>
+    <string name="translated">Translated</string>
+    <string name="show_original">Show original</string>
+    <string name="show_translation">Show translation</string>
+    <string name="skip_intro">Skip intro</string>
+    <string name="skip_recap">Skip recap</string>
     <string name="auto_trailers">Play trailers automatically</string>
     <string name="trailer">Trailer</string>
     <string name="trailer_sound">Turn on sound</string>

@@ -214,7 +214,8 @@ struct XtreamAPI {
             director: str(info["director"]),
             cast: str(info["cast"]) ?? str(info["actors"]),
             ext: str(data["container_extension"]),
-            trailer: str(info["youtube_trailer"]) ?? str(info["trailer"])
+            trailer: str(info["youtube_trailer"]) ?? str(info["trailer"]),
+            tmdbId: (str(info["tmdb_id"]) ?? str(info["tmdb"])).flatMap { Int64($0).map { $0 > 0 ? String($0) : nil } ?? nil }
         )
     }
 

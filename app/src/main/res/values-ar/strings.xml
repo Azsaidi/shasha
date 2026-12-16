@@ -79,6 +79,10 @@
 
     <string name="server">الخادم</string>
     <string name="username">اسم المستخدم</string>
+    <string name="status_active">نشط</string>
+    <string name="status_expired">منتهي</string>
+    <string name="status_banned">محظور</string>
+    <string name="status_disabled">معطّل</string>
     <string name="status">الحالة</string>
     <string name="expires">ينتهي في</string>
     <string name="connections">الاتصالات</string>
@@ -90,6 +94,12 @@
     <string name="rotation_portrait">عمودي</string>
     <string name="rotation_auto">تدوير تلقائي</string>
     <string name="auto_pip">صورة داخل صورة عند المغادرة</string>
+    <string name="auto_translate">ترجمة الأسماء والأوصاف</string>
+    <string name="translated">مترجم</string>
+    <string name="show_original">عرض الأصل</string>
+    <string name="show_translation">عرض الترجمة</string>
+    <string name="skip_intro">تخطي المقدمة</string>
+    <string name="skip_recap">تخطي الملخص</string>
     <string name="auto_trailers">تشغيل الإعلانات التشويقية تلقائيًا</string>
     <string name="trailer">الإعلان التشويقي</string>
     <string name="trailer_sound">تشغيل الصوت</string>

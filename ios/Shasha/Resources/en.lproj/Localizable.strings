@@ -61,6 +61,16 @@
 "no_favourites_hint" = "Press and hold a channel or poster for options, or tap a channel’s star, to add it here.";
 "server" = "Server";
 "username" = "Username";
+"auto_translate" = "Translate names and descriptions";
+"translated" = "Translated";
+"show_original" = "Show original";
+"show_translation" = "Show translation";
+"skip_intro" = "Skip intro";
+"skip_recap" = "Skip recap";
+"status_active" = "Active";
+"status_expired" = "Expired";
+"status_banned" = "Banned";
+"status_disabled" = "Disabled";
 "status" = "Status";
 "expires" = "Expires";
 "connections" = "Connections";

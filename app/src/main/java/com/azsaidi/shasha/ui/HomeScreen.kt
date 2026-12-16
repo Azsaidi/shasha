@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material3.RadioButton
+import com.azsaidi.shasha.data.AutoTranslate
 import com.azsaidi.shasha.data.Connectivity
 import com.azsaidi.shasha.data.Downloads
 import androidx.compose.material.icons.filled.GridView
@@ -1252,7 +1253,7 @@ internal fun PosterCard(
         // Always two lines tall, so every poster in a row is the same height and the grid
         // doesn't nudge up and down as focus moves sideways.
         Text(
-            item.name,
+            autoName(item.name),
             style = MaterialTheme.typography.labelMedium,
             minLines = 2,
             maxLines = 2,
@@ -1614,7 +1615,7 @@ private fun SettingsTab(
                         )
                     }
                 }
-                InfoLine(stringResource(R.string.status), auth?.status?.replaceFirstChar { it.uppercase() } ?: stringResource(R.string.checking))
+                InfoLine(stringResource(R.string.status), auth?.status?.let { statusText(it) } ?: stringResource(R.string.checking))
                 InfoLine(
                     stringResource(R.string.expires),
                     when {
@@ -1707,6 +1708,11 @@ private fun SettingsTab(
                 autoTrailers = it
                 Store.autoTrailers = it
             },
+        )
+        SettingSwitch(
+            title = stringResource(R.string.auto_translate),
+            checked = AutoTranslate.on.value,
+            onChange = { AutoTranslate.set(it) },
         )
 
         SettingsHeader(stringResource(R.string.tab_downloads))
@@ -1979,4 +1985,14 @@ fun UpdateDialogs() {
         )
         else -> Unit
     }
+}
+
+/** The provider's word for the account (Active, Expired…) in the app's language. */
+@Composable
+private fun statusText(status: String): String = when (status.lowercase()) {
+    "active" -> stringResource(R.string.status_active)
+    "expired" -> stringResource(R.string.status_expired)
+    "banned" -> stringResource(R.string.status_banned)
+    "disabled" -> stringResource(R.string.status_disabled)
+    else -> status.replaceFirstChar { it.uppercase() }
 }

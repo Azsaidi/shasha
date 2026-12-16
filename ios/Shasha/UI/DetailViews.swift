@@ -68,6 +68,12 @@ struct MovieDetailView: View {
     @State private var info: VodInfo?
     @StateObject private var trailer = TrailerState()
     @State private var loading = true
+    @ObservedObject private var tr = AutoTranslate.shared
+    @State private var original = false
+
+    /// In the app's language when it's written in the other one, unless "Show original" was tapped.
+    private func shown(_ text: String) -> String { original ? text : tr.translation(text) ?? text }
+    private var translatedAny: Bool { tr.translation(info?.name ?? item.name) != nil || tr.translation(info?.plot) != nil }
 
     private var entry: WatchEntry? { session.historyEntry(.movie, item.id) }
     private var ext: String? { info?.ext ?? item.ext }
@@ -75,7 +81,7 @@ struct MovieDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                DetailHeader(title: info?.name ?? item.name, image: info?.cover ?? item.icon, facts: facts, trailer: trailer)
+                DetailHeader(title: shown(info?.name ?? item.name), image: info?.cover ?? item.icon, facts: facts, trailer: trailer)
 
                 VStack(alignment: .leading, spacing: 12) {
                     if let entry, entry.resumable {
@@ -139,8 +145,9 @@ struct MovieDetailView: View {
                         ProgressView().frame(maxWidth: .infinity)
                     }
                     if let plot = info?.plot {
-                        Text(plot).font(.app(.body)).foregroundStyle(.white.opacity(0.9))
+                        Text(shown(plot)).font(.app(.body)).foregroundStyle(.white.opacity(0.9))
                     }
+                    if translatedAny { TranslatedNote(original: $original) }
                     if let director = info?.director {
                         Text(L("director", director)).font(.app(.subheadline)).foregroundStyle(.secondary)
                     }
@@ -231,11 +238,17 @@ struct SeriesDetailView: View {
     @StateObject private var trailer = TrailerState()
     @State private var failed = false
     @State private var season: Int?
+    @ObservedObject private var tr = AutoTranslate.shared
+    @State private var original = false
+
+    /// In the app's language when it's written in the other one, unless "Show original" was tapped.
+    private func shown(_ text: String) -> String { original ? text : tr.translation(text) ?? text }
+    private var translatedAny: Bool { tr.translation(info?.name ?? item.name) != nil || tr.translation(info?.plot) != nil }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                DetailHeader(title: info?.name ?? item.name, image: info?.cover ?? item.icon, facts: facts, trailer: trailer)
+                DetailHeader(title: shown(info?.name ?? item.name), image: info?.cover ?? item.icon, facts: facts, trailer: trailer)
 
                 VStack(alignment: .leading, spacing: 12) {
                     if let info {
@@ -320,8 +333,9 @@ struct SeriesDetailView: View {
         TrailerButton(state: trailer)
 
         if let plot = info.plot {
-            Text(plot).font(.app(.body)).foregroundStyle(.white.opacity(0.9)).lineLimit(6)
+            Text(shown(plot)).font(.app(.body)).foregroundStyle(.white.opacity(0.9)).lineLimit(6)
         }
+        if translatedAny { TranslatedNote(original: $original) }
 
         if info.seasonNumbers.isEmpty {
             Text(L("no_episodes")).foregroundStyle(.secondary).padding(.top, 20)
@@ -360,7 +374,7 @@ struct SeriesDetailView: View {
 
             LazyVStack(spacing: 10) {
                 ForEach(Array(episodes.enumerated()), id: \.element.id) { i, ep in
-                    EpisodeRow(episode: ep, seriesName: name, cover: cover) {
+                    EpisodeRow(episode: ep, seriesName: name, cover: cover, original: original) {
                         DownloadActions.episodes(seriesId: item.id, seriesName: name, cover: cover, [ep])
                     }
                         .contentShape(Rectangle())
@@ -399,13 +413,15 @@ private struct EpisodeRow: View {
     let episode: Episode
     let seriesName: String
     let cover: String?
+    var original = false
     let onDownload: () -> Void
+    @ObservedObject private var tr = AutoTranslate.shared
     @ObservedObject private var session = Session.shared
     @ObservedObject private var downloads = Downloads.shared
 
     var body: some View {
         let entry = session.historyEntry(.episode, episode.id)
-        let name = tidyEpisodeTitle(episode.title, seriesName: seriesName)
+        let name = tidyEpisodeTitle(episode.title, seriesName: seriesName).map { original ? $0 : tr.translation($0) ?? $0 }
         let dl = downloads.find(.episode, episode.id).flatMap { downloads.status[$0.key] }
         HStack(alignment: .top, spacing: 12) {
             ZStack(alignment: .bottom) {
@@ -446,7 +462,7 @@ private struct EpisodeRow: View {
                     .foregroundStyle(dl.state == .done ? .green : (dl.state == .failed ? .orange : Theme.accent))
                 }
                 if let plot = episode.plot {
-                    Text(plot).font(.app(.caption)).foregroundStyle(.secondary).lineLimit(2)
+                    Text(original ? plot : tr.translation(plot) ?? plot).font(.app(.caption)).foregroundStyle(.secondary).lineLimit(2)
                 }
             }
             Spacer(minLength: 0)

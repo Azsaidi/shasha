@@ -185,13 +185,18 @@ fun MovieScreen(id: String, onBack: () -> Unit) {
     val resumeAt = entry?.takeIf { !it.finished && it.position > 10_000 }?.position ?: 0L
     val title = item?.name ?: info?.name ?: stringResource(R.string.movie)
     val image = info?.cover ?: item?.icon
+    // Name and description in the app's language when they're in the other one.
+    val titleTranslated = translated(title)
+    val plotTranslated = translated(info?.plot)
+    var original by rememberSaveable { mutableStateOf(false) }
+    val shownTitle = if (original) title else titleTranslated ?: title
 
     fun play(fromStart: Boolean) {
         memory.opened("play")
         Playback.movie(context, id, title, item?.icon ?: image, info?.extension ?: item?.extension, fromStart)
     }
 
-    TrailerPage { DetailScaffold(title, onBack) { padding ->
+    TrailerPage { DetailScaffold(shownTitle, onBack) { padding ->
         Column(
             Modifier
                 .padding(padding)
@@ -213,7 +218,7 @@ fun MovieScreen(id: String, onBack: () -> Unit) {
                 )
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    Text(shownTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     MetaText(listOf(yearLabel(info?.releaseDate, title), info?.duration, (info?.rating ?: item?.rating)?.let { "★ $it" }))
                     info?.genre?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -249,7 +254,8 @@ fun MovieScreen(id: String, onBack: () -> Unit) {
                 item = Downloads.find(WatchKind.MOVIE, id),
             )
 
-            info?.plot?.let { ExpandableText(it) }
+            info?.plot?.let { ExpandableText(if (original) it else plotTranslated ?: it) }
+            if (titleTranslated != null || plotTranslated != null) TranslatedNote(original) { original = !original }
             info?.director?.let {
                 Text(stringResource(R.string.director, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -324,10 +330,14 @@ fun SeriesScreen(id: String, onBack: () -> Unit) {
     }
 
     val title = item?.name ?: (state as? Load.Ready<SeriesInfo>)?.value?.name ?: stringResource(R.string.tab_series)
+    val titleTranslated = translated(title)
+    val plotTranslated = translated((state as? Load.Ready<SeriesInfo>)?.value?.plot)
+    var original by rememberSaveable { mutableStateOf(false) }
+    val shownTitle = if (original) title else titleTranslated ?: title
     val trailer = rememberTrailer((state as? Load.Ready<SeriesInfo>)?.value?.trailer, playFocus)
     val wide = LocalConfiguration.current.screenWidthDp >= WIDE
 
-    TrailerPage { DetailScaffold(title, onBack) { padding ->
+    TrailerPage { DetailScaffold(shownTitle, onBack) { padding ->
         when (val s = state) {
             is Load.Loading -> Column(Modifier.padding(padding)) { LoadingView(stringResource(R.string.loading_episodes)) }
             is Load.Failed -> Column(Modifier.padding(padding)) {
@@ -358,7 +368,7 @@ fun SeriesScreen(id: String, onBack: () -> Unit) {
                     item {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             if (!wide) TrailerVideo(trailer)
-                            SeriesHeader(item, info, title) {
+                            SeriesHeader(item, info, title, shownTitle) {
                                 if (wide) TrailerVideo(trailer, Modifier.padding(start = 16.dp).width(360.dp))
                             }
                             if (action != null) {
@@ -373,7 +383,8 @@ fun SeriesScreen(id: String, onBack: () -> Unit) {
                             // Down from the last control here goes to the Season chips.
                             val toChips = if (chips) Modifier.focusProperties { down = seasonFocus } else Modifier
                             FavoriteButton(item, if (plot == null) Modifier.focusRequester(aboveSeasons).then(toChips) else Modifier)
-                            plot?.let { ExpandableText(it, Modifier.focusRequester(aboveSeasons).then(toChips)) }
+                            plot?.let { ExpandableText(if (original) it else plotTranslated ?: it, Modifier.focusRequester(aboveSeasons).then(toChips)) }
+                            if (titleTranslated != null || plotTranslated != null) TranslatedNote(original) { original = !original }
                         }
                     }
                     if (seasons.isEmpty()) {
@@ -446,6 +457,7 @@ fun SeriesScreen(id: String, onBack: () -> Unit) {
                                 watch,
                                 Modifier.remembered(memory, "ep-${episode.id}"),
                                 seriesName = title,
+                                original = original,
                                 download = Downloads.find(WatchKind.EPISODE, episode.id),
                                 onDownload = { DownloadActions.episodes(context, id, title, cover, listOf(episode)) },
                                 onLongClick = { showEpisodeMenu(context, episode, id, title, cover, play) },
@@ -460,7 +472,7 @@ fun SeriesScreen(id: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun SeriesHeader(item: StreamItem?, info: SeriesInfo, title: String, beside: @Composable () -> Unit) {
+private fun SeriesHeader(item: StreamItem?, info: SeriesInfo, title: String, shownTitle: String, beside: @Composable () -> Unit) {
     Row {
         Thumb(
             info.cover ?: item?.icon,
@@ -473,7 +485,7 @@ private fun SeriesHeader(item: StreamItem?, info: SeriesInfo, title: String, bes
         )
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(shownTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
             MetaText(
                 listOf(
                     yearLabel(info.releaseDate, title),
@@ -497,6 +509,7 @@ private fun EpisodeRow(
     watch: WatchEntry?,
     modifier: Modifier,
     seriesName: String,
+    original: Boolean,
     download: DownloadItem?,
     onDownload: () -> Unit,
     onLongClick: () -> Unit,
@@ -506,7 +519,8 @@ private fun EpisodeRow(
     val downloadFocus = remember { FocusRequester() }
     ListItem(
         headlineContent = {
-            val name = tidyEpisodeTitle(episode.title, seriesName) ?: stringResource(R.string.episode_n, episode.number)
+            val tidy = tidyEpisodeTitle(episode.title, seriesName)
+            val name = (if (original) tidy else tidy?.let { translated(it) ?: it }) ?: stringResource(R.string.episode_n, episode.number)
             Text("${episode.number}. $name", maxLines = 2, overflow = TextOverflow.Ellipsis)
         },
         supportingContent = {
@@ -518,7 +532,7 @@ private fun EpisodeRow(
                     watch.position > 10_000 -> stringResource(R.string.stopped_at, formatTime(watch.position))
                     else -> null
                 },
-                episode.plot,
+                episode.plot?.let { if (original) it else translated(it) ?: it },
             ).joinToString(" · ")
             if (details.isNotEmpty()) Text(details, maxLines = 2, overflow = TextOverflow.Ellipsis)
         },

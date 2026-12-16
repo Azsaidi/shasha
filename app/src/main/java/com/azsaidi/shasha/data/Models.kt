@@ -90,6 +90,8 @@ data class SeriesInfo(
     val seasons: Map<Int, List<Episode>>,
     /** A YouTube id or link, when the provider has one. */
     val trailer: String? = null,
+    /** The show's number on TMDB, when the provider gives it. */
+    val tmdbId: String? = null,
 )
 
 data class VodInfo(
@@ -105,6 +107,8 @@ data class VodInfo(
     val extension: String?,
     /** A YouTube id or link, when the provider has one. */
     val trailer: String? = null,
+    /** The film's number on TMDB, when the provider gives it. */
+    val tmdbId: String? = null,
 )
 
 data class EpgEntry(val title: String, val start: Long, val end: Long)

@@ -12,6 +12,7 @@ struct SettingsView: View {
     @State private var player = PlayerChoice.current
     @State private var autoPip = Store.shared.autoPip
     @State private var autoTrailers = Store.shared.autoTrailers
+    @ObservedObject private var translator = AutoTranslate.shared
     @State private var downloadWhileWatching = Store.shared.downloadWhileWatching
     @State private var autoRefresh = Store.shared.autoRefreshDays
     @State private var confirmHistory = false
@@ -45,7 +46,7 @@ struct SettingsView: View {
                             .accessibilityLabel(showPassword ? L("hide_password") : L("show_password"))
                         }
                         if let auth = session.auth {
-                            row(L("status"), auth.status ?? "—")
+                            row(L("status"), auth.status.map(statusText) ?? "—")
                             row(L("expires"), session.expiryDate.map {
                                 $0.formatted(.dateTime.day().month(.wide).year().locale(l10n.locale))
                             } ?? L("never"))
@@ -135,6 +136,11 @@ struct SettingsView: View {
                         Text(L("auto_trailers"))
                     }
                     .onChange(of: autoTrailers) { Store.shared.autoTrailers = $0 }
+                    if translator.available {
+                        Toggle(isOn: $translator.on) {
+                            Text(L("auto_translate"))
+                        }
+                    }
                 } footer: {
                     Text(L("live_format_hint"))
                 }
@@ -194,6 +200,7 @@ struct SettingsView: View {
                     NavigationStack {
                         LoginView(existing: acc) { _ in editing = false }
                     }
+                    .appLanguage()
                 }
             }
             .confirmationDialog(L("clear_watch_history"), isPresented: $confirmHistory, titleVisibility: .visible) {
@@ -225,6 +232,13 @@ struct SettingsView: View {
                 Text(removeAccountBody())
             }
         }
+    }
+
+    /// The provider's word for the account (Active, Expired…) in the app's language.
+    private func statusText(_ status: String) -> String {
+        let key = "status_" + status.lowercased()
+        let text = L(key)
+        return text == key ? status : text
     }
 
     private func row(_ label: String, _ value: String, ltr: Bool = false) -> some View {

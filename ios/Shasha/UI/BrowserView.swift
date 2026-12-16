@@ -133,6 +133,7 @@ struct BrowserView: View {
         .sheet(isPresented: $showCategories) {
             CategoryPicker(categories: categories, counts: counts, total: total,
                            noun: L(type.nounKey), selected: $categoryId)
+                .appLanguage()
         }
     }
 

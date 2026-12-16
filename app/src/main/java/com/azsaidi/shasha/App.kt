@@ -3,6 +3,7 @@ package com.azsaidi.shasha
 import android.app.Activity
 import android.app.Application
 import android.os.Bundle
+import com.azsaidi.shasha.data.AutoTranslate
 import com.azsaidi.shasha.data.CatalogCache
 import com.azsaidi.shasha.data.Cloud
 import com.azsaidi.shasha.data.Connectivity
@@ -15,6 +16,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         Store.init(this)
+        AutoTranslate.load()
         CatalogCache.init(this)
         Downloads.init(this)
         Connectivity.init(this)

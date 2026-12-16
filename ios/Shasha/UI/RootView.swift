@@ -17,7 +17,7 @@ struct RootView: View {
                         get: { presenter.multiView },
                         set: { if !$0 { presenter.closeMultiView() } }
                     )) {
-                        MultiViewScreen()
+                        MultiViewScreen().appLanguage()
                     }
             }
             if opening.busy {
@@ -32,12 +32,13 @@ struct RootView: View {
                 .transition(.opacity)
             }
             ToastOverlay()
+            if #available(iOS 18.0, *) { TranslatorHost() }
         }
         .fullScreenCover(item: Binding(
             get: { presenter.player },
             set: { if $0 == nil { presenter.dismissPlayer() } }
         )) { model in
-            PlayerScreen(model: model)
+            PlayerScreen(model: model).appLanguage()
         }
         .onChange(of: scenePhase) { phase in
             if phase == .active {
@@ -72,10 +73,10 @@ struct MainTabs: View {
                 .tag(AppNav.Tab.library)
         }
         .sheet(isPresented: $nav.showSettings) {
-            SettingsView()
+            SettingsView().appLanguage()
         }
         .sheet(isPresented: $nav.showProfile) {
-            ProfileView()
+            ProfileView().appLanguage()
         }
     }
 }
@@ -160,6 +161,7 @@ struct AccountsView: View {
                     editing = nil
                 }
             }
+            .appLanguage()
         }
         .confirmationDialog(
             removing.map { L("remove_account_title", $0.name) } ?? "",

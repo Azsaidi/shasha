@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 
 /// App language that can be switched inside the app: system, English (UK) or Arabic (right-to-left).
 final class L10n: ObservableObject {
@@ -34,6 +35,10 @@ final class L10n: ObservableObject {
         } else {
             code = language
         }
+        // UIKit parts (lists, switches, the navigation bar and its Back button) follow the app's
+        // language too, not the phone's. Applies to views made from now on; the app rebuilds its
+        // pages when the language changes.
+        UIView.appearance().semanticContentAttribute = isRTL ? .forceRightToLeft : .forceLeftToRight
         if let path = Bundle.main.path(forResource: code, ofType: "lproj"), let b = Bundle(path: path) {
             bundle = b
         } else {
@@ -43,6 +48,15 @@ final class L10n: ObservableObject {
 
     func string(_ key: String) -> String {
         bundle.localizedString(forKey: key, value: key, table: nil)
+    }
+}
+
+extension View {
+    /// The app's language and its direction. Sheets and full-screen pages don't always take them
+    /// along from the page under them (Settings came out left-to-right in Arabic).
+    func appLanguage() -> some View {
+        environment(\.layoutDirection, L10n.shared.layoutDirection)
+            .environment(\.locale, L10n.shared.locale)
     }
 }
 

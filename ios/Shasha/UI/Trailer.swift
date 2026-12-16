@@ -120,7 +120,7 @@ private struct TrailerPage: ViewModifier {
             .onReceive(PlayerPresenter.shared.$multiView) { if $0 { state.stop() } }
             .onChange(of: phase) { if $0 == .background { state.stop() } }
             .fullScreenCover(isPresented: $state.fullScreen) {
-                if let id = state.id { TrailerScreen(state: state, id: id, start: state.seconds) }
+                if let id = state.id { TrailerScreen(state: state, id: id, start: state.seconds).appLanguage() }
             }
     }
 }

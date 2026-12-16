@@ -136,6 +136,7 @@ class XtreamApi(private val account: Account) {
             cast = info.str("cast") ?: info.str("actors"),
             extension = data.str("container_extension"),
             trailer = info.str("youtube_trailer") ?: info.str("trailer"),
+            tmdbId = (info.str("tmdb_id") ?: info.str("tmdb"))?.takeIf { it.toLongOrNull()?.let { n -> n > 0 } == true },
         )
     }
 
@@ -193,6 +194,7 @@ class XtreamApi(private val account: Account) {
             rating = info.str("rating"),
             seasons = seasons,
             trailer = info.str("youtube_trailer") ?: info.str("trailer"),
+            tmdbId = (info.str("tmdb_id") ?: info.str("tmdb"))?.takeIf { it.toLongOrNull()?.let { n -> n > 0 } == true },
         )
     }
 
