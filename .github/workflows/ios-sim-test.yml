@@ -30,26 +30,31 @@ jobs:
           xcodebuild -version
 
       - name: Tools
-        run: brew install xcodegen ffmpeg
+        run: brew install xcodegen ffmpeg || { echo "::error::brew install failed"; exit 1; }
 
-      - name: Test video (.mkv, 10 min, timecode burnt in)
+      - name: Test video (.mkv, 10 min, running timecode)
         run: |
-          mkdir -p /tmp/media
-          ffmpeg -hide_banner -loglevel error -y \
-            -f lavfi -i "testsrc2=size=640x360:rate=25" \
-            -f lavfi -i "sine=frequency=440:sample_rate=48000" \
-            -t 600 \
-            -vf "drawtext=text='%{pts\:hms}':fontsize=48:fontcolor=white:box=1:boxcolor=black@0.7:x=(w-tw)/2:y=h-th-20" \
-            -c:v libx264 -preset veryfast -g 50 -pix_fmt yuv420p -c:a aac -b:a 96k \
-            /tmp/media/test.mkv
+          mkdir -p /tmp/media /tmp/simtest
+          ffmpeg -version | head -1
+          enc="-t 600 -c:v libx264 -preset veryfast -g 50 -pix_fmt yuv420p -c:a aac -b:a 96k"
+          font=/System/Library/Fonts/Supplemental/Arial.ttf
+          # The time burnt in large when this ffmpeg has drawtext; else testsrc's own counter.
+          ffmpeg -hide_banner -loglevel error -y -f lavfi -i "testsrc2=size=640x360:rate=25" \
+              -f lavfi -i "sine=frequency=440:sample_rate=48000" \
+              -vf "drawtext=fontfile=$font:text='%{pts\:hms}':fontsize=48:fontcolor=white:box=1:boxcolor=black@0.7:x=(w-tw)/2:y=h-th-20" \
+              $enc /tmp/media/test.mkv \
+            || { echo "::warning::ffmpeg drawtext failed: using testsrc's counter"; \
+                 ffmpeg -hide_banner -loglevel error -y -f lavfi -i "testsrc=size=640x360:rate=25" \
+                   -f lavfi -i "sine=frequency=440:sample_rate=48000" $enc /tmp/media/test.mkv; } \
+            || { echo "::error::ffmpeg couldn't make the test video"; exit 1; }
           ls -la /tmp/media
-          mkdir -p /tmp/simtest
           # 8765 with byte ranges (VLC can seek, as with IPTV servers); 8766 without (can't seek).
           nohup python3 .github/sim-test/serve.py /tmp/media 8765 > /tmp/simtest/http-8765.log 2>&1 &
           nohup python3 .github/sim-test/serve.py /tmp/media 8766 --no-range > /tmp/simtest/http-8766.log 2>&1 &
           sleep 2
-          curl -s -D - -o /dev/null -H "Range: bytes=100-199" http://127.0.0.1:8765/test.mkv
-          curl -s -D - -o /dev/null http://127.0.0.1:8766/test.mkv
+          curl -s -D - -o /dev/null -H "Range: bytes=100-199" http://127.0.0.1:8765/test.mkv \
+            | grep -q "206" || { echo "::error::the test video server doesn't answer ranges"; cat /tmp/simtest/http-8765.log; exit 1; }
+          curl -s -I http://127.0.0.1:8766/test.mkv | head -1 || true
 
       - name: Generate project and install VLC (CocoaPods)
         run: |
@@ -75,6 +80,7 @@ jobs:
           print(best[1]); print(best[2] + " / " + best[3], file=sys.stderr)
           ')
           echo "UDID=$UDID" >> "$GITHUB_ENV"
+          [ -n "$UDID" ] || { echo "::error::no iPhone simulator found"; exit 1; }
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
 
@@ -86,7 +92,7 @@ jobs:
             -destination "id=$UDID" -derivedDataPath build/dd \
             CODE_SIGNING_ALLOWED=NO \
             SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) DEBUG SIM_TEST' \
-            build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -60; tail -30 build.log; exit 1; }
+            build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -20 | sed 's/^/::error::/'; tail -30 build.log; exit 1; }
           grep -E "BUILD SUCCEEDED" build.log
           APP=$(ls -d build/dd/Build/Products/Debug-iphonesimulator/Shasha.app)
           codesign --force --deep --sign - "$APP" || true
