@@ -382,9 +382,13 @@ fun SeriesScreen(id: String, onBack: () -> Unit) {
                             val chips = isTv && seasons.size > 1
                             // Down from the last control here goes to the Season chips.
                             val toChips = if (chips) Modifier.focusProperties { down = seasonFocus } else Modifier
-                            FavoriteButton(item, if (plot == null) Modifier.focusRequester(aboveSeasons).then(toChips) else Modifier)
-                            plot?.let { ExpandableText(if (original) it else plotTranslated ?: it, Modifier.focusRequester(aboveSeasons).then(toChips)) }
-                            if (titleTranslated != null || plotTranslated != null) TranslatedNote(original) { original = !original }
+                            // The last control before the seasons takes the link to the Season chips
+                            // (Down from it goes there), so "Show original" can't be skipped.
+                            val note = titleTranslated != null || plotTranslated != null
+                            val last = Modifier.focusRequester(aboveSeasons).then(toChips)
+                            FavoriteButton(item, if (plot == null && !note) last else Modifier)
+                            plot?.let { ExpandableText(if (original) it else plotTranslated ?: it, if (note) Modifier else last) }
+                            if (note) TranslatedNote(original, last) { original = !original }
                         }
                     }
                     if (seasons.isEmpty()) {

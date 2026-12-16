@@ -44,8 +44,8 @@ fun autoName(text: String): String = translated(text) ?: text
 
 /** "Translated · Show original", under text that was translated. Tap to switch back and forth. */
 @Composable
-fun TranslatedNote(showingOriginal: Boolean, modifier: Modifier = Modifier, onToggle: () -> Unit) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+fun TranslatedNote(showingOriginal: Boolean, buttonModifier: Modifier = Modifier, onToggle: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
             Icons.Filled.Translate,
             contentDescription = null,
@@ -64,10 +64,11 @@ fun TranslatedNote(showingOriginal: Boolean, modifier: Modifier = Modifier, onTo
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
+            modifier = buttonModifier
                 .focusRing(RoundedCornerShape(6.dp))
                 .clickable(onClick = onToggle)
-                .padding(horizontal = 4.dp, vertical = 2.dp),
+                // On TV, room for the outline around it.
+                .padding(horizontal = 8.dp, vertical = 6.dp),
         )
     }
 }
