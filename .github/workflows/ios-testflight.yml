@@ -4,6 +4,8 @@ name: iOS → TestFlight
 # Macs (free for a public repo, so no build minutes run out). Starts by itself when a push to
 # main changes the iPhone app (or by hand: Actions → this workflow → "Run workflow"). A newer
 # push cancels a build still running, so only the latest one uploads.
+# GitHub sometimes runs out of Macs and drops a waiting build after 15 minutes ("not acquired by
+# Runner"): run it again from the Actions page, or push again.
 #
 # Needs four repository secrets (Settings → Secrets and variables → Actions):
 #   APP_STORE_CONNECT_ISSUER_ID       App Store Connect → Users and Access → Integrations → Issuer ID
