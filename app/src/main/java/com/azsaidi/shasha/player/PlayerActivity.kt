@@ -156,6 +156,9 @@ class PlayerActivity : ComponentActivity() {
     private var upNextAtCredits = false
     /** A skip button put away with Back: not shown again for that part. */
     private var skipDismissed: SkipTimes.Part? = null
+    /** The box at the end of a film ("Back to home") rather than the next episode. */
+    private var upNextEnd = false
+    private var endDismissedFor = -1
     /** Parts skipped on their own ("Skip intros and recaps" on): each only once, so going back into one plays it. */
     private val autoSkipped = mutableSetOf<SkipTimes.Part>()
 
@@ -690,10 +693,13 @@ class PlayerActivity : ComponentActivity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(12), 0, 0)
         }
-        upNextPlay = pill(getString(R.string.play_now)) { playNextNow() }
+        upNextPlay = pill(getString(R.string.play_now)) { if (upNextEnd) backToHome() else playNextNow() }
         upNextCancel = pill(getString(R.string.cancel)) {
             val index = player?.currentMediaItemIndex ?: -1
-            if (upNextAtCredits) {
+            if (upNextEnd) {
+                // A film: the box doesn't come back.
+                endDismissedFor = index
+            } else if (upNextAtCredits) {
                 // Watch the credits: the countdown comes back for the last seconds.
                 creditsWatchedFor = index
             } else {
@@ -1223,7 +1229,9 @@ class PlayerActivity : ComponentActivity() {
         val index = p.currentMediaItemIndex
         val nextIndex = nextEpisodeIndex(index)
         val duration = p.duration
-        if (nextIndex == null || duration == C.TIME_UNSET || duration < 60_000 || index == upNextCancelledFor) {
+        // A film (nothing comes next): the same box, with "Back to home" and no countdown.
+        val end = nextIndex == null && items.getOrNull(index)?.kind == WatchKind.MOVIE && index != endDismissedFor
+        if ((nextIndex == null && !end) || duration == C.TIME_UNSET || duration < 60_000 || index == upNextCancelledFor) {
             hideUpNext()
             return
         }
@@ -1237,12 +1245,22 @@ class PlayerActivity : ComponentActivity() {
             return
         }
         val atCredits = credits != null
-        if (upNextShownFor != index || upNextAtCredits != atCredits) {
+        if (upNextShownFor != index || upNextAtCredits != atCredits || upNextEnd != end) {
             upNextShownFor = index
             upNextAtCredits = atCredits
-            val next = items[nextIndex]
+            upNextEnd = end
+            val next = items[nextIndex ?: index]
             upNextTitle.text = localizedEpisodeCodes(next.title, this).substringAfter(" · ") + (next.subtitle?.let { " · $it" } ?: "")
-            upNextCancel.text = getString(if (atCredits) R.string.watch_credits else R.string.cancel)
+            upNextPlay.text = getString(if (end) R.string.back_home else R.string.play_now)
+            upNextCancel.text = getString(
+                when {
+                    atCredits -> R.string.watch_credits
+                    end -> R.string.close
+                    else -> R.string.cancel
+                },
+            )
+            upNextCountdown.visibility = if (end) View.GONE else View.VISIBLE
+            upNextProgress.visibility = if (end) View.GONE else View.VISIBLE
             showImage(upNextImage, next.image)
             if (upNextCard.visibility != View.VISIBLE) {
                 upNextCard.apply {
@@ -1260,6 +1278,7 @@ class PlayerActivity : ComponentActivity() {
         }
         // The countdown runs with the video (it stops when paused): from the credits, it moves
         // on by itself once it reaches zero, before the episode has ended.
+        if (end) return
         val left = minOf(from + UP_NEXT_MS, duration) - position
         upNextCountdown.text = getString(R.string.next_episode_in, ceil(left / 1000.0).toInt().coerceAtLeast(1))
         upNextProgress.progress = (1000 * (1 - left.toFloat() / UP_NEXT_MS)).toInt().coerceIn(0, 1000)
@@ -1272,6 +1291,13 @@ class PlayerActivity : ComponentActivity() {
         return skipParts.firstOrNull {
             it.kind == SkipTimes.Kind.CREDITS && it.start > duration / 2 && it.start < duration - UP_NEXT_MS
         }?.start
+    }
+
+    /** "Back to home" at the end of a film: the player closes and the app shows Home. */
+    private fun backToHome() {
+        hideUpNext()
+        com.azsaidi.shasha.ui.GoHome.ask()
+        finish()
     }
 
     private fun playNextNow() {

@@ -2,7 +2,10 @@ package com.azsaidi.shasha.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -15,6 +18,13 @@ import com.azsaidi.shasha.data.Store
 fun ShashaNav() {
     val nav = rememberNavController()
     val context = LocalContext.current
+    // "Back to home" at the end of a film: the main screen, Home tab.
+    val homeAsked = remember { intArrayOf(GoHome.requests) }
+    LaunchedEffect(GoHome.requests) {
+        if (homeAsked[0] == GoHome.requests) return@LaunchedEffect
+        homeAsked[0] = GoHome.requests
+        runCatching { nav.popBackStack("home", inclusive = false) }
+    }
 
     val start = remember {
         val accounts = Store.accounts()
@@ -144,4 +154,14 @@ fun ShashaNav() {
 
     // Long-press options menu, shared by every screen.
     ItemMenu.Host()
+}
+
+/** Asks the main screen to go back to Home (the player's "Back to home"). */
+object GoHome {
+    var requests by mutableIntStateOf(0)
+        private set
+
+    fun ask() {
+        requests++
+    }
 }

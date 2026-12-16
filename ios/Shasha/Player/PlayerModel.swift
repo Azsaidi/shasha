@@ -22,6 +22,9 @@ final class PlayerModel: ObservableObject, Identifiable {
     @Published private(set) var upNextRemaining: Double?
     /// The card came up at the end credits: its second button is "Watch credits".
     @Published private(set) var upNextAtCredits = false
+    /// The box at the end of a film ("Back to home", no countdown) rather than the next episode.
+    @Published private(set) var endOfFilm = false
+    private var endDismissedFor = -1
     /// The intro or recap you're in, for the "Skip intro" / "Skip recap" button.
     @Published private(set) var skipOffer: SkipTimes.Part?
     /// Where the intro right after the recap ends: the main button then skips both.
@@ -496,7 +499,7 @@ final class PlayerModel: ObservableObject, Identifiable {
         return item.kind == .episode && next.kind == .episode && next.seriesId == item.seriesId ? i + 1 : nil
     }
 
-    var upNextItem: PlayItem? { nextEpisodeIndex(index).map { items[$0] } }
+    var upNextItem: PlayItem? { endOfFilm ? current : nextEpisodeIndex(index).map { items[$0] } }
 
     func playNextNow() {
         guard let next = nextEpisodeIndex(index) else { return }
@@ -509,7 +512,7 @@ final class PlayerModel: ObservableObject, Identifiable {
 
     /// "Cancel", or at the credits "Watch credits" (the countdown comes back for the last seconds).
     func cancelUpNext() {
-        if upNextAtCredits { creditsWatchedFor = index } else { upNextCancelledFor = index }
+        if endOfFilm { endDismissedFor = index } else if upNextAtCredits { creditsWatchedFor = index } else { upNextCancelledFor = index }
         withAnimation(.easeIn(duration: 0.25)) { upNextRemaining = nil }
     }
 
@@ -521,7 +524,10 @@ final class PlayerModel: ObservableObject, Identifiable {
     }
 
     private func updateUpNext() {
-        guard !pipActive, nextEpisodeIndex(index) != nil, duration >= 60, upNextCancelledFor != index else {
+        // A film (nothing comes next): the same box, with "Back to home" and no countdown.
+        let isEnd = nextEpisodeIndex(index) == nil && current?.kind == .movie && endDismissedFor != index
+        if endOfFilm != isEnd { endOfFilm = isEnd }
+        guard !pipActive, nextEpisodeIndex(index) != nil || isEnd, duration >= 60, upNextCancelledFor != index else {
             if upNextRemaining != nil { withAnimation(.easeIn(duration: 0.25)) { upNextRemaining = nil } }
             return
         }
@@ -542,7 +548,7 @@ final class PlayerModel: ObservableObject, Identifiable {
         } else {
             upNextRemaining = left
         }
-        if credits != nil, left <= 0, from + PlayerModel.upNextSeconds < duration - 1, state == .playing {
+        if !isEnd, credits != nil, left <= 0, from + PlayerModel.upNextSeconds < duration - 1, state == .playing {
             playNextNow()
         }
     }

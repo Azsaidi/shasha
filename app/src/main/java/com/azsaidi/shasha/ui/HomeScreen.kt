@@ -245,6 +245,13 @@ fun HomeScreen(
     val context = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(HomeTab.HOME) }
     val holder = rememberSaveableStateHolder()
+    val homeAsked = remember { intArrayOf(GoHome.requests) }
+    LaunchedEffect(GoHome.requests) {
+        if (homeAsked[0] != GoHome.requests) {
+            homeAsked[0] = GoHome.requests
+            tab = HomeTab.HOME
+        }
+    }
 
     val open: (StreamItem, List<StreamItem>) -> Unit = { item, list ->
         when (item.type) {

@@ -634,18 +634,32 @@ struct PlayerScreen: View {
                     .clipShape(RoundedRectangle(cornerRadius: 10))
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text(L("next_episode_in", max(Int(remaining.rounded(.up)), 1)))
-                    .font(.app(.caption, .semibold))
-                    .foregroundStyle(.white.opacity(0.6))
-                Text(episodeLine(next))
+                if !model.endOfFilm {
+                    Text(L("next_episode_in", max(Int(remaining.rounded(.up)), 1)))
+                        .font(.app(.caption, .semibold))
+                        .foregroundStyle(.white.opacity(0.6))
+                }
+                Text(model.endOfFilm ? next.title : episodeLine(next))
                     .font(.app(.subheadline, .bold))
                     .lineLimit(2)
-                ProgressView(value: min(max(1 - remaining / PlayerModel.upNextSeconds, 0), 1))
-                    .tint(Theme.accent)
+                if !model.endOfFilm {
+                    ProgressView(value: min(max(1 - remaining / PlayerModel.upNextSeconds, 0), 1))
+                        .tint(Theme.accent)
+                }
                 HStack(spacing: 8) {
-                    Button(L("play_now")) { model.playNextNow() }
+                    if model.endOfFilm {
+                        Button(L("back_home")) {
+                            let nav = AppNav.shared
+                            nav.tab = .home
+                            nav.homePath = NavigationPath()
+                            PlayerPresenter.shared.dismissPlayer()
+                        }
                         .buttonStyle(FilledStyle())
-                    Button(L(model.upNextAtCredits ? "watch_credits" : "cancel")) { model.cancelUpNext() }
+                    } else {
+                        Button(L("play_now")) { model.playNextNow() }
+                            .buttonStyle(FilledStyle())
+                    }
+                    Button(L(model.upNextAtCredits ? "watch_credits" : model.endOfFilm ? "close" : "cancel")) { model.cancelUpNext() }
                         .buttonStyle(QuietPillStyle())
                 }
                 .padding(.top, 4)
