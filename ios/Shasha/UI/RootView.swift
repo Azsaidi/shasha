@@ -297,6 +297,22 @@ struct LoginView: View {
         .toolbar {
             if existing != nil {
                 ToolbarItem(placement: .cancellationAction) { Button(L("cancel")) { dismiss() } }
+            } else {
+                // Choose the language before signing in. The whole app is rebuilt in it.
+                ToolbarItem(placement: .cancellationAction) {
+                    Menu {
+                        Picker(L("language"), selection: Binding(
+                            get: { L10n.shared.language },
+                            set: { value in DispatchQueue.main.async { L10n.shared.set(value) } }
+                        )) {
+                            Text(L("lang_system")).tag(L10n.system)
+                            Text(L("lang_en")).tag(L10n.english)
+                            Text(L("lang_ar")).tag(L10n.arabic)
+                        }
+                    } label: {
+                        Label(L("language"), systemImage: "globe").labelStyle(.iconOnly)
+                    }
+                }
             }
             // "Done" in the top bar while typing (a bar above the keyboard covered the form).
             ToolbarItem(placement: .confirmationAction) {

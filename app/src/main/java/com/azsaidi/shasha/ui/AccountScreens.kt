@@ -30,6 +30,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Visibility
@@ -158,7 +160,8 @@ fun LoginScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Spacer(Modifier.height(if (canGoBack) 0.dp else 32.dp))
+                if (editing == null) LanguageMenu(Modifier.align(Alignment.End))
+                Spacer(Modifier.height(if (canGoBack || editing == null) 0.dp else 32.dp))
                 if (editing == null) {
                     AppLogo(Modifier.size(88.dp))
                     Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
@@ -421,5 +424,42 @@ fun AccountsScreen(
             },
             dismissButton = { TextButton(onClick = { toDelete = null }, modifier = Modifier.focusRing(ButtonShape)) { Text(stringResource(R.string.cancel)) } },
         )
+    }
+}
+
+/** Choose the app's language before signing in. The page is rebuilt in it; typed fields stay. */
+@Composable
+private fun LanguageMenu(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val current = remember { com.azsaidi.shasha.data.Language.current(context) }
+    var open by remember { mutableStateOf(false) }
+    val options = listOf(
+        com.azsaidi.shasha.data.Language.SYSTEM to R.string.lang_system,
+        com.azsaidi.shasha.data.Language.ENGLISH to R.string.lang_en,
+        com.azsaidi.shasha.data.Language.ARABIC to R.string.lang_ar,
+    )
+    androidx.compose.foundation.layout.Box(modifier) {
+        TextButton(onClick = { open = true }, modifier = Modifier.focusRing(CircleShape)) {
+            Icon(Icons.Filled.Language, contentDescription = null)
+            Spacer(Modifier.size(6.dp))
+            // The language in use, not "System default", which says little on a first screen.
+            val shown = if (androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "ar") R.string.lang_ar else R.string.lang_en
+            Text(stringResource(shown))
+        }
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { (value, label) ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(stringResource(label)) },
+                    trailingIcon = { if (value == current) Icon(Icons.Filled.Check, contentDescription = null) },
+                    onClick = {
+                        open = false
+                        if (value != current) {
+                            com.azsaidi.shasha.data.Language.set(context, value)
+                            context.findActivity()?.recreate()
+                        }
+                    },
+                )
+            }
+        }
     }
 }

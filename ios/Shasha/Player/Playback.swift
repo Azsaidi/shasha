@@ -100,6 +100,7 @@ final class PlayerPresenter: ObservableObject {
         let key = items[min(max(index, 0), items.count - 1)].key
         if let last = lastPresented, last.key == key, Date().timeIntervalSince(last.at) < 2 { return }
         lastPresented = (key, Date())
+        RatePrompt.playerOpened()
         lastQueue = items
         let model = PlayerModel(items: items, index: min(max(index, 0), items.count - 1), fromStart: fromStart)
         if multiView {
@@ -124,6 +125,7 @@ final class PlayerPresenter: ObservableObject {
         rotateBack {
             model.close()
             self.withoutAnimation { self.player = nil }
+            RatePrompt.playerClosed()
         }
     }
 

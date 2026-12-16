@@ -23,6 +23,7 @@ Screenshots: `store/app-store/screenshots/` (iPhone 6.9", 1320×2868) and
 | Privacy Policy URL | https://azsaidi.github.io/shasha/privacy.html |
 | Marketing URL | (leave empty) |
 | Copyright | 2026 Your developer name, as shown on your Apple developer account |
+| Support email (in the app, on the support page and the privacy page) | support.shasha@gmail.com |
 
 ## Version 1.1.0
 
@@ -91,6 +92,7 @@ iptv,xtream,m3u,player,live tv,channels,films,movies,series,streaming,playlist,w
 |---|---|
 | Name | **شاشة** or **Shasha** |
 | Subtitle | **البث المباشر والأفلام والمسلسلات** |
+| Privacy Policy URL (App Information, Arabic) | https://azsaidi.github.io/shasha/privacy-ar.html |
 | Promotional text | تخطَّ المقدمات والملخصات والشارات، وشاهد أربع قنوات معًا، وأكمل من حيث توقفت على هاتفك وiPad والتلفاز. |
 | Keywords | `iptv,xtream,m3u,مشغل,قنوات,بث مباشر,أفلام,مسلسلات,حلقات,قائمة تشغيل,مشاهدة,تلفاز` |
 
@@ -131,7 +133,7 @@ in the app (`ios/Shasha/Resources/PrivacyInfo.xcprivacy`).
 | Field | Value |
 |---|---|
 | Sign-in required | **Yes**. User name **demo**, password **shasha**; the server address goes in the notes below (it's the third field on the sign-in screen). |
-| Contact | Your name, phone and email |
+| Contact | Your name and phone; email **support.shasha@gmail.com** |
 
 **Notes for the reviewer** (paste as is, then add the demo details):
 

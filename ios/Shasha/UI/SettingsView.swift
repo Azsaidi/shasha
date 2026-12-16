@@ -187,6 +187,15 @@ struct SettingsView: View {
 
                 Section(L("settings_about")) {
                     row(L("app_name"), Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "", ltr: true)
+                    Link(destination: RatePrompt.reviewURL) {
+                        Label(L("rate_app"), systemImage: "star.fill")
+                    }
+                    Link(destination: RatePrompt.supportURL) {
+                        Label(L("contact_support"), systemImage: "envelope.fill")
+                    }
+                    Link(destination: RatePrompt.privacyURL) {
+                        Label(L("privacy_policy"), systemImage: "hand.raised.fill")
+                    }
                 }
             }
             .labelStyle(RowLabelStyle())

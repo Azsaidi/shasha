@@ -431,4 +431,6 @@
     <string name="update_ready_body">تم تنزيل الإصدار %1$s. تثبيته الآن؟</string>
     <string name="auto_skip">تخطي المقدمات والملخصات تلقائيًا</string>
     <string name="back_home">العودة إلى الرئيسية</string>
+    <string name="privacy_policy">سياسة الخصوصية</string>
+    <string name="contact_support">تواصل مع الدعم</string>
 </resources>

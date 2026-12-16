@@ -430,4 +430,6 @@
     <string name="update_ready_body">Version %1$s has downloaded. Install it now?</string>
     <string name="auto_skip">Skip intros and recaps automatically</string>
     <string name="back_home">Back to home</string>
+    <string name="privacy_policy">Privacy policy</string>
+    <string name="contact_support">Contact support</string>
 </resources>

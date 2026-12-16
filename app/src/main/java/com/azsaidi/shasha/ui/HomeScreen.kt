@@ -58,7 +58,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
@@ -1792,6 +1794,26 @@ private fun SettingsTab(
             },
         )
         UpdateSection()
+        SettingButton(Icons.Filled.Email, stringResource(R.string.contact_support)) {
+            try {
+                context.startActivity(
+                    android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:support.shasha@gmail.com?subject=Shasha"))
+                )
+            } catch (_: Exception) {
+                // No email app (most TVs).
+                Toast.makeText(context, "support.shasha@gmail.com", Toast.LENGTH_LONG).show()
+            }
+        }
+        SettingButton(Icons.Filled.PrivacyTip, stringResource(R.string.privacy_policy)) {
+            try {
+                context.startActivity(
+                    android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://azsaidi.github.io/shasha/privacy.html"))
+                )
+            } catch (_: Exception) {
+                // No browser (some TVs).
+                Toast.makeText(context, "azsaidi.github.io/shasha/privacy.html", Toast.LENGTH_LONG).show()
+            }
+        }
         Text(
             stringResource(R.string.version_line, BuildConfig.VERSION_NAME),
             style = MaterialTheme.typography.bodySmall,

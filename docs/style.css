@@ -6,3 +6,6 @@ p, li { color: #c9ccd1; } .muted { color: #8b9198; font-size: 15px; }
 a { color: #fff; } nav a { margin-right: 18px; color: #b9bdc3; }
 .card { background: #1a1c1e; border-radius: 16px; padding: 18px 20px; margin: 14px 0; }
 [dir=rtl] { text-align: right; }
+
+[dir="rtl"] nav a { margin-right: 0; margin-left: 18px; }
+[dir="rtl"] body, html[dir="rtl"] body { font-family: -apple-system, "Segoe UI", Tahoma, sans-serif; }
