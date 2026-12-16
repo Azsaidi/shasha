@@ -15,11 +15,47 @@ enum SkipTimes {
 
     @MainActor private static var looked: [String: [Part]] = [:]
 
-    /// From TheIntroDB, for a film by its TMDB number. Empty when it doesn't know it.
+    /// A film by its TMDB number: from TheIntroDB, and what it lacks (often the credits) from
+    /// PublicMetaDB. Empty when neither knows it.
     @MainActor
     static func lookUp(tmdbId: String) async -> [Part] {
         guard let n = Int64(tmdbId) else { return [] }
-        return await ask("tmdb_id=\(n)")
+        let first = await ask("tmdb_id=\(n)")
+        if first.contains(where: { $0.kind == .intro }), first.contains(where: { $0.kind == .credits }) { return first }
+        let more = await publicMetaDb("tmdb_id=\(n)&media_type=movie")
+        return (first + more.filter { m in !first.contains { $0.kind == m.kind } }).sorted { $0.start < $1.start }
+    }
+
+    /// PublicMetaDB, through Shasha's relay (it holds the key). Remembered like TheIntroDB.
+    @MainActor
+    private static func publicMetaDb(_ query: String) async -> [Part] {
+        let key = "pmdb:" + query
+        if let known = looked[key] { return known }
+        guard let url = URL(string: CloudConfig.url + "/functions/v1/skips?" + query) else { return [] }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 10
+        request.setValue(CloudConfig.key, forHTTPHeaderField: "apikey")
+        guard let reply = try? await URLSession.shared.data(for: request) else { return [] }
+        let (data, response) = reply
+        var parts: [Part] = []
+        if (response as? HTTPURLResponse)?.statusCode == 200,
+           let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+           let items = json["items"] as? [[String: Any]] {
+            // Several people may have sent times: the first that has each part.
+            for (name, kind) in [("recap", Kind.recap), ("intro", Kind.intro), ("credits", Kind.credits)] {
+                for o in items {
+                    guard let start = (o["\(name)_start_ms"] as? NSNumber)?.doubleValue else { continue }
+                    guard let end = (o["\(name)_end_ms"] as? NSNumber)?.doubleValue ?? (kind == .credits ? Double.infinity : nil) else { continue }
+                    if end - start >= 5000 {
+                        parts.append(Part(kind: kind, start: start / 1000, end: end / 1000))
+                        break
+                    }
+                }
+            }
+        }
+        parts.sort { $0.start < $1.start }
+        looked[key] = parts
+        return parts
     }
 
     /// From TheIntroDB, one episode of a series found by the series' name. The provider gives no

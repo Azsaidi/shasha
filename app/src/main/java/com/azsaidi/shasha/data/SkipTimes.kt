@@ -21,9 +21,60 @@ object SkipTimes {
 
     private val looked = HashMap<String, List<Part>>()
 
-    /** From TheIntroDB: a film by its TMDB number. Empty when it doesn't know it. */
-    suspend fun lookUp(tmdbId: String): List<Part> =
-        tmdbId.toLongOrNull()?.let { ask("tmdb_id=$it") } ?: emptyList()
+    /**
+     * A film by its TMDB number: from TheIntroDB, and what it lacks (often the credits) from
+     * PublicMetaDB. Empty when neither knows it.
+     */
+    suspend fun lookUp(tmdbId: String): List<Part> {
+        val id = tmdbId.toLongOrNull() ?: return emptyList()
+        val first = ask("tmdb_id=$id")
+        if (Kind.entries.all { k -> first.any { it.kind == k } || k == Kind.RECAP }) return first
+        val more = publicMetaDb("tmdb_id=$id&media_type=movie")
+        return (first + more.filter { m -> first.none { it.kind == m.kind } }).sortedBy { it.start }
+    }
+
+    /** PublicMetaDB, through Shasha's relay (it holds the key). Remembered like TheIntroDB. */
+    private suspend fun publicMetaDb(query: String): List<Part> {
+        val key = "pmdb:$query"
+        synchronized(looked) { looked[key] }?.let { return it }
+        val parts = withContext(Dispatchers.IO) {
+            runCatching {
+                val conn = (URL("${CloudConfig.URL}/functions/v1/skips?$query").openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8_000
+                    readTimeout = 10_000
+                    setRequestProperty("apikey", CloudConfig.KEY)
+                }
+                try {
+                    if (conn.responseCode != 200) return@runCatching emptyList()
+                    val items = JSONObject(conn.inputStream.bufferedReader().readText()).optJSONArray("items")
+                        ?: return@runCatching emptyList()
+                    val out = mutableListOf<Part>()
+                    // Several people may have sent times: the first that has each part.
+                    for ((name, kind) in listOf("recap" to Kind.RECAP, "intro" to Kind.INTRO, "credits" to Kind.CREDITS)) {
+                        for (i in 0 until items.length()) {
+                            val o = items.optJSONObject(i) ?: continue
+                            if (o.isNull("${name}_start_ms")) continue
+                            val start = o.optLong("${name}_start_ms")
+                            val end = if (o.isNull("${name}_end_ms")) {
+                                if (kind == Kind.CREDITS) Long.MAX_VALUE else continue
+                            } else {
+                                o.optLong("${name}_end_ms")
+                            }
+                            if (end - start >= 5_000) {
+                                out.add(Part(kind, start, end))
+                                break
+                            }
+                        }
+                    }
+                    out.sortedBy { it.start }
+                } finally {
+                    conn.disconnect()
+                }
+            }.getOrNull()
+        } ?: return emptyList()
+        synchronized(looked) { looked[key] = parts }
+        return parts
+    }
 
     /**
      * From TheIntroDB: one episode of a series, found by the series' name. The provider gives no
