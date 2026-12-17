@@ -172,7 +172,7 @@ class PlayerActivity : ComponentActivity() {
     @Volatile private var playingLive = false
     private var liveRetryIndex = -1
     private lateinit var reconnectView: FrameLayout
-    private lateinit var reconnectSpinner: ProgressBar
+    private lateinit var reconnectSpinner: LoadingRing
     private lateinit var reconnectText: TextView
     private val liveRetryRunnable = Runnable { retryLive() }
     private val liveSteadyRunnable = Runnable { liveRetries = 0 }
@@ -787,9 +787,7 @@ class PlayerActivity : ComponentActivity() {
             },
         )
         // A ring centred on the play button (a little bigger, so it shows around it), the words under it.
-        reconnectSpinner = ProgressBar(this).apply {
-            indeterminateTintList = android.content.res.ColorStateList.valueOf(0xFFD5D8DC.toInt())
-        }
+        reconnectSpinner = LoadingRing(this, 0xFFD5D8DC.toInt(), dp(3).toFloat())
         reconnectText = TextView(this).apply {
             text = getString(R.string.reconnecting)
             typeface = appFont(medium = true)
@@ -2018,30 +2016,54 @@ class PlayerActivity : ComponentActivity() {
             reconnectText.isSingleLine = failed == null
             reconnectText.maxWidth = dp(440)
             reconnectText.gravity = Gravity.CENTER
-            // Sized and placed from the play button itself, so the ring is centred on it.
-            val play = playerView.findViewById<View>(androidx.media3.ui.R.id.exo_play_pause)
-            val size = (play?.width?.takeIf { it > 0 } ?: dp(56)) + dp(16)
-            if (reconnectSpinner.layoutParams.width != size) {
-                reconnectSpinner.layoutParams = (reconnectSpinner.layoutParams as FrameLayout.LayoutParams).apply {
-                    width = size
-                    height = size
-                }
-            }
-            // Where the button really is (the controls hidden: the middle, where it shows).
-            var dx = 0f
-            var dy = 0f
-            if (play != null && play.isShown && play.width > 0 && reconnectView.width > 0) {
-                val at = IntArray(2).also { play.getLocationInWindow(it) }
-                val box = IntArray(2).also { reconnectView.getLocationInWindow(it) }
-                dx = (at[0] + play.width / 2f) - (box[0] + reconnectView.width / 2f)
-                dy = (at[1] + play.height / 2f) - (box[1] + reconnectView.height / 2f)
-            }
-            reconnectSpinner.translationX = dx
-            reconnectSpinner.translationY = dy
-            reconnectText.translationX = dx
-            reconnectText.translationY = dy + size / 2 + dp(22)
+            placeReconnecting()
+            // The play button may not be laid out yet (controls hidden): again once it is.
+            reconnectView.post { placeReconnecting() }
         }
         reconnectView.visibility = if (on) View.VISIBLE else View.GONE
+    }
+
+    /**
+     * The ring centred on the play button and a little bigger (on TV, bigger than the button
+     * zoomed in when the remote is on it), the words under it. Placed from the button's layout
+     * position, which the zoom doesn't move; with the controls hidden, the middle, where it shows.
+     */
+    private fun placeReconnecting() {
+        val play = playerView.findViewById<View>(androidx.media3.ui.R.id.exo_play_pause)
+        val box = reconnectView
+        val buttonSize = play?.width?.takeIf { it > 0 } ?: dp(56)
+        val size = (buttonSize * (if (isTv) 1.18f else 1f)).toInt() + dp(14)
+        if (reconnectSpinner.layoutParams.width != size) {
+            reconnectSpinner.layoutParams = (reconnectSpinner.layoutParams as FrameLayout.LayoutParams).apply {
+                width = size
+                height = size
+            }
+        }
+        var dx = 0f
+        var dy = 0f
+        if (play != null && play.isShown && play.width > 0 && box.width > 0) {
+            // The button's centre in the box, from the layout positions up to their shared parent.
+            var x = play.width / 2f
+            var y = play.height / 2f
+            var v: View = play
+            val common = box.parent as? View
+            while (v !== common) {
+                x += v.left + v.translationX
+                y += v.top + v.translationY
+                val parent = v.parent as? View ?: break
+                x -= parent.scrollX
+                y -= parent.scrollY
+                v = parent
+            }
+            if (v === common) {
+                dx = x - (box.left + box.width / 2f)
+                dy = y - (box.top + box.height / 2f)
+            }
+        }
+        reconnectSpinner.translationX = dx
+        reconnectSpinner.translationY = dy
+        reconnectText.translationX = dx
+        reconnectText.translationY = dy + size / 2f + dp(22)
     }
 
     private fun errorMessage(error: PlaybackException): String {
@@ -2143,5 +2165,38 @@ class PlayerActivity : ComponentActivity() {
         const val UP_NEXT_MS = 15_000L
         private const val PLAYBACK_NOTIFICATION_ID = 4202
         private const val PLAYBACK_CHANNEL_ID = "playback"
+    }
+}
+
+/** Spinning ring (the same on every Android version: the system spinner can't be made bigger on some). */
+private class LoadingRing(context: Context, color: Int, private val stroke: Float) : View(context) {
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+        strokeWidth = stroke
+        strokeCap = android.graphics.Paint.Cap.ROUND
+        this.color = color
+    }
+    private val oval = android.graphics.RectF()
+    private val spin = android.animation.ValueAnimator.ofFloat(0f, 360f).apply {
+        duration = 900
+        repeatCount = android.animation.ValueAnimator.INFINITE
+        interpolator = android.view.animation.LinearInterpolator()
+        addUpdateListener { invalidate() }
+    }
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        val half = stroke / 2
+        oval.set(half, half, width - half, height - half)
+        canvas.drawArc(oval, spin.animatedValue as Float - 90f, 260f, false, paint)
+    }
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (isVisible) { if (!spin.isStarted) spin.start() } else spin.cancel()
+    }
+
+    override fun onDetachedFromWindow() {
+        spin.cancel()
+        super.onDetachedFromWindow()
     }
 }
