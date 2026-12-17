@@ -32,27 +32,92 @@ final class AutoTranslate: ObservableObject {
     /// "ar" or "en", from the app's language.
     var target: String { L10n.shared.code == "ar" ? "ar" : "en" }
 
-    /// True when `text` is in the other language: letters of the other script, almost none of `target`'s.
+    /// True when `text` has something to translate: written in the other language, or with sentences
+    /// in it that are (a description in both languages, or with a name in the app's own).
     nonisolated static func needs(_ text: String, target: String) -> Bool {
+        chunks(text, target: target).contains { $0.foreign }
+    }
+
+    /// `text` in runs of whole sentences, each marked whether it's in the other language: those are
+    /// translated, the rest kept as written.
+    nonisolated static func chunks(_ text: String, target: String) -> [(text: String, foreign: Bool)] {
+        var pieces: [String] = []
+        var current = ""
+        for ch in text {
+            current.append(ch)
+            if ".!?؟\n".contains(ch) {
+                pieces.append(current)
+                current = ""
+            }
+        }
+        if !current.isEmpty { pieces.append(current) }
+        var out: [(text: String, foreign: Bool)] = []
+        for piece in pieces {
+            // Without letters (numbers, punctuation): goes with what's before it.
+            let hasLetters = piece.contains { $0.isLetter }
+            let isForeign = !hasLetters && !out.isEmpty ? out[out.count - 1].foreign : foreign(piece, target: target)
+            if let last = out.last, last.foreign == isForeign {
+                out[out.count - 1] = (last.text + piece, isForeign)
+            } else {
+                out.append((piece, isForeign))
+            }
+        }
+        return out
+    }
+
+    /// Mostly letters of the other script: an English name in an Arabic sentence doesn't stop it.
+    nonisolated private static func foreign(_ text: String, target: String) -> Bool {
         var arabic = 0
         var latin = 0
+        var arabicWords = 0
+        var inArabicWord = false
         for u in text.unicodeScalars {
+            var isArabic = false
             switch u.value {
-            case 0x0600...0x06FF, 0x0750...0x077F, 0xFB50...0xFDFF, 0xFE70...0xFEFF: arabic += 1
+            case 0x0600...0x06FF, 0x0750...0x077F, 0xFB50...0xFDFF, 0xFE70...0xFEFF:
+                arabic += 1
+                isArabic = true
             case 0x41...0x5A, 0x61...0x7A: latin += 1
             default: break
             }
+            if isArabic && !inArabicWord { arabicWords += 1 }
+            inArabicWord = isArabic || (inArabicWord && !CharacterSet.whitespacesAndNewlines.contains(u))
         }
-        let own = target == "ar" ? arabic : latin
-        let other = target == "ar" ? latin : arabic
-        return other >= 3 && own * 10 < other
+        // Names in an Arabic sentence are often in English letters (more of them than Arabic ones):
+        // two Arabic words or more make it Arabic all the same.
+        let sentenceIsArabic = arabicWords >= 2 || arabic > latin
+        return target == "ar" ? (!sentenceIsArabic && latin >= 3) : (sentenceIsArabic && arabic >= 3)
     }
 
     /// `text` in the app's language when it's written in the other one, else nil (also while it's being translated).
+    /// Text in both languages: only the sentences in the other one are translated (each on its own).
     func translation(_ text: String?) -> String? {
         guard on, available, let text, !text.isEmpty else { return nil }
         let target = self.target
-        guard Self.needs(text, target: target) else { return nil }
+        let parts = Self.chunks(text, target: target)
+        guard parts.contains(where: { $0.foreign }) else { return nil }
+        if parts.count == 1 { return whole(text, target: target) }
+        var out = ""
+        var ready = true
+        for part in parts {
+            let core = part.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard part.foreign, !core.isEmpty else {
+                out += part.text
+                continue
+            }
+            if let done = whole(core, target: target) {
+                out += part.text.replacingOccurrences(of: core, with: done)
+            } else if failed.contains(target + "|" + core) {
+                out += part.text
+            } else {
+                ready = false
+            }
+        }
+        return ready && out != text ? out : nil
+    }
+
+    /// `text` translated as one piece, else nil (asked for, if it isn't yet).
+    private func whole(_ text: String, target: String) -> String? {
         let key = target + "|" + text
         if let done = results[key] { return done }
         if !failed.contains(key), pending[target]?.contains(text) != true {

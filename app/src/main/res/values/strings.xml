@@ -217,6 +217,11 @@
     <string name="epg_now">Now: %1$s  (%2$s–%3$s)</string>
     <string name="epg_next">Next: %1$s  %2$s</string>
     <string name="err_stream_refused">The server refused this stream. Your subscription may be expired or using all its connections.</string>
+    <string name="skips_intro">Intro</string>
+    <string name="skips_recap">Recap</string>
+    <string name="skips_credits">Credits</string>
+    <string name="reconnecting">Reconnecting…</string>
+    <string name="err_channel_off">Your provider isn’t sending this channel right now, or your subscription is in use on another device. Try again later.</string>
     <string name="err_stream_network">Couldn’t reach the stream. Check your internet connection.</string>
     <string name="err_stream_format">This stream’s format isn’t supported on this device.</string>
     <string name="err_stream_generic">Can’t play this stream (%1$s).</string>

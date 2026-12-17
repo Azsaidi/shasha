@@ -48,25 +48,81 @@ object AutoTranslate {
     /** "ar" or "en": the language to translate into, from the app's own language. */
     fun target(language: String): String = if (language == "ar") "ar" else "en"
 
-    /** True when [text] is in the other language: letters of the other script, almost none of [target]'s. */
-    fun needs(text: String, target: String): Boolean {
-        var arabic = 0
-        var latin = 0
-        for (c in text) {
-            when {
-                c in '؀'..'ۿ' || c in 'ݐ'..'ݿ' || c in 'ﭐ'..'﷿' || c in 'ﹰ'..'﻿' -> arabic++
-                c in 'a'..'z' || c in 'A'..'Z' -> latin++
+    /**
+     * True when [text] has something to translate: written in the other language, or with
+     * sentences in it that are (a description in both languages, or with a name in the app's own).
+     */
+    fun needs(text: String, target: String): Boolean = chunks(text, target).any { it.second }
+
+    /**
+     * [text] in runs of whole sentences, each marked whether it's in the other language: those
+     * are translated, the rest kept as written.
+     */
+    fun chunks(text: String, target: String): List<Pair<String, Boolean>> {
+        val out = mutableListOf<Pair<String, Boolean>>()
+        for (piece in text.split(SENTENCE_END)) {
+            if (piece.isEmpty()) continue
+            // Without letters (numbers, punctuation): goes with what's before it.
+            val foreign = if (letters(piece) == 0 && out.isNotEmpty()) out.last().second else foreign(piece, target)
+            if (out.isNotEmpty() && out.last().second == foreign) {
+                out[out.size - 1] = (out.last().first + piece) to foreign
+            } else {
+                out.add(piece to foreign)
             }
         }
-        val own = if (target == "ar") arabic else latin
-        val other = if (target == "ar") latin else arabic
-        return other >= 3 && own * 10 < other
+        return out
+    }
+
+    private val SENTENCE_END = Regex("(?<=[.!?؟\n])")
+
+    private fun letters(text: String): Int = text.count { it.isLetter() }
+
+    /** Mostly letters of the other script: an English name in an Arabic sentence doesn't stop it. */
+    private fun foreign(text: String, target: String): Boolean {
+        var arabic = 0
+        var latin = 0
+        var arabicWords = 0
+        var inArabicWord = false
+        for (c in text) {
+            val isArabic = c in '؀'..'ۿ' || c in 'ݐ'..'ݿ' || c in 'ﭐ'..'﷿' || c in 'ﹰ'..'﻿'
+            when {
+                isArabic -> arabic++
+                c in 'a'..'z' || c in 'A'..'Z' -> latin++
+            }
+            if (isArabic && !inArabicWord) arabicWords++
+            inArabicWord = isArabic || (inArabicWord && !c.isWhitespace())
+        }
+        // Names in an Arabic sentence are often in English letters (more of them than Arabic ones):
+        // two Arabic words or more make it Arabic all the same.
+        val sentenceIsArabic = arabicWords >= 2 || arabic > latin
+        return if (target == "ar") !sentenceIsArabic && latin >= 3 else sentenceIsArabic && arabic >= 3
     }
 
     fun cached(text: String, target: String): String? = cache.get("$target|$text")
 
-    /** The translation, or null if it can't be had right now. */
+    /**
+     * The translation, or null if it can't be had right now. Text in both languages: only the
+     * sentences in the other one are translated.
+     */
     suspend fun translate(text: String, target: String): String? {
+        cached(text, target)?.let { return it }
+        val parts = chunks(text, target)
+        if (parts.none { it.second }) return null
+        if (parts.size == 1) return translateOne(text, target)
+        val out = StringBuilder()
+        for ((piece, foreign) in parts) {
+            val core = piece.trim()
+            if (!foreign || core.isEmpty()) {
+                out.append(piece)
+                continue
+            }
+            val done = translateOne(core, target) ?: return null
+            out.append(piece.replace(core, done))
+        }
+        return out.toString().also { cache.put("$target|$text", it) }
+    }
+
+    private suspend fun translateOne(text: String, target: String): String? {
         cached(text, target)?.let { return it }
         val source = if (target == "ar") TranslateLanguage.ENGLISH else TranslateLanguage.ARABIC
         val pair = "$source>$target"

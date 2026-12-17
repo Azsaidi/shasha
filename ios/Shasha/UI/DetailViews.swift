@@ -71,6 +71,7 @@ struct MovieDetailView: View {
     @ObservedObject private var tr = AutoTranslate.shared
     @State private var original = false
     @State private var people: [Person] = []
+    @State private var skips: [SkipTimes.Part] = []
 
     /// In the app's language when it's written in the other one, unless "Show original" was tapped.
     private func shown(_ text: String) -> String { original ? text : tr.translation(text) ?? text }
@@ -144,6 +145,7 @@ struct MovieDetailView: View {
                             .font(.app(.subheadline))
                             .foregroundStyle(.green)
                     }
+                    SkipsBadge(parts: skips)
 
                     if loading {
                         ProgressView().frame(maxWidth: .infinity)
@@ -171,6 +173,7 @@ struct MovieDetailView: View {
             info = try? await api.vodInfo(item.id)
             loading = false
             people = await People.film(tmdbId: info?.tmdbId, cast: info?.cast, director: info?.director, directorRole: L("director_role"))
+            if let tmdb = info?.tmdbId { skips = await SkipTimes.lookUp(tmdbId: tmdb) }
         }
     }
 
@@ -181,6 +184,25 @@ struct MovieDetailView: View {
         if let d = info?.duration { out.append(d) }
         if let r = info?.rating ?? item.rating, let v = Double(r), v > 0 { out.append("★ \(String(format: "%.1f", v))") }
         return out
+    }
+}
+
+/// Which parts the player can skip (recap, intro, end credits), known for this title.
+struct SkipsBadge: View {
+    let parts: [SkipTimes.Part]
+
+    var body: some View {
+        let kinds = Set(parts.map(\.kind))
+        let order: [(SkipTimes.Kind, String)] = [(.recap, "skips_recap"), (.intro, "skips_intro"), (.credits, "skips_credits")]
+        let names = order.filter { kinds.contains($0.0) }.map { L($0.1) }
+        if !names.isEmpty {
+            Label(names.joined(separator: " · "), systemImage: "forward.fill")
+                .font(.app(.footnote, .medium))
+                .foregroundStyle(.white.opacity(0.75))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
     }
 }
 
@@ -244,12 +266,20 @@ struct SeriesDetailView: View {
     @ObservedObject private var tr = AutoTranslate.shared
     @State private var original = false
     @State private var people: [Person] = []
+    @State private var skips: [SkipTimes.Part] = []
 
     /// In the app's language when it's written in the other one, unless "Show original" was tapped.
     private func shown(_ text: String) -> String { original ? text : tr.translation(text) ?? text }
     private func shownName(_ text: String) -> String { original ? text : tr.title(text) ?? text }
     private var translatedAny: Bool {
         tr.title(info?.name ?? item.name) != nil || tr.translation(info?.plot) != nil || tr.translation(info?.genre) != nil
+    }
+
+    /// The episode the big button plays: its skippable parts are shown.
+    private var actionEpisode: Episode? {
+        guard let info, let action = seriesAction(info, latest: session.latestEpisode(item.id)) else { return nil }
+        let list = info.seasons[action.season] ?? []
+        return list.indices.contains(action.index) ? list[action.index] : nil
     }
 
     var body: some View {
@@ -298,6 +328,10 @@ struct SeriesDetailView: View {
         .task {
             people = await People.series(name: item.name)
         }
+        .task(id: actionEpisode.map { "\($0.season)-\($0.number)" }) {
+            guard let ep = actionEpisode else { return }
+            skips = await SkipTimes.lookUpEpisode(seriesName: item.name, season: ep.season, episode: ep.number)
+        }
     }
 
     private func load() async {
@@ -341,6 +375,7 @@ struct SeriesDetailView: View {
         }
 
         TrailerButton(state: trailer)
+        SkipsBadge(parts: skips)
 
         if let plot = info.plot {
             Text(shown(plot)).font(.app(.body)).foregroundStyle(.white.opacity(0.9)).lineLimit(6)

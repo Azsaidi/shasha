@@ -74,7 +74,7 @@ jobs:
       - name: Version
         run: |
           N=$(git rev-list --count HEAD)
-          echo "Build number $N (1.1.0.$N)"
+          echo "Build number $N (1.1.1.$N)"
           cd ios && agvtool new-version -all "$N"
 
       - name: Code signing

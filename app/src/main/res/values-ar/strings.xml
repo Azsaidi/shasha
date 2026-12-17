@@ -214,6 +214,11 @@
     <string name="epg_now">الآن: %1$s  (%2$s–%3$s)</string>
     <string name="epg_next">التالي: %1$s  %2$s</string>
     <string name="err_stream_refused">رفض الخادم هذا البث. قد يكون اشتراكك منتهيًا أو يستخدم كل اتصالاته.</string>
+    <string name="skips_intro">المقدمة</string>
+    <string name="skips_recap">الملخص</string>
+    <string name="skips_credits">الشارة</string>
+    <string name="reconnecting">جارٍ إعادة الاتصال…</string>
+    <string name="err_channel_off">مزوّدك لا يبث هذه القناة حاليًا، أو أن اشتراكك قيد الاستخدام على جهاز آخر. حاول لاحقًا.</string>
     <string name="err_stream_network">تعذّر الوصول إلى البث. تحقّق من اتصالك بالإنترنت.</string>
     <string name="err_stream_format">صيغة هذا البث غير مدعومة على هذا الجهاز.</string>
     <string name="err_stream_generic">تعذّر تشغيل هذا البث (%1$s).</string>

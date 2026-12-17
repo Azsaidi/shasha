@@ -25,7 +25,7 @@ public static class Updater
         get
         {
             var v = Assembly.GetExecutingAssembly().GetName().Version;
-            return v == null ? "1.1.0" : $"{v.Major}.{v.Minor}.{v.Build}.{v.Revision}";
+            return v == null ? "1.1.1" : $"{v.Major}.{v.Minor}.{v.Build}.{v.Revision}";
         }
     }
 

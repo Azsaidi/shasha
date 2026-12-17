@@ -176,6 +176,11 @@
 "epg_now" = "Now: %1$@  (%2$@–%3$@)";
 "epg_next" = "Next: %1$@  %2$@";
 "err_stream_refused" = "The server refused this stream. Your subscription may be expired or using all its connections.";
+"skips_intro" = "Intro";
+"skips_recap" = "Recap";
+"skips_credits" = "Credits";
+"reconnecting" = "Reconnecting…";
+"err_channel_off" = "Your provider isn’t sending this channel right now, or your subscription is in use on another device. Try again later.";
 "err_stream_network" = "Couldn’t reach the stream. Check your internet connection.";
 "err_stream_format" = "This stream’s format isn’t supported on this device.";
 "err_stream_generic" = "Can’t play this stream (%1$@).";

@@ -73,6 +73,7 @@ public sealed class PlayerWindow : Window
     readonly Slider _volume = new() { Minimum = 0, Maximum = 100, Width = 110, VerticalAlignment = VerticalAlignment.Center };
     readonly Grid _timeRow = new();
     readonly ProgressBar _spinner = new() { IsIndeterminate = true, Width = 160, Height = 4, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBlock _reconnecting = new() { Foreground = Brushes.White, FontSize = 14, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 44, 0, 0), Visibility = Visibility.Collapsed, IsHitTestVisible = false };
     readonly StackPanel _errorPanel = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
     readonly TextBlock _errorText = new() { Foreground = Brushes.White, FontSize = 16, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, MaxWidth = 520 };
     readonly Border _epg;
@@ -274,7 +275,8 @@ public sealed class PlayerWindow : Window
         _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); _toast.Visibility = Visibility.Collapsed; };
         Toast.Shown += OnToast;
 
-        foreach (var e in new UIElement[] { _spinner, _errorPanel, _skipBubble, _epg, _upNext, _top, _bottom, _toast }) _overlay.Children.Add(e);
+        _reconnecting.Text = L("reconnecting");
+        foreach (var e in new UIElement[] { _spinner, _reconnecting, _errorPanel, _skipBubble, _epg, _upNext, _top, _bottom, _toast }) _overlay.Children.Add(e);
         _view.Content = _overlay;
         Content = _view;
 
@@ -349,6 +351,13 @@ public sealed class PlayerWindow : Window
         p.EncounteredError += (_, _) => Ui.Post(() =>
         {
             if (p != _player || _closing) return;
+            // A live channel: providers' channels often drop and come back, so keep trying for about
+            // half a minute (TS and HLS in turn), also after it has played.
+            if (Current?.IsLive == true)
+            {
+                if (!ScheduleLiveRetry()) _ = ShowLiveFailure();
+                return;
+            }
             // Often the provider hasn't let go of the previous stream yet: try again shortly.
             if (!_hadPlayback && _autoRetries < 2)
             {
@@ -358,7 +367,7 @@ public sealed class PlayerWindow : Window
                 var at = Math.Max(_lastPosition, _resumeTarget);
                 _ = Task.Delay(2500).ContinueWith(_ => Ui.Post(() =>
                 {
-                    if (!_closing && _index == index && !_hadPlayback) Load(index, Current?.IsLive == true ? 0 : at, retry: true);
+                    if (!_closing && _index == index && !_hadPlayback) Load(index, at, retry: true);
                 }));
                 return;
             }
@@ -410,6 +419,57 @@ public sealed class PlayerWindow : Window
     }
 
     int _autoRetries;
+    DateTime _playingSince;
+    static readonly int[] LiveRetryDelays = { 1500, 2500, 4000, 6000, 8000, 10000 };
+
+    /// <summary>Another try at the live channel after a short wait; false once the tries are used up.</summary>
+    bool ScheduleLiveRetry()
+    {
+        if (_autoRetries >= LiveRetryDelays.Length) return false;
+        var delay = LiveRetryDelays[_autoRetries];
+        _autoRetries++;
+        Core.Trace.Write($"player: live channel dropped, reconnecting ({_autoRetries})");
+        _errorPanel.Visibility = Visibility.Collapsed;
+        _spinner.Visibility = Visibility.Visible;
+        _reconnecting.Visibility = Visibility.Visible;
+        var index = _index;
+        _ = Task.Delay(delay).ContinueWith(_ => Ui.Post(() =>
+        {
+            if (!_closing && _index == index && Current?.IsLive == true) Load(index, 0, retry: true);
+        }));
+        return true;
+    }
+
+    /// <summary>Out of tries: says whether the provider refused the channel (HTTP 503) or the connection failed.</summary>
+    async Task ShowLiveFailure()
+    {
+        var item = Current;
+        var index = _index;
+        int? status = null;
+        if (item != null && item.IsRemote)
+        {
+            try
+            {
+                using var req = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, item.Url);
+                req.Headers.TryAddWithoutValidation("User-Agent", Http.UserAgent);
+                using var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(8));
+                using var res = await Http.Client.SendAsync(req, System.Net.Http.HttpCompletionOption.ResponseHeadersRead, cts.Token);
+                status = (int)res.StatusCode;
+            }
+            catch { }
+        }
+        Ui.Post(() =>
+        {
+            if (_closing || _index != index) return;
+            _reconnecting.Visibility = Visibility.Collapsed;
+            ShowError(status == 503 ? L("err_channel_off") : L("err_stream_network"));
+        });
+    }
+
+    static string OtherLiveFormat(string url) =>
+        url.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase) ? url[..^5] + ".ts"
+        : url.EndsWith(".ts", StringComparison.OrdinalIgnoreCase) ? url[..^3] + ".m3u8"
+        : url;
 
     void Load(int index, double? start = null, bool retry = false)
     {
@@ -456,14 +516,21 @@ public sealed class PlayerWindow : Window
             RunInOrder(() => previous.Stop(), "stop");
         }
         if (_clarity != null) _clarity.Settings = sound;
-        if (!retry) _autoRetries = 0;
+        if (!retry)
+        {
+            _autoRetries = 0;
+            _reconnecting.Visibility = Visibility.Collapsed;
+        }
         _clarityButton.Content = L(sound?.LabelKey ?? "clarity_0");
 
+        // Reconnecting a live channel: every other try in the other format (TS / HLS).
+        var url = live && retry && _autoRetries % 2 == 0 ? OtherLiveFormat(item.Url) : item.Url;
         var media = item.IsRemote
-            ? new Media(Vlc, new Uri(item.Url))
-            : new Media(Vlc, item.Url, FromType.FromPath);
+            ? new Media(Vlc, new Uri(url))
+            : new Media(Vlc, url, FromType.FromPath);
         media.AddOption($":http-user-agent={Http.UserAgent}");
-        media.AddOption(":network-caching=1500");
+        // Live: a bigger buffer, as some providers send a channel in bursts every few seconds.
+        media.AddOption(live ? ":network-caching=6000" : ":network-caching=1500");
         var player = _player;
         WhenVideoReady(_view, player, () => RunInOrder(() =>
         {
@@ -547,7 +614,9 @@ public sealed class PlayerWindow : Window
     {
         if (!_hadPlayback) Core.Trace.Write("player: playing");
         _spinner.Visibility = Visibility.Collapsed;
+        _reconnecting.Visibility = Visibility.Collapsed;
         _errorPanel.Visibility = Visibility.Collapsed;
+        _playingSince = DateTime.UtcNow;
         var item = Current;
         if (!_hadPlayback && item != null)
         {
@@ -566,6 +635,8 @@ public sealed class PlayerWindow : Window
     {
         var item = Current;
         if (item == null) return;
+        // A live channel never ends: the provider dropped it.
+        if (item.IsLive && ScheduleLiveRetry()) return;
         if (!item.IsLive)
         {
             MarkFinished(_index, _lastDuration);
@@ -604,6 +675,8 @@ public sealed class PlayerWindow : Window
         if (item == null || _closing) return;
         var length = _player.Length / 1000.0;
         var pos = _player.Time / 1000.0;
+        // A live channel playing steadily for a while: the next drop gets the full set of tries again.
+        if (item.IsLive && _autoRetries > 0 && _player.IsPlaying && (DateTime.UtcNow - _playingSince).TotalSeconds > 20) _autoRetries = 0;
         if (_resumeTarget > 0)
         {
             // Wait until the player has really jumped to the saved spot (or give up after 20 s).

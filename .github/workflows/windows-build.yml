@@ -24,7 +24,7 @@ jobs:
 
       - name: Version
         shell: pwsh
-        run: echo "VERSION=1.1.0.$(git rev-list --count HEAD)" >> $env:GITHUB_ENV
+        run: echo "VERSION=1.1.1.$(git rev-list --count HEAD)" >> $env:GITHUB_ENV
 
       - name: Build and publish
         shell: pwsh

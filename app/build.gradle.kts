@@ -16,7 +16,7 @@ android {
         minSdk = 24
         targetSdk = 34
         versionCode = buildNumber
-        versionName = "1.1.0.$buildNumber"
+        versionName = "1.1.1.$buildNumber"
     }
 
     // Fixed key kept in this private repo so every new build installs over the old one.

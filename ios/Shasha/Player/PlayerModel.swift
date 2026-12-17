@@ -62,6 +62,13 @@ final class PlayerModel: ObservableObject, Identifiable {
     /// "Watch credits" pressed: the card comes back only for the last seconds.
     private var creditsWatchedFor: Int?
     private var retried = Set<Int>()
+    /// A live channel that failed or dropped: reconnecting quietly for about half a minute
+    /// (providers' channels often drop and come back), HLS and TS in turn.
+    @Published private(set) var reconnecting = false
+    private var liveRetries = 0
+    private var liveRetryIndex = -1
+    private var liveRetryTask: Task<Void, Never>?
+    private static let liveRetryDelays: [Double] = [1.5, 2.5, 4, 6, 8, 10]
     private var lastSaved = Date()
     private var epgTask: Task<Void, Never>?
     private var hideTask: Task<Void, Never>?
@@ -159,8 +166,9 @@ final class PlayerModel: ObservableObject, Identifiable {
         return !entry.finished && entry.position > 10 ? entry.position : 0
     }
 
-    private func load(_ i: Int, seekToSaved: Bool = true, url override: URL? = nil, start: Double? = nil, preferVLC: Bool = false) {
+    private func load(_ i: Int, seekToSaved: Bool = true, url override: URL? = nil, start: Double? = nil, preferVLC: Bool = false, keepRetries: Bool = false) {
         guard items.indices.contains(i) else { return }
+        if !keepRetries { stopLiveRetry() }
         let item = items[i]
         let url = override ?? item.url
         let startAt = start ?? (seekToSaved ? savedPosition(item) : 0)
@@ -213,6 +221,7 @@ final class PlayerModel: ObservableObject, Identifiable {
         state = s
         defer { NowPlaying.shared.update(force: true) }
         if s == .playing {
+            reconnecting = false
             if playingSince == nil { playingSince = Date() }
         } else {
             playingSince = nil
@@ -221,33 +230,82 @@ final class PlayerModel: ObservableObject, Identifiable {
         case .ended:
             finishedCurrent()
         case .failed:
-            if tryAlternative() { return }
+            if current?.isLive == true {
+                if scheduleLiveRetry() { return }
+                liveFailed()
+                return
+            }
             showControls(autoHide: false)
         default:
             break
         }
     }
 
-    /// Live channel failed: try the other format once (HLS ↔ TS) before giving up.
-    private func tryAlternative() -> Bool {
-        guard let item = current, item.isLive, !retried.contains(index) else { return false }
-        retried.insert(index)
-        let url = item.url.absoluteString
-        let alternative: String?
-        if url.hasSuffix(".m3u8") {
-            alternative = Engines.vlcAvailable ? String(url.dropLast(5)) + ".ts" : nil
-        } else if url.hasSuffix(".ts") {
-            alternative = String(url.dropLast(3)) + ".m3u8"
-        } else {
-            alternative = nil
+    /// The same live channel in the other format (HLS ↔ TS), if this device can play it.
+    private func otherLiveFormat(_ url: URL) -> URL? {
+        let s = url.absoluteString
+        if s.hasSuffix(".m3u8") { return Engines.vlcAvailable ? URL(string: String(s.dropLast(5)) + ".ts") : nil }
+        if s.hasSuffix(".ts") { return URL(string: String(s.dropLast(3)) + ".m3u8") }
+        return nil
+    }
+
+    /// Another try at the live channel after a short wait (spinner and "Reconnecting…" meanwhile);
+    /// false once the tries are used up.
+    private func scheduleLiveRetry() -> Bool {
+        guard let item = current, item.isLive else { return false }
+        if liveRetryIndex != index {
+            liveRetryIndex = index
+            liveRetries = 0
         }
-        guard let alternative, let alt = URL(string: alternative) else { return false }
-        items[index].url = alt
-        load(index, seekToSaved: false, url: alt)
+        guard liveRetries < Self.liveRetryDelays.count else {
+            reconnecting = false
+            return false
+        }
+        let delay = Self.liveRetryDelays[liveRetries]
+        liveRetries += 1
+        let attempt = liveRetries
+        let at = index
+        reconnecting = true
+        state = .loading
+        liveRetryTask?.cancel()
+        liveRetryTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            guard let self, !Task.isCancelled, !self.closed, self.index == at, let item = self.current, item.isLive else { return }
+            // Every other try in the other format.
+            let url = attempt % 2 == 0 ? (self.otherLiveFormat(item.url) ?? item.url) : item.url
+            self.load(at, seekToSaved: false, url: url, keepRetries: true)
+        }
         return true
     }
 
+    /// Out of tries: says whether the provider refused the channel (HTTP 503) or the connection failed.
+    private func liveFailed() {
+        reconnecting = false
+        showControls(autoHide: false)
+        guard let item = current, item.isRemote else { return }
+        let at = index
+        Task { [weak self] in
+            var request = URLRequest(url: item.url, timeoutInterval: 8)
+            request.setValue(Http.userAgent, forHTTPHeaderField: "User-Agent")
+            guard let result = try? await URLSession.shared.bytes(for: request) else { return }
+            let (bytes, response) = result
+            bytes.task.cancel()
+            let status = (response as? HTTPURLResponse)?.statusCode
+            guard let self, !self.closed, self.index == at, self.errorMessage != nil else { return }
+            self.state = .failed(status == 503 ? L("err_channel_off") : L("err_stream_network"))
+        }
+    }
+
+    private func stopLiveRetry() {
+        liveRetryTask?.cancel()
+        liveRetryTask = nil
+        liveRetryIndex = -1
+        liveRetries = 0
+        reconnecting = false
+    }
+
     func retry() {
+        stopLiveRetry()
         retried.remove(index)
         noPictureRetried.remove(index)
         load(index, seekToSaved: true)
@@ -570,8 +628,11 @@ final class PlayerModel: ObservableObject, Identifiable {
 
     private func finishedCurrent() {
         guard let item = current, !item.isLive else {
-            // A live stream that "ended" usually dropped: reconnect.
-            if current?.isLive == true { load(index, seekToSaved: false) }
+            // A live stream that "ended" dropped: reconnect.
+            if current?.isLive == true, !scheduleLiveRetry() {
+                state = .failed(L("err_stream_network"))
+                liveFailed()
+            }
             return
         }
         markFinished(index, duration: duration)
@@ -598,6 +659,8 @@ final class PlayerModel: ObservableObject, Identifiable {
             stateChanged(.playing)
         }
         lastTickPosition = p
+        // A live channel playing steadily for a while: the next drop gets the full set of tries again.
+        if liveRetries > 0, !reconnecting, let since = playingSince, Date().timeIntervalSince(since) > 20 { liveRetries = 0 }
         let d = engine.duration
         if d != duration { duration = d }
         track()

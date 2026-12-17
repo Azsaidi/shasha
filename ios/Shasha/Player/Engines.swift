@@ -701,7 +701,10 @@ final class VLCEngine: NSObject, PlaybackEngine {
             return
         }
         media.addOption(":http-user-agent=\(Http.userAgent)")
-        media.addOption(":network-caching=1500")
+        // Live: a bigger buffer, as some providers send a channel in bursts every few seconds.
+        let ext = url.pathExtension.lowercased()
+        let live = url.path.contains("/live/") || ext == "ts" || ext == "m3u8"
+        media.addOption(live ? ":network-caching=6000" : ":network-caching=1500")
         pendingStart = start
         resetStartClock()
         startHold = start > 0

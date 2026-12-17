@@ -70,6 +70,9 @@ import com.azsaidi.shasha.data.ContentType
 import com.azsaidi.shasha.data.Episode
 import com.azsaidi.shasha.data.Session
 import com.azsaidi.shasha.data.SeriesInfo
+import com.azsaidi.shasha.data.SkipTimes
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.foundation.background
 import com.azsaidi.shasha.data.StreamItem
 import com.azsaidi.shasha.data.VodInfo
 import com.azsaidi.shasha.data.WatchEntry
@@ -128,6 +131,28 @@ private fun MetaText(parts: List<String?>) {
     }
 }
 
+/** Which parts the player can skip (intro, recap, end credits), known for this title. */
+@Composable
+private fun SkipsBadge(parts: List<SkipTimes.Part>) {
+    val kinds = parts.map { it.kind }.toSet()
+    if (kinds.isEmpty()) return
+    val names = listOfNotNull(
+        stringResource(R.string.skips_recap).takeIf { SkipTimes.Kind.RECAP in kinds },
+        stringResource(R.string.skips_intro).takeIf { SkipTimes.Kind.INTRO in kinds },
+        stringResource(R.string.skips_credits).takeIf { SkipTimes.Kind.CREDITS in kinds },
+    )
+    Row(
+        Modifier
+            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.FastForward, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(names.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 @Composable
 private fun ExpandableText(text: String, modifier: Modifier = Modifier) {
     var expanded by remember { mutableStateOf(false) }
@@ -171,6 +196,7 @@ fun MovieScreen(id: String, onBack: () -> Unit) {
     val trailer = rememberTrailer(info?.trailer, playFocus)
     val wide = LocalConfiguration.current.screenWidthDp >= WIDE
     var people by remember { mutableStateOf<List<Person>>(emptyList()) }
+    var skips by remember { mutableStateOf<List<SkipTimes.Part>>(emptyList()) }
 
     LaunchedEffect(id) {
         info = try {
@@ -182,6 +208,7 @@ fun MovieScreen(id: String, onBack: () -> Unit) {
         }
         val i = info
         people = People.film(i?.tmdbId, i?.cast, i?.director, context.getString(R.string.director_role))
+        skips = i?.tmdbId?.let { SkipTimes.lookUp(it) }.orEmpty()
     }
     if (isTv) LaunchedEffect(Unit) { if (!memory.isPending) runCatching { playFocus.requestFocus() } }
 
@@ -229,6 +256,7 @@ fun MovieScreen(id: String, onBack: () -> Unit) {
                     info?.genre?.let {
                         Text(if (original) it else genreTranslated ?: it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    SkipsBadge(skips)
                     if (entry?.finished == true) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(16.dp))
@@ -352,6 +380,12 @@ fun SeriesScreen(id: String, onBack: () -> Unit) {
                 val cover = info.cover ?: item?.icon
                 val latest = Session.latestEpisode(id)
                 val action = seriesAction(context, info, latest)
+                // Skippable parts of the episode the big button plays (as known for that episode).
+                val target = action?.let { info.seasons[it.season]?.getOrNull(it.index) }
+                var skips by remember(id) { mutableStateOf<List<SkipTimes.Part>>(emptyList()) }
+                LaunchedEffect(id, target?.season, target?.number) {
+                    skips = target?.let { SkipTimes.lookUpEpisode(title, it.season, it.number) }.orEmpty()
+                }
                 val seasons = info.seasons.keys.toList()
                 val season = when {
                     selectedSeason in seasons -> selectedSeason
@@ -372,7 +406,7 @@ fun SeriesScreen(id: String, onBack: () -> Unit) {
                     item {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             if (!wide) TrailerVideo(trailer)
-                            SeriesHeader(item, info, title, shownTitle, if (original) info.genre else genreTranslated ?: info.genre) {
+                            SeriesHeader(item, info, title, shownTitle, if (original) info.genre else genreTranslated ?: info.genre, skips) {
                                 if (wide) TrailerVideo(trailer, Modifier.padding(start = 16.dp).width(360.dp))
                             }
                             if (action != null) {
@@ -483,7 +517,7 @@ fun SeriesScreen(id: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun SeriesHeader(item: StreamItem?, info: SeriesInfo, title: String, shownTitle: String, genre: String?, beside: @Composable () -> Unit) {
+private fun SeriesHeader(item: StreamItem?, info: SeriesInfo, title: String, shownTitle: String, genre: String?, skips: List<SkipTimes.Part>, beside: @Composable () -> Unit) {
     Row {
         Thumb(
             info.cover ?: item?.icon,
@@ -507,6 +541,7 @@ private fun SeriesHeader(item: StreamItem?, info: SeriesInfo, title: String, sho
             genre?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            SkipsBadge(skips)
         }
         beside()
     }

@@ -165,6 +165,17 @@ class PlayerActivity : ComponentActivity() {
     private var items: List<PlayItem> = emptyList()
     private var startIndex = 0
     private val retried = HashSet<Int>()
+    /** A live channel that failed or dropped: reconnecting quietly for about half a minute
+     *  (providers' channels often drop and come back), switching between TS and HLS. */
+    private var liveRetries = 0
+    /** A live channel is on (read by the loader thread: see [liveErrorPolicy]). */
+    @Volatile private var playingLive = false
+    private var liveRetryIndex = -1
+    private lateinit var reconnectView: FrameLayout
+    private lateinit var reconnectSpinner: ProgressBar
+    private lateinit var reconnectText: TextView
+    private val liveRetryRunnable = Runnable { retryLive() }
+    private val liveSteadyRunnable = Runnable { liveRetries = 0 }
     private var isTv = false
     private var inPip = false
 
@@ -224,6 +235,8 @@ class PlayerActivity : ComponentActivity() {
             val p = player ?: return
             val previous = trackedIndex
             val index = p.currentMediaItemIndex
+            playingLive = items.getOrNull(index)?.isLive == true
+            if (index != liveRetryIndex) stopLiveRetry()
             if (previous >= 0 && previous != index) {
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) markFinished(previous)
                 else saveItem(previous, lastPosition, lastDuration)
@@ -248,6 +261,18 @@ class PlayerActivity : ComponentActivity() {
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            // Play pressed after the live channel was given up on: a fresh set of tries.
+            if (playbackState == Player.STATE_BUFFERING && ::reconnectView.isInitialized &&
+                reconnectView.visibility == View.VISIBLE && reconnectSpinner.visibility != View.VISIBLE
+            ) {
+                liveRetries = 0
+                showReconnecting(true)
+            }
+            // A live channel never ends: the provider dropped it.
+            if (playbackState == Player.STATE_ENDED && player?.let { items.getOrNull(it.currentMediaItemIndex)?.isLive } == true) {
+                if (!scheduleLiveRetry()) showReconnecting(true, failed = getString(R.string.err_stream_network))
+                return
+            }
             if (playbackState == Player.STATE_ENDED) {
                 player?.let { markFinished(it.currentMediaItemIndex) }
                 Cloud.sendNow()
@@ -267,6 +292,12 @@ class PlayerActivity : ComponentActivity() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            handler.removeCallbacks(liveSteadyRunnable)
+            if (isPlaying) {
+                showReconnecting(false)
+                // Playing steadily for a while: the next drop gets the full set of tries again.
+                handler.postDelayed(liveSteadyRunnable, 20_000)
+            }
             updatePipParams()
         }
 
@@ -366,6 +397,7 @@ class PlayerActivity : ComponentActivity() {
         items = PlayerQueue.items
         startIndex = PlayerQueue.startIndex
         retried.clear()
+        stopLiveRetry()
         playerView.setShowNextButton(items.size > 1)
         playerView.setShowPreviousButton(items.size > 1)
         openPlayer()
@@ -754,6 +786,24 @@ class PlayerActivity : ComponentActivity() {
                 setMargins(dp(24), dp(24), dp(32), dp(110))
             },
         )
+        // A ring centred on the play button (a little bigger, so it shows around it), the words under it.
+        reconnectSpinner = ProgressBar(this).apply {
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(0xFFD5D8DC.toInt())
+        }
+        reconnectText = TextView(this).apply {
+            text = getString(R.string.reconnecting)
+            typeface = appFont(medium = true)
+            setTextColor(0xFFD5D8DC.toInt())
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setSingleLine()
+        }
+        reconnectView = FrameLayout(this).apply {
+            visibility = View.GONE
+            isClickable = false
+            addView(reconnectSpinner, FrameLayout.LayoutParams(dp(72), dp(72), Gravity.CENTER))
+            addView(reconnectText, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        }
+        root.addView(reconnectView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.addView(topBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
         setContentView(root)
     }
@@ -1647,6 +1697,7 @@ class PlayerActivity : ComponentActivity() {
             .setConnectTimeoutMs(20_000)
             .setReadTimeoutMs(30_000)
         val mediaSourceFactory = DefaultMediaSourceFactory(DefaultDataSource.Factory(this, httpFactory))
+            .setLoadErrorHandlingPolicy(liveErrorPolicy)
 
         val clarityProcessor = ClarityProcessor()
         clarity = clarityProcessor
@@ -1684,6 +1735,7 @@ class PlayerActivity : ComponentActivity() {
         }
         PlayerQueue.fromStart = false
 
+        playingLive = items.getOrNull(startIndex)?.isLive == true
         exo.setMediaItems(items.map { mediaItem(it, it.url) }, startIndex, startPosition)
         exo.addListener(listener)
         exo.prepare()
@@ -1713,6 +1765,7 @@ class PlayerActivity : ComponentActivity() {
 
     private fun releasePlayer() {
         val p = player ?: return
+        stopLiveRetry()
         pendingZap?.let { handler.removeCallbacks(it) }
         pendingZap = null
         track()
@@ -1886,25 +1939,113 @@ class PlayerActivity : ComponentActivity() {
             return
         }
 
-        // Live channel failed: try the other format once (TS <-> HLS) before giving up.
-        val index = p.currentMediaItemIndex
-        val item = items.getOrNull(index)
-        if (item != null && item.isLive && retried.add(index)) {
-            val url = item.url
-            val alternative = when {
-                url.endsWith(".m3u8") -> url.dropLast(5) + ".ts"
-                url.endsWith(".ts") -> url.dropLast(3) + ".m3u8"
-                else -> null
-            }
-            if (alternative != null) {
-                p.replaceMediaItem(index, mediaItem(item, alternative))
-                p.prepare()
-                p.play()
-                return
-            }
-        }
+        // Live channel failed or dropped: keep trying for a while (TS and HLS in turn).
+        val item = items.getOrNull(p.currentMediaItemIndex)
+        if (item != null && item.isLive && scheduleLiveRetry()) return
 
-        val message = when (error.errorCode) {
+        val status = (error.cause as? androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)?.responseCode
+        val message = when {
+            item?.isLive == true && status == 503 -> getString(R.string.err_channel_off)
+            else -> errorMessage(error)
+        }
+        // A live channel that never came back: the reason stays on screen, not a passing toast.
+        if (item?.isLive == true) showReconnecting(true, failed = message)
+        else Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    }
+
+    /** Another try at the live channel after a short wait; false once the tries are used up. */
+    private fun scheduleLiveRetry(): Boolean {
+        val p = player ?: return false
+        val index = p.currentMediaItemIndex
+        if (index != liveRetryIndex) {
+            liveRetryIndex = index
+            liveRetries = 0
+        }
+        if (liveRetries >= LIVE_RETRY_DELAYS.size) {
+            showReconnecting(false)
+            return false
+        }
+        val delay = LIVE_RETRY_DELAYS[liveRetries]
+        liveRetries++
+        showReconnecting(true)
+        handler.removeCallbacks(liveRetryRunnable)
+        handler.postDelayed(liveRetryRunnable, delay)
+        return true
+    }
+
+    private fun retryLive() {
+        val p = player ?: return
+        val index = p.currentMediaItemIndex
+        val item = items.getOrNull(index) ?: return
+        if (!item.isLive || index != liveRetryIndex) return
+        // Odd tries in the other format: one of them often works when the other doesn't.
+        val url = if (liveRetries % 2 == 0) otherLiveFormat(item.url) ?: item.url else item.url
+        p.replaceMediaItem(index, mediaItem(item, url))
+        p.prepare()
+        p.play()
+    }
+
+    /**
+     * On a live channel the player tries a failed request once more, not 3 to 6 times: the
+     * reconnecting above takes over sooner, and gives up after about 30 s instead of a minute.
+     */
+    private val liveErrorPolicy = object : androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy() {
+        override fun getRetryDelayMsFor(info: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+            if (playingLive && info.errorCount > 1) return C.TIME_UNSET
+            return super.getRetryDelayMsFor(info)
+        }
+    }
+
+    private fun otherLiveFormat(url: String): String? = when {
+        url.endsWith(".m3u8") -> url.dropLast(5) + ".ts"
+        url.endsWith(".ts") -> url.dropLast(3) + ".m3u8"
+        else -> null
+    }
+
+    private fun stopLiveRetry() {
+        handler.removeCallbacks(liveRetryRunnable)
+        handler.removeCallbacks(liveSteadyRunnable)
+        liveRetryIndex = -1
+        liveRetries = 0
+        if (::reconnectView.isInitialized) showReconnecting(false)
+    }
+
+    /** The ring and "Reconnecting…" under the play button; with [failed], that reason instead. */
+    private fun showReconnecting(on: Boolean, failed: String? = null) {
+        if (on) {
+            reconnectSpinner.visibility = if (failed == null) View.VISIBLE else View.GONE
+            reconnectText.text = failed ?: getString(R.string.reconnecting)
+            reconnectText.isSingleLine = failed == null
+            reconnectText.maxWidth = dp(440)
+            reconnectText.gravity = Gravity.CENTER
+            // Sized and placed from the play button itself, so the ring is centred on it.
+            val play = playerView.findViewById<View>(androidx.media3.ui.R.id.exo_play_pause)
+            val size = (play?.width?.takeIf { it > 0 } ?: dp(56)) + dp(16)
+            if (reconnectSpinner.layoutParams.width != size) {
+                reconnectSpinner.layoutParams = (reconnectSpinner.layoutParams as FrameLayout.LayoutParams).apply {
+                    width = size
+                    height = size
+                }
+            }
+            // Where the button really is (the controls hidden: the middle, where it shows).
+            var dx = 0f
+            var dy = 0f
+            if (play != null && play.isShown && play.width > 0 && reconnectView.width > 0) {
+                val at = IntArray(2).also { play.getLocationInWindow(it) }
+                val box = IntArray(2).also { reconnectView.getLocationInWindow(it) }
+                dx = (at[0] + play.width / 2f) - (box[0] + reconnectView.width / 2f)
+                dy = (at[1] + play.height / 2f) - (box[1] + reconnectView.height / 2f)
+            }
+            reconnectSpinner.translationX = dx
+            reconnectSpinner.translationY = dy
+            reconnectText.translationX = dx
+            reconnectText.translationY = dy + size / 2 + dp(22)
+        }
+        reconnectView.visibility = if (on) View.VISIBLE else View.GONE
+    }
+
+    private fun errorMessage(error: PlaybackException): String {
+        return when (error.errorCode) {
             PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> getString(R.string.err_stream_refused)
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> getString(R.string.err_stream_network)
@@ -1912,7 +2053,6 @@ class PlayerActivity : ComponentActivity() {
             PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED -> getString(R.string.err_stream_format)
             else -> getString(R.string.err_stream_generic, error.errorCodeName)
         }
-        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 
     // ------------------------------------------------------------------ picture-in-picture
@@ -1986,6 +2126,8 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private companion object {
+        /** Waits between tries at a live channel that failed: about half a minute in all. */
+        private val LIVE_RETRY_DELAYS = longArrayOf(1_500, 2_500, 4_000, 6_000, 8_000, 10_000)
         /** A setting that's on, and progress. */
         val LIT = 0xFFD5D8DC.toInt()
 

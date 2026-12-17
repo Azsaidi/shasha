@@ -647,6 +647,14 @@ private fun Browser(
     val noun = stringResource(type.nounRes)
     // TV: up from the list goes to Search, not to whichever button is nearest (often Refresh).
     val searchFocus = remember { FocusRequester() }
+    // TV: Back while scrolling the list goes up to the category filter (the list stays where it
+    // was), so a filter is one press away; Back again goes to the side menu.
+    val categoryFocus = remember { FocusRequester() }
+    var listFocused by remember { mutableStateOf(false) }
+    if (isTv) {
+        BackHandler(enabled = listFocused) { runCatching { categoryFocus.requestFocus() } }
+    }
+    val listFocusWatch = Modifier.onFocusChanged { listFocused = it.hasFocus }
 
     val sortOptions = if (type == ContentType.LIVE) {
         listOf(SortOrder.DEFAULT, SortOrder.NAME, SortOrder.NAME_DESC, SortOrder.FAVOURITES)
@@ -734,7 +742,9 @@ private fun Browser(
                     },
                     leadingIcon = { Icon(Icons.Filled.FilterList, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     trailingIcon = { Icon(Icons.Filled.ArrowDropDown, contentDescription = null) },
-                    modifier = Modifier.focusRing(RoundedCornerShape(8.dp)),
+                    modifier = Modifier
+                        .focusRequester(categoryFocus)
+                        .focusRing(RoundedCornerShape(8.dp)),
                 )
             }
             item {
@@ -770,7 +780,7 @@ private fun Browser(
         } else if (type == ContentType.LIVE) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize().upExitTo(if (isTv) searchFocus else null).pageTop(),
+                modifier = Modifier.fillMaxSize().upExitTo(if (isTv) searchFocus else null).pageTop().then(listFocusWatch),
                 contentPadding = PaddingValues(bottom = LocalTabBarRoom.current),
             ) {
                 items(filtered) { item -> LiveRow(item, memory) { openItem(item) } }
@@ -783,7 +793,7 @@ private fun Browser(
                 // Room around each poster so the focused one can grow without covering others.
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxSize().upExitTo(if (isTv) searchFocus else null).pageTop(),
+                modifier = Modifier.fillMaxSize().upExitTo(if (isTv) searchFocus else null).pageTop().then(listFocusWatch),
             ) {
                 items(filtered.size) { index ->
                     val item = filtered[index]

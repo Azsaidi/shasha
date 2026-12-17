@@ -183,11 +183,20 @@ struct PlayerScreen: View {
             gestureLayer
 
             if model.isLoading && model.errorMessage == nil {
-                ProgressView()
-                    .progressViewStyle(.circular)
-                    .tint(.white)
-                    .scaleEffect(1.6)
-                    .allowsHitTesting(false)
+                // A ring centred on the play button (a little bigger, so it shows around it),
+                // the words under it: both placed from the middle, where the button always is.
+                ZStack {
+                    LoadingRing()
+                        .frame(width: 92, height: 92)
+                    if model.reconnecting {
+                        Text(L("reconnecting"))
+                            .font(.app(.subheadline, .medium))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .fixedSize()
+                            .offset(y: 46 + 24)
+                    }
+                }
+                .allowsHitTesting(false)
             }
 
             if !model.hiding && (model.controlsVisible || model.errorMessage != nil) {
@@ -952,5 +961,20 @@ private struct SkipFeedback: View {
         .onAppear {
             withAnimation(.spring(response: 0.25, dampingFraction: 0.6)) { pop = true }
         }
+    }
+}
+
+/// Spinning ring for loading, drawn around the play button.
+private struct LoadingRing: View {
+    @State private var turning = false
+
+    var body: some View {
+        Circle()
+            .trim(from: 0, to: 0.72)
+            .stroke(Color.white.opacity(0.85), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+            .rotationEffect(.degrees(turning ? 360 : 0))
+            .onAppear {
+                withAnimation(.linear(duration: 0.9).repeatForever(autoreverses: false)) { turning = true }
+            }
     }
 }

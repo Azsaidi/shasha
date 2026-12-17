@@ -22,7 +22,7 @@ jobs:
         run: |
           BUILD=$(git rev-list --count HEAD)
           echo "BUILD=$BUILD" >> $GITHUB_ENV
-          echo "VERSION=1.1.0.$BUILD" >> $GITHUB_ENV
+          echo "VERSION=1.1.1.$BUILD" >> $GITHUB_ENV
 
       - uses: actions/setup-java@v4
         with:
