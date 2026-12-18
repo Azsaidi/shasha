@@ -140,6 +140,9 @@ class FocusMemory internal constructor(private val screen: String) {
     val requester = FocusRequester()
     var key by mutableStateOf(saved[screen])
         private set
+
+    /** [key], without making the screen redraw each time focus moves. */
+    val lastKey: String? get() = androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { key }
     internal var scope: CoroutineScope? = null
 
     /** True while this screen is waiting to put focus back on the item that was opened. */
@@ -179,14 +182,14 @@ class FocusMemory internal constructor(private val screen: String) {
 
     internal suspend fun restore() {
         if (screen !in pending) return
-        // The item may take a frame or two to be laid out again; retry briefly.
-        repeat(15) {
+        // The item may take a moment to be laid out again (the page's lists loading); retry for a while.
+        repeat(40) {
             try {
                 requester.requestFocus()
                 pending.remove(screen)
                 return
             } catch (e: IllegalStateException) {
-                delay(60)
+                delay(75)
             }
         }
         pending.remove(screen)

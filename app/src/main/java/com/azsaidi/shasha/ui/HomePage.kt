@@ -1,5 +1,7 @@
 package com.azsaidi.shasha.ui
 
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.animation.animateColorAsState
@@ -213,12 +215,40 @@ private fun HomeShelves(
     val newMovies = remember(movies, hidden) { movies.filter { (it.added ?: 0) > 0 && !Session.isHidden(it) }.sortedByDescending { it.added }.take(20) }
     val newSeries = remember(series, hidden) { series.filter { (it.added ?: 0) > 0 && !Session.isHidden(it) }.sortedByDescending { it.added }.take(20) }
     val rows = HomeLayout.rows.filterNot { it in HomeLayout.hidden }
-    // Coming back from what was opened here: where it is now, to scroll its row to it.
-    val returning = if (memory.isPending) memory.key else null
+    // The card you were on (coming back from what you opened, or from another tab): its row and the
+    // page are scrolled to it, so focus can go back to it (else it went to the side menu).
+    val returning = memory.lastKey
+    val cardKeys: Map<HomeRow, List<String>> = buildMap {
+        for (row in rows) put(
+            row,
+            when (row) {
+                HomeRow.CONTINUE -> continueWatching.map { "cw-${it.key}" }
+                HomeRow.RECENT_CHANNELS -> recentChannels.map { "rc-${it.key}" }
+                HomeRow.FAVOURITE_CHANNELS -> favoriteChannels.map { "fc-${it.id}" }
+                HomeRow.FAVOURITE_VOD -> favoriteVod.map { "${it.type.name}-${it.id}" }
+                HomeRow.NEW_MOVIES -> newMovies.map { "${it.type.name}-${it.id}" }
+                HomeRow.NEW_SERIES -> newSeries.map { "${it.type.name}-${it.id}" }
+            },
+        )
+    }
+    val shownRows = rows.filter { cardKeys[it].orEmpty().isNotEmpty() }
+    val pageState = rememberLazyListState()
+    // (The films and series rows can come a moment after the page: once, when the card's row is there.)
+    val returningRow = shownRows.indexOfFirst { returning in cardKeys[it].orEmpty() }
+    val scrolledToReturning = remember { booleanArrayOf(false) }
+    LaunchedEffect(returningRow) {
+        if (returningRow < 0 || scrolledToReturning[0]) return@LaunchedEffect
+        scrolledToReturning[0] = true
+        val index = 1 + returningRow // after the expiry banner
+        snapshotFlow { pageState.layoutInfo.totalItemsCount }.first { it > index }
+        if (pageState.layoutInfo.visibleItemsInfo.none { it.index == index && it.offset >= 0 }) pageState.scrollToItem(index)
+    }
+    fun focusIndex(row: HomeRow) = cardKeys[row].orEmpty().indexOf(returning)
 
     // TV: back from the side menu or another tab, focus goes to the card you were on.
     LazyColumn(
         Modifier.fillMaxSize().returnsToLastFocused(null, memory).upExitTo(upTarget).pageTop(),
+        state = pageState,
         contentPadding = PaddingValues(bottom = 24.dp + LocalTabBarRoom.current),
     ) {
         item { ExpiryBanner() }
@@ -226,7 +256,7 @@ private fun HomeShelves(
         for (row in rows) when (row) {
             HomeRow.CONTINUE -> if (continueWatching.isNotEmpty()) {
                 val keys = continueWatching.map { "cw-${it.key}" }
-                shelf(R.string.continue_watching, keys.indexOf(returning)) {
+                shelf(R.string.continue_watching, focusIndex(row)) {
                     items(continueWatching, key = { it.key }) { entry ->
                         val key = "cw-${entry.key}"
                         ContinueCard(
@@ -262,7 +292,7 @@ private fun HomeShelves(
 
             HomeRow.RECENT_CHANNELS -> if (recentChannels.isNotEmpty()) {
                 val keys = recentChannels.map { "rc-${it.key}" }
-                shelf(R.string.recent_channels, keys.indexOf(returning)) {
+                shelf(R.string.recent_channels, focusIndex(row)) {
                     itemsIndexed(recentChannels, key = { _, e -> e.key }) { index, entry ->
                         val key = "rc-${entry.key}"
                         ChannelTile(
@@ -286,7 +316,7 @@ private fun HomeShelves(
 
             HomeRow.FAVOURITE_CHANNELS -> if (favoriteChannels.isNotEmpty()) {
                 val keys = favoriteChannels.map { "fc-${it.id}" }
-                shelf(R.string.favourite_channels, keys.indexOf(returning)) {
+                shelf(R.string.favourite_channels, focusIndex(row)) {
                     items(favoriteChannels, key = { it.id }) { item ->
                         val key = "fc-${item.id}"
                         ChannelTile(
@@ -316,7 +346,7 @@ private fun HomeShelves(
 
             HomeRow.FAVOURITE_VOD -> if (favoriteVod.isNotEmpty()) {
                 val keys = favoriteVod.map { "${it.type.name}-${it.id}" }
-                shelf(R.string.favourite_vod, keys.indexOf(returning)) {
+                shelf(R.string.favourite_vod, focusIndex(row)) {
                     items(favoriteVod, key = { "${it.type}-${it.id}" }) { item ->
                         PosterCard(
                             item,
@@ -330,7 +360,7 @@ private fun HomeShelves(
             }
 
             HomeRow.NEW_MOVIES -> if (newMovies.isNotEmpty()) {
-                shelf(R.string.new_movies) {
+                shelf(R.string.new_movies, focusIndex(row)) {
                     items(newMovies) { item ->
                         PosterCard(
                             item,
@@ -343,7 +373,7 @@ private fun HomeShelves(
             }
 
             HomeRow.NEW_SERIES -> if (newSeries.isNotEmpty()) {
-                shelf(R.string.new_series) {
+                shelf(R.string.new_series, focusIndex(row)) {
                     items(newSeries) { item ->
                         PosterCard(
                             item,
