@@ -1,5 +1,12 @@
 package com.azsaidi.shasha.ui
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -119,19 +126,20 @@ fun HomePage(onOpen: (StreamItem, List<StreamItem>) -> Unit) {
                     Session.account?.name ?: stringResource(R.string.tab_home),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .widthIn(max = 360.dp)
+                        .align(Alignment.CenterVertically),
+                )
+                Spacer(Modifier.width(8.dp))
+                TvSearchBar(
+                    text = query.ifEmpty { stringResource(R.string.search_everything) },
+                    focus = searchFocus,
+                    onClick = { showSearch = true },
                     modifier = Modifier
                         .weight(1f)
                         .align(Alignment.CenterVertically),
-                )
-                FilterChip(
-                    selected = query.isNotEmpty(),
-                    onClick = { showSearch = true },
-                    label = { Text(query.ifEmpty { stringResource(R.string.search_everything) }, maxLines = 1) },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    modifier = Modifier
-                        .align(Alignment.CenterVertically)
-                        .focusRequester(searchFocus)
-                        .focusRing(RoundedCornerShape(8.dp)),
                 )
                 if (query.isNotEmpty()) {
                     IconButton(onClick = { query = "" }, modifier = Modifier.focusRing(CircleShape)) {
@@ -204,6 +212,8 @@ private fun HomeShelves(
     val newMovies = remember(movies, hidden) { movies.filter { (it.added ?: 0) > 0 && !Session.isHidden(it) }.sortedByDescending { it.added }.take(20) }
     val newSeries = remember(series, hidden) { series.filter { (it.added ?: 0) > 0 && !Session.isHidden(it) }.sortedByDescending { it.added }.take(20) }
     val rows = HomeLayout.rows.filterNot { it in HomeLayout.hidden }
+    // Coming back from what was opened here: where it is now, to scroll its row to it.
+    val returning = if (memory.isPending) memory.key else null
 
     LazyColumn(Modifier.fillMaxSize().upExitTo(upTarget).pageTop(), contentPadding = PaddingValues(bottom = 24.dp + LocalTabBarRoom.current)) {
         item { ExpiryBanner() }
@@ -211,7 +221,7 @@ private fun HomeShelves(
         for (row in rows) when (row) {
             HomeRow.CONTINUE -> if (continueWatching.isNotEmpty()) {
                 val keys = continueWatching.map { "cw-${it.key}" }
-                shelf(R.string.continue_watching) {
+                shelf(R.string.continue_watching, keys.indexOf(returning)) {
                     items(continueWatching, key = { it.key }) { entry ->
                         val key = "cw-${entry.key}"
                         ContinueCard(
@@ -247,7 +257,7 @@ private fun HomeShelves(
 
             HomeRow.RECENT_CHANNELS -> if (recentChannels.isNotEmpty()) {
                 val keys = recentChannels.map { "rc-${it.key}" }
-                shelf(R.string.recent_channels) {
+                shelf(R.string.recent_channels, keys.indexOf(returning)) {
                     itemsIndexed(recentChannels, key = { _, e -> e.key }) { index, entry ->
                         val key = "rc-${entry.key}"
                         ChannelTile(
@@ -271,7 +281,7 @@ private fun HomeShelves(
 
             HomeRow.FAVOURITE_CHANNELS -> if (favoriteChannels.isNotEmpty()) {
                 val keys = favoriteChannels.map { "fc-${it.id}" }
-                shelf(R.string.favourite_channels) {
+                shelf(R.string.favourite_channels, keys.indexOf(returning)) {
                     items(favoriteChannels, key = { it.id }) { item ->
                         val key = "fc-${item.id}"
                         ChannelTile(
@@ -301,7 +311,7 @@ private fun HomeShelves(
 
             HomeRow.FAVOURITE_VOD -> if (favoriteVod.isNotEmpty()) {
                 val keys = favoriteVod.map { "${it.type.name}-${it.id}" }
-                shelf(R.string.favourite_vod) {
+                shelf(R.string.favourite_vod, keys.indexOf(returning)) {
                     items(favoriteVod, key = { "${it.type}-${it.id}" }) { item ->
                         PosterCard(
                             item,
@@ -343,8 +353,19 @@ private fun HomeShelves(
     }
 }
 
-internal fun LazyListScope.shelf(@StringRes title: Int, content: LazyListScope.() -> Unit) {
+/**
+ * A titled row. [focusIndex]: the item focus is coming back to, scrolled into view if it moved in
+ * the row (what you watched goes to the front of Continue watching and Recently watched channels,
+ * off screen, so focus had nowhere to go).
+ */
+internal fun LazyListScope.shelf(@StringRes title: Int, focusIndex: Int = -1, content: LazyListScope.() -> Unit) {
     item(key = "shelf-$title") {
+        val state = rememberLazyListState()
+        LaunchedEffect(focusIndex) {
+            if (focusIndex >= 0 && state.layoutInfo.visibleItemsInfo.none { it.index == focusIndex }) {
+                state.scrollToItem(focusIndex)
+            }
+        }
         Column(Modifier.padding(top = 14.dp)) {
             Text(
                 stringResource(title),
@@ -353,6 +374,7 @@ internal fun LazyListScope.shelf(@StringRes title: Int, content: LazyListScope.(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
             LazyRow(
+                state = state,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 content = content,
@@ -555,5 +577,40 @@ private fun SearchResults(
                 LiveRow(item, memory) { onOpen(item, foundChannels) }
             }
         }
+    }
+}
+
+
+/** TV: the search box across the top of Home, in the side menu's style (glass; white when focused). */
+@Composable
+private fun TvSearchBar(text: String, focus: FocusRequester, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    val fill by animateColorAsState(
+        if (focused) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.surfaceContainerHigh,
+        label = "searchFill",
+    )
+    val color = if (focused) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
+    Row(
+        modifier
+            .height(48.dp)
+            .focusRequester(focus)
+            .onFocusChanged { focused = it.isFocused }
+            .clip(CircleShape)
+            .background(fill)
+            .then(if (focused) Modifier else Modifier.background(GlassLight))
+            .border(1.dp, GlassEdge, CircleShape)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .padding(horizontal = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.Search, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text,
+            color = color,
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

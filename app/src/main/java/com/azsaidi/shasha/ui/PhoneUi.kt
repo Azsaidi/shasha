@@ -157,8 +157,8 @@ private fun Modifier.behindGlass(backdrop: Backdrop): Modifier =
     }
 
 /** Brighter at the top, where the light falls. */
-private val GlassEdge = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.07f)))
-private val GlassLight = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.Transparent))
+internal val GlassEdge = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.07f)))
+internal val GlassLight = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.Transparent))
 
 /** A floating glass panel: what is behind it blurred, a dark tint, light along the top and a thin edge. */
 private fun Modifier.glassPanel(shape: Shape, backdrop: Backdrop): Modifier = composed {

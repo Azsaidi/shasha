@@ -279,6 +279,7 @@ fun HomeScreen(
     var contentFocused by remember { mutableStateOf(false) }
     val pageTop = remember { PageTop() }
     val focusScope = rememberCoroutineScope()
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
 
     // TV: Back from a page goes to the side menu, then to Home, and only then leaves the app
     // (it used to leave the app straight away from anywhere).
@@ -306,7 +307,12 @@ fun HomeScreen(
                                 if (had && !state.hasFocus) focusScope.launch {
                                     // Give a deliberate move (to the side menu, a neighbour) time to land.
                                     delay(300)
-                                    if (!contentFocused && !railFocused) runCatching { contentFocus.requestFocus() }
+                                    // Not when an item was just opened: focus is on its page now. Pulling
+                                    // it back here (the screen is still there while the page slides in)
+                                    // scrolled the list up a row, and the page lost focus on Play.
+                                    if (!contentFocused && !railFocused && !FocusMemory.hasPending() &&
+                                        lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+                                    ) runCatching { contentFocus.requestFocus() }
                                 }
                             }
                             // Coming back from the side menu lands on the item you were on (e.g.
@@ -655,6 +661,8 @@ private fun Browser(
         BackHandler(enabled = listFocused) { runCatching { categoryFocus.requestFocus() } }
     }
     val listFocusWatch = Modifier.onFocusChanged { listFocused = it.hasFocus }
+    // TV: down from the filters lands on the item you were on, not the one nearest the filters.
+    val lastFocus = remember(categoryId, query, sort) { if (isTv) LastFocus() else null }
 
     val sortOptions = if (type == ContentType.LIVE) {
         listOf(SortOrder.DEFAULT, SortOrder.NAME, SortOrder.NAME_DESC, SortOrder.FAVOURITES)
@@ -778,12 +786,14 @@ private fun Browser(
                 if (items.isEmpty()) null else stringResource(R.string.try_different),
             )
         } else if (type == ContentType.LIVE) {
+            CompositionLocalProvider(LocalLastFocus provides lastFocus) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize().upExitTo(if (isTv) searchFocus else null).pageTop().then(listFocusWatch),
+                modifier = Modifier.fillMaxSize().returnsToLastFocused(lastFocus, memory).upExitTo(if (isTv) searchFocus else null).pageTop().then(listFocusWatch),
                 contentPadding = PaddingValues(bottom = LocalTabBarRoom.current),
             ) {
                 items(filtered) { item -> LiveRow(item, memory) { openItem(item) } }
+            }
             }
         } else {
             LazyVerticalGrid(
@@ -793,11 +803,13 @@ private fun Browser(
                 // Room around each poster so the focused one can grow without covering others.
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxSize().upExitTo(if (isTv) searchFocus else null).pageTop().then(listFocusWatch),
+                modifier = Modifier.fillMaxSize().returnsToLastFocused(lastFocus, memory).upExitTo(if (isTv) searchFocus else null).pageTop().then(listFocusWatch),
             ) {
                 items(filtered.size) { index ->
                     val item = filtered[index]
-                    PosterCard(item, memory = memory) { openItem(item) }
+                    CompositionLocalProvider(LocalLastFocus provides lastFocus) {
+                        PosterCard(item, memory = memory) { openItem(item) }
+                    }
                 }
             }
         }

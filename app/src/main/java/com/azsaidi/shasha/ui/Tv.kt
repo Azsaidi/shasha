@@ -84,15 +84,23 @@ fun Modifier.focusRing(
     val scale by animateFloatAsState(if (focused) focusedScale else 1f, label = "focusScale")
     // On a page: report this item when it gets focus, so coming back from the side menu lands on it.
     val page = LocalPageTop.current
+    // In a list: the same, so coming down from the filters lands on it too.
+    val list = LocalLastFocus.current
     val self = remember { FocusRequester() }
     if (page != null) {
         DisposableEffect(page) { onDispose { page.forget(self) } }
     }
+    if (list != null) {
+        DisposableEffect(list) { onDispose { list.forget(self) } }
+    }
     this
-        .then(if (page != null) Modifier.focusRequester(self) else Modifier)
+        .then(if (page != null || list != null) Modifier.focusRequester(self) else Modifier)
         .onFocusChanged {
             focused = it.isFocused
-            if (it.isFocused) page?.focused(self)
+            if (it.isFocused) {
+                page?.focused(self)
+                list?.focused(self)
+            }
         }
         // Draw the focused item above its neighbours so the enlarged card isn't covered.
         .zIndex(if (focused) 1f else 0f)
@@ -130,6 +138,15 @@ class FocusMemory internal constructor(private val screen: String) {
 
     /** True while this screen is waiting to put focus back on the item that was opened. */
     val isPending: Boolean get() = screen in pending
+
+    /** How many items carry [requester] right now (0: the remembered item isn't on screen). */
+    internal var attached = 0
+
+    /**
+     * Where focus coming into the list should go: the item that was opened, while coming back to
+     * it (else focus went first to the half-hidden top row, scrolling the list up a row); else null.
+     */
+    fun returnTarget(): FocusRequester? = if (isPending && attached > 0) requester else null
 
     fun opened(itemKey: String) {
         key = itemKey
@@ -226,6 +243,31 @@ class PageTop {
 
 val LocalPageTop = staticCompositionLocalOf<PageTop?> { null }
 
+/**
+ * The item last focused in a list or grid, so that moving back into it (down from the filters
+ * above it) lands on that item, not on whichever one is nearest the filters (a few rows higher).
+ */
+class LastFocus {
+    private var last: FocusRequester? = null
+
+    internal fun focused(item: FocusRequester) { last = item }
+    internal fun forget(item: FocusRequester) { if (last === item) last = null }
+
+    fun target(): FocusRequester = last ?: FocusRequester.Default
+}
+
+/** Items with [focusRing] inside report to this; see [returnsToLastFocused]. */
+val LocalLastFocus = staticCompositionLocalOf<LastFocus?> { null }
+
+/**
+ * Focus coming into this list goes to the item it was last on (see [LastFocus]); coming back
+ * from an item's page, to that item ([FocusMemory.returnTarget]).
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+fun Modifier.returnsToLastFocused(tracker: LastFocus?, memory: FocusMemory? = null): Modifier =
+    if (tracker == null) this
+    else this.focusProperties { enter = { memory?.returnTarget() ?: tracker.target() } }
+
 /** Marks the control focus goes to when entering the page from the side menu. */
 fun Modifier.pageTop(): Modifier = composed {
     val top = LocalPageTop.current
@@ -242,7 +284,19 @@ fun Modifier.pageTop(): Modifier = composed {
 
 /** Attach to the item with [key] so [FocusMemory] can focus it again. */
 fun Modifier.remembered(memory: FocusMemory?, key: String): Modifier =
-    if (memory != null && memory.key == key) this.focusRequester(memory.requester) else this
+    if (memory != null && memory.key == key) {
+        this.then(
+            Modifier.composed {
+                DisposableEffect(memory) {
+                    memory.attached++
+                    onDispose { memory.attached-- }
+                }
+                Modifier.focusRequester(memory.requester)
+            },
+        )
+    } else {
+        this
+    }
 
 private class RemotePressState {
     var down = false
