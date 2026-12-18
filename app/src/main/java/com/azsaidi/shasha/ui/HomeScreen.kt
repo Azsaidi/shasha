@@ -41,6 +41,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CollectionsBookmark
@@ -1691,6 +1692,8 @@ private fun SettingsTab(
         SettingButton(Icons.Filled.Refresh, stringResource(R.string.refresh_all)) { refreshContent() }
 
         SettingsHeader(stringResource(R.string.settings_playback))
+        // TV: what the remote's buttons do, on a drawn remote.
+        if (rememberIsTv()) SettingButton(Icons.Filled.SettingsRemote, stringResource(R.string.controls)) { onCloudPage("controls") }
         Text(stringResource(R.string.live_format), style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("auto" to stringResource(R.string.format_auto), "ts" to "TS", "m3u8" to "HLS").forEach { (value, label) ->

@@ -82,6 +82,9 @@ fun ShashaNav() {
         composable("cloudTv") {
             TvScanScreen(onBack = { nav.popBackStack() })
         }
+        composable("controls") {
+            ControlsScreen(onBack = { nav.popBackStack() })
+        }
         composable("profile") {
             ProfileScreen(
                 onBack = { nav.popBackStack() },

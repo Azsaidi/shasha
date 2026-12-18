@@ -357,7 +357,7 @@ class PlayerActivity : ComponentActivity() {
             when {
                 isTv && playerView.isControllerFullyVisible -> playerView.hideController()
                 // Back on the "next episode" card or a skip button puts it away (as on Netflix).
-                isTv && upNextCard.findFocus() != null -> upNextCancel.performClick()
+                isTv && upNextFocused() -> upNextCancel.performClick()
                 isTv && skipRow.findFocus() != null -> {
                     skipDismissed = skipShown
                     hideSkip()
@@ -466,7 +466,7 @@ class PlayerActivity : ComponentActivity() {
         // on a hidden button (Next, after an episode moved on by itself), and OK then pressed it
         // and skipped an episode. Only the "next episode" card's buttons, once moved onto, take it.
         if (event.action == KeyEvent.ACTION_DOWN && isOk(event.keyCode) && player != null && !inPip &&
-            !playerView.isControllerFullyVisible && upNextCard.findFocus() == null && skipRow.findFocus() == null
+            !playerView.isControllerFullyVisible && !upNextFocused() && skipRow.findFocus() == null
         ) {
             if (event.repeatCount == 0) {
                 playerView.showController()
@@ -495,7 +495,7 @@ class PlayerActivity : ComponentActivity() {
             }
             // The "next episode" card doesn't take focus when it appears (OK then skipped to the
             // next episode); Right or Down moves onto its buttons.
-            if (upNextCard.visibility == View.VISIBLE && !controlsShown && upNextCard.findFocus() == null &&
+            if (upNextShowing() && !controlsShown && !upNextFocused() &&
                 (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN)
             ) {
                 upNextPlay.requestFocus()
@@ -1323,18 +1323,21 @@ class PlayerActivity : ComponentActivity() {
             upNextCountdown.visibility = if (end) View.GONE else View.VISIBLE
             upNextProgress.visibility = if (end) View.GONE else View.VISIBLE
             showImage(upNextImage, next.image)
-            if (upNextCard.visibility != View.VISIBLE) {
-                upNextCard.apply {
-                    visibility = View.VISIBLE
+            // (Also when it is still fading out from a moment ago: that fade's end used to hide it
+            // again, leaving an invisible card that kept the remote and counted down.)
+            upNextCard.animate().cancel()
+            upNextCard.apply {
+                if (visibility != View.VISIBLE) {
                     alpha = 0f
                     translationY = dp(40).toFloat()
-                    animate().alpha(1f).translationY(0f).setDuration(350).start()
                 }
+                visibility = View.VISIBLE
+                animate().alpha(1f).translationY(0f).setDuration(350).start()
             }
         }
         // On TV, OK plays the next episode straight away (as on Netflix): the card takes the
         // remote whenever nothing else is on screen.
-        if (isTv && !playerView.isControllerFullyVisible && upNextCard.findFocus() == null && skipRow.findFocus() == null) {
+        if (isTv && !playerView.isControllerFullyVisible && !upNextFocused() && skipRow.findFocus() == null) {
             upNextPlay.requestFocus()
         }
         // The countdown runs with the video (it stops when paused): from the credits, it moves
@@ -1482,7 +1485,7 @@ class PlayerActivity : ComponentActivity() {
         if (skipShown == part) {
             // On TV the main button keeps the remote whenever nothing else is on screen: also when
             // it came up while the controls were showing (an episode started with Next, say).
-            if (isTv && !playerView.isControllerFullyVisible && upNextCard.findFocus() == null && skipRow.findFocus() == null) {
+            if (isTv && !playerView.isControllerFullyVisible && !upNextFocused() && skipRow.findFocus() == null) {
                 skipButton.requestFocus()
             }
             return
@@ -1516,7 +1519,7 @@ class PlayerActivity : ComponentActivity() {
             animate().alpha(1f).setDuration(250).start()
         }
         // On TV, OK skips it straight away (as on Netflix) while nothing else is on screen.
-        if (isTv && !playerView.isControllerFullyVisible && upNextCard.findFocus() == null) skipButton.requestFocus()
+        if (isTv && !playerView.isControllerFullyVisible && !upNextFocused()) skipButton.requestFocus()
     }
 
     private fun skipPart(recapOnly: Boolean = false) {
@@ -1542,13 +1545,23 @@ class PlayerActivity : ComponentActivity() {
 
     private fun hideUpNext() {
         if (upNextShownFor == -1 && upNextCard.visibility != View.VISIBLE) return
+        val wasShown = upNextShownFor != -1
         upNextShownFor = -1
-        if (upNextCard.visibility == View.VISIBLE) {
+        // The remote leaves the card as it goes (else Back and OK kept going to its buttons).
+        if (upNextCard.findFocus() != null && isTv) playerView.requestFocus()
+        if (upNextCard.visibility == View.VISIBLE && wasShown) {
+            upNextCard.animate().cancel()
             upNextCard.animate().alpha(0f).translationY(dp(40).toFloat()).setDuration(250)
-                .withEndAction { upNextCard.visibility = View.GONE }
+                .withEndAction { if (upNextShownFor == -1) upNextCard.visibility = View.GONE }
                 .start()
         }
     }
+
+    /** The "next episode" card is on screen (not fading out). */
+    private fun upNextShowing() = upNextShownFor != -1 && upNextCard.visibility == View.VISIBLE
+
+    /** The remote is on the card's buttons, and the card is really there. */
+    private fun upNextFocused() = upNextShowing() && upNextCard.findFocus() != null
 
     /** Fades the new episode in from black and shows its title for a moment. */
     private fun announceEpisode(index: Int) {
