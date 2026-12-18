@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -298,20 +299,29 @@ fun Modifier.pageTop(): Modifier = composed {
     }
 }.then(this)
 
-/** Attach to the item with [key] so [FocusMemory] can focus it again. */
+/**
+ * Attach to the item with [key] so [FocusMemory] can focus it again. Only the item that stops or
+ * starts being the remembered one redraws when focus moves (reading [FocusMemory.key] in every
+ * card redrew all cards on screen at each press of the remote: the stutter on slow TVs).
+ */
 fun Modifier.remembered(memory: FocusMemory?, key: String): Modifier =
-    if (memory != null && memory.key == key) {
+    if (memory == null) {
+        this
+    } else {
         this.then(
             Modifier.composed {
-                DisposableEffect(memory) {
-                    memory.attached++
-                    onDispose { memory.attached-- }
+                val mine by remember(memory, key) { derivedStateOf { memory.key == key } }
+                if (mine) {
+                    DisposableEffect(memory) {
+                        memory.attached++
+                        onDispose { memory.attached-- }
+                    }
+                    Modifier.focusRequester(memory.requester)
+                } else {
+                    Modifier
                 }
-                Modifier.focusRequester(memory.requester)
             },
         )
-    } else {
-        this
     }
 
 private class RemotePressState {

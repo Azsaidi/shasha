@@ -12,7 +12,18 @@ import com.azsaidi.shasha.data.Store
 import com.azsaidi.shasha.data.Updater
 import com.azsaidi.shasha.data.WatchNext
 
-class App : Application() {
+class App : Application(), coil.ImageLoaderFactory {
+    /**
+     * Posters are decoded two at a time at most: on a TV's few slow cores, decoding a screenful at
+     * once left none for the scrolling itself.
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
+        .decoderDispatcher(kotlinx.coroutines.Dispatchers.Default.limitedParallelism(2))
+        .fetcherDispatcher(kotlinx.coroutines.Dispatchers.IO.limitedParallelism(6))
+        .crossfade(false)
+        .build()
+
     override fun onCreate() {
         super.onCreate()
         Store.init(this)

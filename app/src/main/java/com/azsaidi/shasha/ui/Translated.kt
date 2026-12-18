@@ -26,21 +26,29 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.azsaidi.shasha.R
 import com.azsaidi.shasha.data.AutoTranslate
+import kotlinx.coroutines.delay
 
 /** [text] in the app's language when it's written in the other one, else null (also while it's being translated). */
 @Composable
-fun translated(text: String?): String? {
+fun translated(text: String?, settle: Long = 0): String? {
     if (text.isNullOrBlank() || !AutoTranslate.on.value) return null
     val target = AutoTranslate.target(LocalConfiguration.current.locales[0].language)
-    if (!AutoTranslate.needs(text, target)) return null
+    // (Worked out once per text, not at every redraw of the card.)
+    val needs = remember(text, target) { AutoTranslate.needs(text, target) }
+    if (!needs) return null
     var result by remember(text, target) { mutableStateOf(AutoTranslate.cached(text, target)) }
-    if (result == null) LaunchedEffect(text, target) { result = AutoTranslate.translate(text, target) }
+    if (result == null) LaunchedEffect(text, target) {
+        // Cards only passing by while scrolling aren't translated: the translating took the TV's
+        // processor away from the scrolling.
+        if (settle > 0) delay(settle)
+        result = AutoTranslate.translate(text, target)
+    }
     return result
 }
 
 /** A name (film, series, episode, channel, person): translated only with "Translate titles" on. */
 @Composable
-fun translatedTitle(text: String?): String? = if (AutoTranslate.titles.value) translated(text) else null
+fun translatedTitle(text: String?): String? = if (AutoTranslate.titles.value) translated(text, settle = 400) else null
 
 /** A name in the app's language: for cards and rows, where there's no room for "Show original". */
 @Composable
