@@ -73,6 +73,8 @@
     </plurals>
     <string name="searching">Searching…</string>
     <string name="nothing_found">Nothing found for “%1$s”</string>
+    <string name="with_person">With %1$s</string>
+    <string name="looking_for_people">Looking for content with “%1$s”…</string>
 
     <!-- Favourites tab -->
     <string name="no_favourites">No favourites yet</string>

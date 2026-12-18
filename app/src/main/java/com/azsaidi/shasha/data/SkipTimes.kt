@@ -193,13 +193,21 @@ object SkipTimes {
 
     /** The name as TVmaze would know it: without "EN - ", "[4K]", "(2008)" and the like. */
     fun cleanName(name: String): String = name
-        .replace(Regex("[\\[(（][^\\])）]*[\\])）]"), " ")
-        .replace(Regex("^\\s*\\|?\\s*[A-Za-z]{2,3}\\s*[|:-]\\s+"), " ")
-        .replace(Regex("\\b(4K|UHD|FHD|HD|SD|HEVC|H\\.?265|MULTI|VOSTFR)\\b", RegexOption.IGNORE_CASE), " ")
-        .replace(Regex("\\b(19|20)\\d{2}\\s*$"), " ")
-        .replace(Regex("[|_]+"), " ")
-        .replace(Regex("\\s+"), " ")
+        .replace(BRACKETS, " ")
+        .replace(LANG_PREFIX, " ")
+        .replace(QUALITY, " ")
+        .replace(TRAILING_YEAR, " ")
+        .replace(BARS, " ")
+        .replace(SPACES, " ")
         .trim(' ', '-', ':', '.')
+
+    // Compiled once: names are cleaned by the thousand (search by actor goes through the whole library).
+    private val BRACKETS = Regex("[\\[(（][^\\])）]*[\\])）]")
+    private val LANG_PREFIX = Regex("^\\s*\\|?\\s*[A-Za-z]{2,3}\\s*[|:-]\\s+")
+    private val QUALITY = Regex("\\b(4K|UHD|FHD|HD|SD|HEVC|H\\.?265|MULTI|VOSTFR)\\b", RegexOption.IGNORE_CASE)
+    private val TRAILING_YEAR = Regex("\\b(19|20)\\d{2}\\s*$")
+    private val BARS = Regex("[|_]+")
+    private val SPACES = Regex("\\s+")
 
     private suspend fun ask(query: String): List<Part> {
         synchronized(looked) { looked[query] }?.let { return it }

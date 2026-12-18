@@ -1,5 +1,6 @@
 package com.azsaidi.shasha.ui
 
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.border
@@ -70,6 +71,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import com.azsaidi.shasha.data.ContentType
 import com.azsaidi.shasha.data.HomeLayout
+import com.azsaidi.shasha.data.PeopleSearch
+import com.azsaidi.shasha.data.PersonWorks
 import com.azsaidi.shasha.data.searchBy
 import com.azsaidi.shasha.data.HomeRow
 import com.azsaidi.shasha.data.sortedFavourites
@@ -356,8 +359,17 @@ private fun HomeShelves(
  * the row (what you watched goes to the front of Continue watching and Recently watched channels,
  * off screen, so focus had nowhere to go).
  */
-internal fun LazyListScope.shelf(@StringRes title: Int, focusIndex: Int = -1, content: LazyListScope.() -> Unit) {
-    item(key = "shelf-$title") {
+internal fun LazyListScope.shelf(@StringRes title: Int, focusIndex: Int = -1, content: LazyListScope.() -> Unit) =
+    shelf("shelf-$title", { stringResource(title) }, focusIndex, content)
+
+/** A row with a title worked out when shown (a person's name). */
+internal fun LazyListScope.shelf(
+    key: String,
+    title: @Composable () -> String,
+    focusIndex: Int = -1,
+    content: LazyListScope.() -> Unit,
+) {
+    item(key = key) {
         val state = rememberLazyListState()
         LaunchedEffect(focusIndex) {
             if (focusIndex >= 0 && state.layoutInfo.visibleItemsInfo.none { it.index == focusIndex }) {
@@ -366,7 +378,7 @@ internal fun LazyListScope.shelf(@StringRes title: Int, focusIndex: Int = -1, co
         }
         Column(Modifier.padding(top = 14.dp)) {
             Text(
-                stringResource(title),
+                title(),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -541,6 +553,20 @@ private fun SearchResults(
             )
         }
     }
+    // An actor or director: their films and series in the library (looked up online, so a moment later).
+    val person by produceState<Pair<String, PersonWorks?>?>(null, query, movies, series) {
+        value = null
+        kotlinx.coroutines.delay(450)
+        value = query to PeopleSearch.find(query, movies, series)
+    }
+    val personWorks = person?.second
+    val lookingForPerson = person == null && PeopleSearch.looksUp(query)
+    LaunchedEffect(movies, series) { PeopleSearch.warm(movies, series) }
+    val listState = rememberLazyListState()
+    // The person's row comes a moment after the rest: show it, unless the list was scrolled down meanwhile.
+    LaunchedEffect(personWorks) {
+        if (personWorks != null && listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0)
+    }
     val results = found
     if (results == null) {
         LoadingView(stringResource(R.string.searching))
@@ -548,13 +574,41 @@ private fun SearchResults(
     }
     val (foundChannels, foundMovies, foundSeries) = results
 
-    if (foundChannels.isEmpty() && foundMovies.isEmpty() && foundSeries.isEmpty()) {
-        if (stillLoading) LoadingView(stringResource(R.string.searching)) else MessageView(stringResource(R.string.nothing_found, query))
+    if (foundChannels.isEmpty() && foundMovies.isEmpty() && foundSeries.isEmpty() && personWorks == null) {
+        val searching = stillLoading || person == null
+        when {
+            lookingForPerson -> LoadingView(stringResource(R.string.looking_for_people, query.trim()))
+            searching -> LoadingView(stringResource(R.string.searching))
+            else -> MessageView(stringResource(R.string.nothing_found, query))
+        }
         return
     }
 
     val channelsTitle = stringResource(R.string.tab_live)
-    LazyColumn(Modifier.fillMaxSize().upExitTo(upTarget).pageTop(), contentPadding = PaddingValues(bottom = 24.dp + LocalTabBarRoom.current)) {
+    LazyColumn(Modifier.fillMaxSize().upExitTo(upTarget).pageTop(), state = listState, contentPadding = PaddingValues(bottom = 24.dp + LocalTabBarRoom.current)) {
+        if (lookingForPerson) {
+            item(key = "person-looking") {
+                Row(
+                    Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
+                    Text(
+                        stringResource(R.string.looking_for_people, query.trim()),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        if (personWorks != null) {
+            shelf("person-${personWorks.name}", { stringResource(R.string.with_person, personWorks.name) }) {
+                items(personWorks.items, key = { "${it.type}-${it.id}" }) { item ->
+                    PosterCard(item, Modifier.width(118.dp), memory) { onOpen(item, personWorks.items) }
+                }
+            }
+        }
         if (foundMovies.isNotEmpty()) {
             shelf(R.string.tab_movies) {
                 items(foundMovies) { item ->

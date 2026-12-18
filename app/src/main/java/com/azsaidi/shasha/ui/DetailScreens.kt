@@ -1,5 +1,9 @@
 package com.azsaidi.shasha.ui
 
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Star
 import com.azsaidi.shasha.data.Person
@@ -92,13 +96,24 @@ private const val WIDE = 720
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DetailScaffold(title: String, onBack: () -> Unit, content: @Composable (PaddingValues) -> Unit) {
+private fun DetailScaffold(
+    title: String,
+    onBack: () -> Unit,
+    onBackFocused: () -> Unit = {},
+    content: @Composable (PaddingValues) -> Unit,
+) {
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
-                    IconButton(onClick = onBack, modifier = Modifier.focusRing(CircleShape)) {
+                    // TV: going up to it shows the page from the top (poster and title), not where it was scrolled.
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .onFocusChanged { if (it.isFocused) onBackFocused() }
+                            .focusRing(CircleShape),
+                    ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
@@ -193,6 +208,8 @@ fun MovieScreen(id: String, onBack: () -> Unit) {
     val isTv = rememberIsTv()
     val playFocus = remember { FocusRequester() }
     val memory = rememberFocusMemory("movie-$id")
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
     val trailer = rememberTrailer(info?.trailer, playFocus)
     val wide = LocalConfiguration.current.screenWidthDp >= WIDE
     var people by remember { mutableStateOf<List<Person>>(emptyList()) }
@@ -229,12 +246,12 @@ fun MovieScreen(id: String, onBack: () -> Unit) {
         Playback.movie(context, id, title, item?.icon ?: image, info?.extension ?: item?.extension, fromStart)
     }
 
-    TrailerPage { DetailScaffold(shownTitle, onBack) { padding ->
+    TrailerPage { DetailScaffold(shownTitle, onBack, onBackFocused = { scope.launch { scroll.animateScrollTo(0) } }) { padding ->
         Column(
             Modifier
                 .padding(padding)
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -341,6 +358,8 @@ fun SeriesScreen(id: String, onBack: () -> Unit) {
     val isTv = rememberIsTv()
     val playFocus = remember { FocusRequester() }
     val memory = rememberFocusMemory("series-$id")
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     // Up/Down past the Season chips: the remote skipped them (only Left/Right reached them).
     // These link the chips to the controls above and below them.
     val seasonFocus = remember { FocusRequester() }
@@ -369,7 +388,7 @@ fun SeriesScreen(id: String, onBack: () -> Unit) {
     val trailer = rememberTrailer((state as? Load.Ready<SeriesInfo>)?.value?.trailer, playFocus)
     val wide = LocalConfiguration.current.screenWidthDp >= WIDE
 
-    TrailerPage { DetailScaffold(shownTitle, onBack) { padding ->
+    TrailerPage { DetailScaffold(shownTitle, onBack, onBackFocused = { scope.launch { listState.animateScrollToItem(0) } }) { padding ->
         when (val s = state) {
             is Load.Loading -> Column(Modifier.padding(padding)) { LoadingView(stringResource(R.string.loading_episodes)) }
             is Load.Failed -> Column(Modifier.padding(padding)) {
@@ -402,7 +421,7 @@ fun SeriesScreen(id: String, onBack: () -> Unit) {
 
                 if (isTv) LaunchedEffect(Unit) { if (!memory.isPending) runCatching { playFocus.requestFocus() } }
 
-                LazyColumn(Modifier.padding(padding), contentPadding = PaddingValues(bottom = 24.dp)) {
+                LazyColumn(Modifier.padding(padding), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
                     item {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             if (!wide) TrailerVideo(trailer)

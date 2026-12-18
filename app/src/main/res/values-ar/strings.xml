@@ -73,6 +73,8 @@
     </plurals>
     <string name="searching">جارٍ البحث…</string>
     <string name="nothing_found">لا توجد نتائج لـ «%1$s»</string>
+    <string name="with_person">بمشاركة %1$s</string>
+    <string name="looking_for_people">جارٍ البحث عن محتوى مع «%1$s»…</string>
 
     <string name="no_favourites">لا توجد مفضلات بعد</string>
     <string name="no_favourites_hint">اضغط مطولًا على قناة أو ملصق لعرض الخيارات، أو اضغط على نجمة القناة، لإضافتها هنا.</string>
