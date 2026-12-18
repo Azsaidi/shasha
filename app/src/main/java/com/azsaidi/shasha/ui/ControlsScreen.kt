@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -108,7 +107,6 @@ private fun tipsFor(mode: ControlsMode): List<Tip> = when (mode) {
         Tip(setOf(RemoteKey.OK), R.string.key_ok, R.string.tip_watch_ok),
         Tip(arrowsLeftRight, R.string.key_left_right, R.string.tip_watch_seek),
         Tip(arrowsUpDown, R.string.key_up_down, R.string.tip_watch_up_down),
-        Tip(setOf(RemoteKey.PLAY), R.string.key_play, R.string.tip_play),
         Tip(setOf(RemoteKey.BACK), R.string.key_back, R.string.tip_watch_back),
         Tip(setOf(RemoteKey.RIGHT, RemoteKey.DOWN), R.string.key_right_down, R.string.tip_watch_next),
         Tip(setOf(RemoteKey.OK), R.string.key_ok, R.string.tip_watch_skip),
@@ -135,6 +133,7 @@ private fun tipsFor(mode: ControlsMode): List<Tip> = when (mode) {
 private fun explain(mode: ControlsMode, key: RemoteKey): Int =
     tipsFor(mode).firstOrNull { key in it.keys }?.text ?: when (key) {
         RemoteKey.HOME -> R.string.tip_home
+        RemoteKey.PLAY -> R.string.tip_play
         RemoteKey.VOL_UP, RemoteKey.VOL_DOWN -> R.string.tip_volume
         else -> R.string.tip_unused
     }
@@ -291,8 +290,11 @@ private fun TipRow(tip: Tip, highlighted: Boolean, onFocus: (Boolean) -> Unit) {
 
 // ---- The remote ----
 
-private val KeyIdle = Color.White.copy(alpha = 0.07f)
-private val KeyLit = Color.White.copy(alpha = 0.30f)
+// Clear steps on a dark remote: unused buttons dark, the ones that do something here mid-grey,
+// the one just pressed white.
+private val RemoteBody = Color(0xFF121214)
+private val KeyIdle = Color(0xFF2A2A2E)
+private val KeyLit = Color(0xFF6E6E76)
 
 @Composable
 private fun keyFill(key: RemoteKey, lit: Set<RemoteKey>, pressed: RemoteKey?): Color {
@@ -305,8 +307,14 @@ private fun keyFill(key: RemoteKey, lit: Set<RemoteKey>, pressed: RemoteKey?): C
 }
 
 @Composable
-private fun keyContent(key: RemoteKey, pressed: RemoteKey?): Color =
-    animateColorAsState(if (pressed == key) Color.Black else MaterialTheme.colorScheme.onSurface, label = "keyText").value
+private fun keyContent(key: RemoteKey, lit: Set<RemoteKey>, pressed: RemoteKey?): Color = animateColorAsState(
+    when {
+        pressed == key -> Color.Black
+        key in lit -> Color.White
+        else -> Color.White.copy(alpha = 0.35f)
+    },
+    label = "keyText",
+).value
 
 @Composable
 private fun RemoteDrawing(lit: Set<RemoteKey>, pressed: RemoteKey?) {
@@ -314,16 +322,16 @@ private fun RemoteDrawing(lit: Set<RemoteKey>, pressed: RemoteKey?) {
     Box(
         Modifier
             .width(160.dp)
-            .height(440.dp)
+            .height(420.dp)
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .background(RemoteBody)
             .background(GlassLight)
-            .border(1.dp, Color.White.copy(alpha = 0.14f), shape),
+            .border(1.5.dp, Color.White.copy(alpha = 0.22f), shape),
     ) {
         Column(
             Modifier.fillMaxSize().padding(vertical = 26.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             // The power light (just for looks).
             Box(Modifier.size(10.dp).clip(CircleShape).background(Color(0xFFE53935).copy(alpha = 0.8f)))
@@ -332,7 +340,6 @@ private fun RemoteDrawing(lit: Set<RemoteKey>, pressed: RemoteKey?) {
                 RoundKey(RemoteKey.BACK, Icons.AutoMirrored.Filled.ArrowBack, lit, pressed)
                 RoundKey(RemoteKey.HOME, Icons.Filled.Home, lit, pressed)
             }
-            RoundKey(RemoteKey.PLAY, Icons.Filled.PlayArrow, lit, pressed)
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 Rocker(RemoteKey.VOL_UP, RemoteKey.VOL_DOWN, "VOL", lit, pressed)
                 Rocker(RemoteKey.CH_UP, RemoteKey.CH_DOWN, "CH", lit, pressed)
@@ -348,7 +355,7 @@ private fun RoundKey(key: RemoteKey, icon: ImageVector, lit: Set<RemoteKey>, pre
         Modifier.size(42.dp).scale(scale).clip(CircleShape).background(keyFill(key, lit, pressed)),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = keyContent(key, pressed), modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = null, tint = keyContent(key, lit, pressed), modifier = Modifier.size(22.dp))
     }
 }
 
@@ -361,13 +368,13 @@ private fun Rocker(up: RemoteKey, down: RemoteKey, label: String, lit: Set<Remot
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Box(Modifier.fillMaxWidth().height(38.dp).background(keyFill(up, lit, pressed)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.KeyboardArrowUp, contentDescription = null, tint = keyContent(up, pressed), modifier = Modifier.size(20.dp))
+                Icon(Icons.Filled.KeyboardArrowUp, contentDescription = null, tint = keyContent(up, lit, pressed), modifier = Modifier.size(20.dp))
             }
             Box(Modifier.fillMaxWidth().height(38.dp).background(keyFill(down, lit, pressed)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = keyContent(down, pressed), modifier = Modifier.size(20.dp))
+                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = keyContent(down, lit, pressed), modifier = Modifier.size(20.dp))
             }
         }
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(top = 6.dp))
     }
 }
 
@@ -379,9 +386,9 @@ private fun DPad(lit: Set<RemoteKey>, pressed: RemoteKey?) {
     val left = keyFill(RemoteKey.LEFT, lit, pressed)
     val up = keyFill(RemoteKey.UP, lit, pressed)
     val ok = keyFill(RemoteKey.OK, lit, pressed)
-    val arrowColors = listOf(RemoteKey.RIGHT, RemoteKey.DOWN, RemoteKey.LEFT, RemoteKey.UP).map { keyContent(it, pressed) }
-    val okText = keyContent(RemoteKey.OK, pressed)
-    val body = MaterialTheme.colorScheme.surfaceContainerHigh
+    val arrowColors = listOf(RemoteKey.RIGHT, RemoteKey.DOWN, RemoteKey.LEFT, RemoteKey.UP).map { keyContent(it, lit, pressed) }
+    val okText = keyContent(RemoteKey.OK, lit, pressed)
+    val body = RemoteBody
     val okScale by animateFloatAsState(if (pressed == RemoteKey.OK) 1.1f else 1f, label = "okScale")
     Box(contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(124.dp)) {
