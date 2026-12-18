@@ -56,7 +56,6 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.History
@@ -213,7 +212,6 @@ internal fun SoftButton(onClick: () -> Unit, modifier: Modifier = Modifier, dang
     )
 }
 internal val FavoriteYellow = Color(0xFFFFC107)
-internal val FavoritePink = Color(0xFFFF5A79)
 
 internal fun Context.findActivity(): Activity? {
     var c: Context? = this
@@ -715,68 +713,44 @@ private fun Browser(
                 categoryId = it
                 scrollTop()
             }
-        } else Row(Modifier.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) { LazyRow(
-            Modifier.weight(1f),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        } else Row(
+            Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // A text field would pop the TV keyboard every time focus passed over it,
             // so on TV search opens in a dialog instead.
-            item {
-                FilterChip(
-                    selected = query.isNotEmpty(),
-                    onClick = { showSearch = true },
-                    label = { Text(query.ifEmpty { stringResource(R.string.search) }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    modifier = Modifier
-                        .focusRequester(searchFocus)
-                        .focusRing(RoundedCornerShape(8.dp)),
-                )
-            }
+            TvGlassPill(
+                query.ifEmpty { stringResource(R.string.search_x, noun) },
+                Icons.Filled.Search,
+                onClick = { showSearch = true },
+                selected = query.isNotEmpty(),
+                modifier = Modifier.weight(1f).focusRequester(searchFocus),
+            )
             if (query.isNotEmpty()) {
-                item {
-                    IconButton(onClick = { query = ""; scrollTop() }, modifier = Modifier.focusRing(CircleShape)) {
-                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.clear_search))
-                    }
-                }
+                TvGlassButton(Icons.Filled.Close, stringResource(R.string.clear_search), { query = ""; scrollTop() })
             }
-            item {
-                FilterChip(
-                    selected = categoryId.isNotEmpty(),
-                    onClick = { showCategories = true },
-                    label = {
-                        Text(categoryName, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
-                    },
-                    leadingIcon = { Icon(Icons.Filled.FilterList, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    trailingIcon = { Icon(Icons.Filled.ArrowDropDown, contentDescription = null) },
-                    modifier = Modifier
-                        .focusRequester(categoryFocus)
-                        .focusRing(RoundedCornerShape(8.dp)),
-                )
-            }
-            item {
-                FilterChip(
-                    selected = sort != SortOrder.DEFAULT,
-                    onClick = { showSort = true },
-                    label = { Text(stringResource(sort.label), maxLines = 1) },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    modifier = Modifier.focusRing(RoundedCornerShape(8.dp)),
-                )
-            }
-            item {
-                IconButton(onClick = { refreshContent() }, modifier = Modifier.focusRing(CircleShape)) {
-                    Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.refresh_content))
-                }
-            }
-            item {
-                Text(
-                    "${filtered.size}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+            TvGlassPill(
+                categoryName,
+                Icons.Filled.FilterList,
+                onClick = { showCategories = true },
+                selected = categoryId.isNotEmpty(),
+                trailingIcon = Icons.Filled.ArrowDropDown,
+                modifier = Modifier.widthIn(max = 320.dp).focusRequester(categoryFocus),
+            )
+            TvGlassPill(
+                stringResource(sort.label),
+                Icons.AutoMirrored.Filled.Sort,
+                onClick = { showSort = true },
+                selected = sort != SortOrder.DEFAULT,
+            )
+            Text(
+                "${filtered.size}",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            TvGlassButton(Icons.Filled.Refresh, stringResource(R.string.refresh_content), { refreshContent() })
             ProfileButton()
         }
 
@@ -1258,9 +1232,9 @@ internal fun PosterCard(
             )
             if (favorite) {
                 Icon(
-                    Icons.Filled.Favorite,
+                    Icons.Filled.Star,
                     contentDescription = null,
-                    tint = FavoritePink,
+                    tint = FavoriteYellow,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(6.dp)
@@ -1311,16 +1285,26 @@ private fun FavouritesTab(onOpen: (StreamItem, List<StreamItem>) -> Unit) {
     val series = favourites.filter { it.type == ContentType.SERIES }
     val channelsTitle = stringResource(R.string.tab_live)
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = if (isTv) 8.dp else 4.dp)) {
-            FilterChip(
-                selected = sort != FavouriteSort.NAME,
-                onClick = { showSort = true },
-                label = { Text(stringResource(sort.label), maxLines = 1) },
-                leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                modifier = Modifier
-                    .focusRequester(sortFocus)
-                    .focusRing(RoundedCornerShape(8.dp)),
-            )
+        Row(Modifier.padding(horizontal = if (isTv) 16.dp else 12.dp, vertical = if (isTv) 8.dp else 4.dp)) {
+            if (isTv) {
+                TvGlassPill(
+                    stringResource(sort.label),
+                    Icons.AutoMirrored.Filled.Sort,
+                    onClick = { showSort = true },
+                    selected = sort != FavouriteSort.NAME,
+                    modifier = Modifier.focusRequester(sortFocus),
+                )
+            } else {
+                FilterChip(
+                    selected = sort != FavouriteSort.NAME,
+                    onClick = { showSort = true },
+                    label = { Text(stringResource(sort.label), maxLines = 1) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier
+                        .focusRequester(sortFocus)
+                        .focusRing(RoundedCornerShape(8.dp)),
+                )
+            }
         }
         LazyColumn(
             Modifier.fillMaxSize().upExitTo(if (isTv) sortFocus else null).pageTop(),

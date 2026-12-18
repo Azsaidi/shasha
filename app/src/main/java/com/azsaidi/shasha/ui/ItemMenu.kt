@@ -1,5 +1,7 @@
 package com.azsaidi.shasha.ui
 
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Star
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.clickable
@@ -15,8 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.HistoryToggleOff
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PlayArrow
@@ -138,7 +138,7 @@ private fun favouriteAction(context: Context, item: StreamItem, onRemoved: (() -
     val favourite = Session.isFavorite(item)
     return MenuAction(
         context.getString(if (favourite) R.string.remove_favourite else R.string.add_favourite),
-        if (favourite) Icons.Filled.FavoriteBorder else Icons.Filled.Favorite,
+        if (favourite) Icons.Filled.StarBorder else Icons.Filled.Star,
     ) {
         // Before the item goes, so focus can move to its neighbour.
         if (favourite) onRemoved?.invoke()

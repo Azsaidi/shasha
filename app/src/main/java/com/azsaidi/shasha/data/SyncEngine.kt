@@ -393,8 +393,20 @@ class SyncEngine(
         private const val PAGE_SIZE = 1000
         private const val PUSH_SIZE = 200
 
-        private fun sha256(text: String): String =
-            MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(Locale.US, it) }
+        private fun sha256(text: String): String {
+            val bytes = MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
+            // Lowercase hex, as "%02x" gave. Not String.format per byte: a sync hashes every row on the main
+            // thread, and with thousands of rows that formatting alone froze the TV for seconds (ANR).
+            val out = CharArray(bytes.size * 2)
+            for (i in bytes.indices) {
+                val v = bytes[i].toInt() and 0xFF
+                out[i * 2] = HEX[v ushr 4]
+                out[i * 2 + 1] = HEX[v and 0x0F]
+            }
+            return String(out)
+        }
+
+        private val HEX = "0123456789abcdef".toCharArray()
 
         /**
          * Goes up when the app learns a new kind of row. Rows an older version had no use for are gone from its

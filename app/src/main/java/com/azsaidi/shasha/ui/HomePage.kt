@@ -117,7 +117,7 @@ fun HomePage(onOpen: (StreamItem, List<StreamItem>) -> Unit) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = if (isTv) 8.dp else 16.dp, top = if (isTv) 8.dp else 0.dp),
+                .padding(start = 16.dp, end = if (isTv) 8.dp else 16.dp, top = if (isTv) 8.dp else 0.dp, bottom = if (isTv) 10.dp else 0.dp),
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(if (isTv) 8.dp else 0.dp),
         ) {
@@ -133,18 +133,18 @@ fun HomePage(onOpen: (StreamItem, List<StreamItem>) -> Unit) {
                         .align(Alignment.CenterVertically),
                 )
                 Spacer(Modifier.width(8.dp))
-                TvSearchBar(
-                    text = query.ifEmpty { stringResource(R.string.search_everything) },
-                    focus = searchFocus,
+                TvGlassPill(
+                    query.ifEmpty { stringResource(R.string.search_everything) },
+                    Icons.Filled.Search,
                     onClick = { showSearch = true },
+                    selected = query.isNotEmpty(),
                     modifier = Modifier
                         .weight(1f)
-                        .align(Alignment.CenterVertically),
+                        .align(Alignment.CenterVertically)
+                        .focusRequester(searchFocus),
                 )
                 if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }, modifier = Modifier.focusRing(CircleShape)) {
-                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.clear_search))
-                    }
+                    TvGlassButton(Icons.Filled.Close, stringResource(R.string.clear_search), { query = "" }, Modifier.align(Alignment.CenterVertically))
                 }
             } else {
                 PhoneSearchField(
@@ -156,10 +156,8 @@ fun HomePage(onOpen: (StreamItem, List<StreamItem>) -> Unit) {
             }
             // On phones it is at the top left of the screen.
             if (isTv) {
-                IconButton(onClick = { refreshContent() }, modifier = Modifier.focusRing(CircleShape)) {
-                    Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.refresh_content))
-                }
-                ProfileButton()
+                TvGlassButton(Icons.Filled.Refresh, stringResource(R.string.refresh_content), { refreshContent() }, Modifier.align(Alignment.CenterVertically))
+                Box(Modifier.align(Alignment.CenterVertically)) { ProfileButton() }
             }
         }
 
@@ -577,40 +575,5 @@ private fun SearchResults(
                 LiveRow(item, memory) { onOpen(item, foundChannels) }
             }
         }
-    }
-}
-
-
-/** TV: the search box across the top of Home, in the side menu's style (glass; white when focused). */
-@Composable
-private fun TvSearchBar(text: String, focus: FocusRequester, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    var focused by remember { mutableStateOf(false) }
-    val fill by animateColorAsState(
-        if (focused) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.surfaceContainerHigh,
-        label = "searchFill",
-    )
-    val color = if (focused) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
-    Row(
-        modifier
-            .height(48.dp)
-            .focusRequester(focus)
-            .onFocusChanged { focused = it.isFocused }
-            .clip(CircleShape)
-            .background(fill)
-            .then(if (focused) Modifier else Modifier.background(GlassLight))
-            .border(1.dp, GlassEdge, CircleShape)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
-            .padding(horizontal = 18.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Filled.Search, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(12.dp))
-        Text(
-            text,
-            color = color,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }

@@ -1,5 +1,7 @@
 package com.azsaidi.shasha.ui
 
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Star
 import com.azsaidi.shasha.data.Person
 import com.azsaidi.shasha.data.People
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -29,8 +31,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -114,9 +114,9 @@ private fun FavoriteButton(item: StreamItem?, modifier: Modifier = Modifier) {
     val favorite = Session.isFavorite(item)
     OutlinedButton(onClick = { Session.toggleFavorite(item) }, modifier = modifier.fillMaxWidth().focusRing(ButtonShape)) {
         Icon(
-            if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+            if (favorite) Icons.Filled.Star else Icons.Filled.StarBorder,
             contentDescription = null,
-            tint = if (favorite) FavoritePink else MaterialTheme.colorScheme.primary,
+            tint = if (favorite) FavoriteYellow else MaterialTheme.colorScheme.primary,
         )
         Spacer(Modifier.width(8.dp))
         Text(stringResource(if (favorite) R.string.in_favourites else R.string.add_favourite))
@@ -252,7 +252,7 @@ fun MovieScreen(id: String, onBack: () -> Unit) {
                 Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(shownTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    MetaText(listOf(yearLabel(info?.releaseDate, title), info?.duration, (info?.rating ?: item?.rating)?.let { "★ $it" }))
+                    MetaText(listOf(yearLabel(info?.releaseDate, title), info?.duration, ratingLabel(info?.rating, item?.rating)))
                     info?.genre?.let {
                         Text(if (original) it else genreTranslated ?: it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -535,7 +535,7 @@ private fun SeriesHeader(item: StreamItem?, info: SeriesInfo, title: String, sho
                 listOf(
                     yearLabel(info.releaseDate, title),
                     LocalContext.current.resources.getQuantityString(R.plurals.seasons, info.seasons.size, info.seasons.size),
-                    (info.rating ?: item?.rating)?.let { "★ $it" },
+                    ratingLabel(info.rating, item?.rating),
                 )
             )
             genre?.let {
@@ -634,3 +634,8 @@ private fun EpisodeRow(
             .pressable(onClick = onClick, onLongClick = onLongClick),
     )
 }
+
+/** "★ 7.4" from the first real rating; null when there is none (providers send 0 for "no rating"). */
+private fun ratingLabel(vararg ratings: String?): String? =
+    ratings.firstNotNullOfOrNull { r -> r?.trim()?.toDoubleOrNull()?.takeIf { it > 0 } }
+        ?.let { String.format(java.util.Locale.US, "★ %.1f", it) }

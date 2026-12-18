@@ -103,13 +103,12 @@ internal val cloudSignedIn: Boolean get() = Cloud.email != null && Cloud.status 
 @Composable
 internal fun ProfileButton() {
     val open = LocalOpenProfile.current
-    IconButton(onClick = open, modifier = Modifier.focusRing(CircleShape)) {
-        Icon(
-            Icons.Filled.AccountCircle,
-            contentDescription = stringResource(R.string.cloud_account),
-            tint = if (cloudSignedIn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-        )
-    }
+    TvGlassButton(
+        Icons.Filled.AccountCircle,
+        stringResource(R.string.cloud_account),
+        onClick = open,
+        tint = if (cloudSignedIn) MaterialTheme.colorScheme.primary else null,
+    )
 }
 
 /** The account page behind the profile button. */

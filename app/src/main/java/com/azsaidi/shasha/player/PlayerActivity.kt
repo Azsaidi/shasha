@@ -914,6 +914,19 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /** What the on-screen controls drive: the player, with previous/next going through [zapFromButton]. */
+    /**
+     * The player as Android's media session sees it: without the list. With channels that is thousands of
+     * items, which the session copied to the system on the main thread whenever the list changed: opening a
+     * channel froze the app for seconds and the TV closed it (ANR). The remote's next and previous still work.
+     */
+    private fun sessionPlayer(exo: ExoPlayer): Player = object : ForwardingPlayer(exo) {
+        override fun getAvailableCommands(): Player.Commands =
+            super.getAvailableCommands().buildUpon().remove(Player.COMMAND_GET_TIMELINE).build()
+
+        override fun isCommandAvailable(command: Int): Boolean =
+            command != Player.COMMAND_GET_TIMELINE && super.isCommandAvailable(command)
+    }
+
     private fun controlsPlayer(exo: ExoPlayer): Player = object : ForwardingPlayer(exo) {
         override fun seekToPrevious() = zapFromButton(-1, exo) { exo.seekToPrevious() }
         override fun seekToNext() = zapFromButton(1, exo) { exo.seekToNext() }
@@ -1742,7 +1755,7 @@ class PlayerActivity : ComponentActivity() {
         playerView.player = controlsPlayer(exo)
         mediaSession?.release()
         mediaSession = runCatching {
-            MediaSession.Builder(this, exo).setId("shasha-${System.nanoTime()}").build()
+            MediaSession.Builder(this, sessionPlayer(exo)).setId("shasha-${System.nanoTime()}").build()
         }.getOrNull()
         startPlaybackNotification(exo)
         player = exo

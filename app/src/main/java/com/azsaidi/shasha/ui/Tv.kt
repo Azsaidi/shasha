@@ -63,6 +63,29 @@ fun rememberIsTv(): Boolean {
 @Composable
 internal fun cardPadding(): Dp = if (rememberIsTv()) 6.dp else 4.dp
 
+/** Tells the page and list this sits in when it gets focus (see [PageTop], [LastFocus]). */
+fun Modifier.reportsFocus(): Modifier = composed {
+    // On a page: report this item when it gets focus, so coming back from the side menu lands on it.
+    val page = LocalPageTop.current
+    // In a list: the same, so coming down from the filters lands on it too.
+    val list = LocalLastFocus.current
+    val self = remember { FocusRequester() }
+    if (page != null) {
+        DisposableEffect(page) { onDispose { page.forget(self) } }
+    }
+    if (list != null) {
+        DisposableEffect(list) { onDispose { list.forget(self) } }
+    }
+    this
+        .then(if (page != null || list != null) Modifier.focusRequester(self) else Modifier)
+        .onFocusChanged {
+            if (it.isFocused) {
+                page?.focused(self)
+                list?.focused(self)
+            }
+        }
+}
+
 /**
  * Draws a bright outline (and optionally grows slightly) when this element has focus (not when a
  * button inside it does: that has its own). Focus only happens with a remote or keyboard, so phones never see it.
@@ -82,26 +105,9 @@ fun Modifier.focusRing(
     // A thin dark line within it, or the outline wouldn't show on a light button.
     val gap = MaterialTheme.colorScheme.background
     val scale by animateFloatAsState(if (focused) focusedScale else 1f, label = "focusScale")
-    // On a page: report this item when it gets focus, so coming back from the side menu lands on it.
-    val page = LocalPageTop.current
-    // In a list: the same, so coming down from the filters lands on it too.
-    val list = LocalLastFocus.current
-    val self = remember { FocusRequester() }
-    if (page != null) {
-        DisposableEffect(page) { onDispose { page.forget(self) } }
-    }
-    if (list != null) {
-        DisposableEffect(list) { onDispose { list.forget(self) } }
-    }
     this
-        .then(if (page != null || list != null) Modifier.focusRequester(self) else Modifier)
-        .onFocusChanged {
-            focused = it.isFocused
-            if (it.isFocused) {
-                page?.focused(self)
-                list?.focused(self)
-            }
-        }
+        .reportsFocus()
+        .onFocusChanged { focused = it.isFocused }
         // Draw the focused item above its neighbours so the enlarged card isn't covered.
         .zIndex(if (focused) 1f else 0f)
         // Scale only when drawing. A graphicsLayer scale changes the item's measured bounds, so
