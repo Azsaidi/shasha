@@ -216,7 +216,11 @@ private fun HomeShelves(
     // Coming back from what was opened here: where it is now, to scroll its row to it.
     val returning = if (memory.isPending) memory.key else null
 
-    LazyColumn(Modifier.fillMaxSize().upExitTo(upTarget).pageTop(), contentPadding = PaddingValues(bottom = 24.dp + LocalTabBarRoom.current)) {
+    // TV: back from the side menu or another tab, focus goes to the card you were on.
+    LazyColumn(
+        Modifier.fillMaxSize().returnsToLastFocused(null, memory).upExitTo(upTarget).pageTop(),
+        contentPadding = PaddingValues(bottom = 24.dp + LocalTabBarRoom.current),
+    ) {
         item { ExpiryBanner() }
 
         for (row in rows) when (row) {
@@ -227,7 +231,7 @@ private fun HomeShelves(
                         val key = "cw-${entry.key}"
                         ContinueCard(
                             entry,
-                            Modifier.remembered(memory, key),
+                            Modifier.remembered(memory, key).onFocusChanged { if (it.isFocused) memory.focused(key) },
                             onClick = {
                                 memory.opened(key)
                                 scope.launch { Playback.resume(context, entry) }
@@ -264,7 +268,7 @@ private fun HomeShelves(
                         ChannelTile(
                             entry.title,
                             entry.image,
-                            Modifier.remembered(memory, key),
+                            Modifier.remembered(memory, key).onFocusChanged { if (it.isFocused) memory.focused(key) },
                             onClick = {
                                 memory.opened(key)
                                 Playback.recentChannels(context, recentChannels, index)
@@ -288,7 +292,7 @@ private fun HomeShelves(
                         ChannelTile(
                             item.name,
                             item.icon,
-                            Modifier.remembered(memory, key),
+                            Modifier.remembered(memory, key).onFocusChanged { if (it.isFocused) memory.focused(key) },
                             onClick = {
                                 memory.opened(key)
                                 onOpen(item, favoriteChannels)

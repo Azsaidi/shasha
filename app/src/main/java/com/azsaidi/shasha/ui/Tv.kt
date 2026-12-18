@@ -278,8 +278,8 @@ val LocalLastFocus = staticCompositionLocalOf<LastFocus?> { null }
  */
 @OptIn(ExperimentalComposeUiApi::class)
 fun Modifier.returnsToLastFocused(tracker: LastFocus?, memory: FocusMemory? = null): Modifier =
-    if (tracker == null) this
-    else this.focusProperties { enter = { memory?.target() ?: tracker.target() } }
+    if (tracker == null && memory == null) this
+    else this.focusProperties { enter = { memory?.target() ?: tracker?.target() ?: FocusRequester.Default } }
 
 /** Marks the control focus goes to when entering the page from the side menu. */
 fun Modifier.pageTop(): Modifier = composed {
