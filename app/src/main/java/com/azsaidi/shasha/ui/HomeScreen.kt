@@ -1158,6 +1158,7 @@ internal fun LiveRow(item: StreamItem, memory: FocusMemory? = null, onUnfavourit
         },
         modifier = Modifier
             .remembered(memory, key)
+            .onFocusChanged { if (it.isFocused) memory?.focused(key) }
             .focusRequester(rowFocus)
             .focusProperties { end = starFocus }
             .focusRing(RoundedCornerShape(10.dp))
@@ -1198,6 +1199,7 @@ internal fun PosterCard(
     Column(
         modifier
             .remembered(memory, key)
+            .onFocusChanged { if (it.isFocused) memory?.focused(key) }
             .focusRing(RoundedCornerShape(12.dp), focusedScale = 1.05f)
             .clip(RoundedCornerShape(12.dp))
             .pressable(

@@ -148,11 +148,18 @@ class FocusMemory internal constructor(private val screen: String) {
     /** How many items carry [requester] right now (0: the remembered item isn't on screen). */
     internal var attached = 0
 
+    /** The item last focused (or opened), when it's on screen: where focus coming back into the list goes. */
+    fun target(): FocusRequester? = if (attached > 0) requester else null
+
     /**
-     * Where focus coming into the list should go: the item that was opened, while coming back to
-     * it (else focus went first to the half-hidden top row, scrolling the list up a row); else null.
+     * The item with [itemKey] has focus: remembered by its key, so focus can go back to it after the list was
+     * rebuilt (another tab and back: the list kept its place, but focus landed a few rows higher).
      */
-    fun returnTarget(): FocusRequester? = if (isPending && attached > 0) requester else null
+    fun focused(itemKey: String) {
+        if (key == itemKey) return
+        key = itemKey
+        saved[screen] = itemKey
+    }
 
     fun opened(itemKey: String) {
         key = itemKey
@@ -266,13 +273,13 @@ class LastFocus {
 val LocalLastFocus = staticCompositionLocalOf<LastFocus?> { null }
 
 /**
- * Focus coming into this list goes to the item it was last on (see [LastFocus]); coming back
- * from an item's page, to that item ([FocusMemory.returnTarget]).
+ * Focus coming into this list goes to the item it was last on: [FocusMemory.target] (by key, so also after
+ * the list was rebuilt), else [LastFocus].
  */
 @OptIn(ExperimentalComposeUiApi::class)
 fun Modifier.returnsToLastFocused(tracker: LastFocus?, memory: FocusMemory? = null): Modifier =
     if (tracker == null) this
-    else this.focusProperties { enter = { memory?.returnTarget() ?: tracker.target() } }
+    else this.focusProperties { enter = { memory?.target() ?: tracker.target() } }
 
 /** Marks the control focus goes to when entering the page from the side menu. */
 fun Modifier.pageTop(): Modifier = composed {
