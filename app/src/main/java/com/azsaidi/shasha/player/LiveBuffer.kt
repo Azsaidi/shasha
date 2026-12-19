@@ -75,6 +75,7 @@ object LiveBuffer {
             receivingSince = 0
             copyOn = false
             readerOn = false
+            contentRate = 0.0
             recordFrom = -1
             channel = channelKey
             copying = false
@@ -105,8 +106,15 @@ object LiveBuffer {
         else if (!on && receivingSince > 0) { receivedMs += now - receivingSince; receivingSince = 0 }
     }
 
+    /**
+     * Bytes per second of picture, worked out from the player (bytes kept ÷ seconds of picture they
+     * hold); the clock can't tell, as the player downloads in bursts. 0 until known.
+     */
+    @Volatile var contentRate = 0.0
+
     /** Bytes per second of the channel, once a few seconds are in. */
     fun byteRate(): Double {
+        if (contentRate > 0) return contentRate
         val ms = receivedMs + if (receivingSince > 0) SystemClock.elapsedRealtime() - receivingSince else 0
         return if (ms < 3_000 || written <= 0) 0.0 else written * 1000.0 / ms
     }

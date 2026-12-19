@@ -2046,18 +2046,30 @@ class PlayerActivity : ComponentActivity() {
     /** A live channel started: kept on the device as it plays (a new file for a new channel). */
     private fun keepLive(index: Int, item: PlayItem) {
         if (bufferedIndex == index) return // the kept stream just replaced it
+        directFrom = LiveBuffer.written
         if (LiveBuffer.channel != item.key) {
             saveRecording()
             LiveBuffer.reset(item.key)
+            directFrom = 0
             setRoundLabel(recordView, getString(R.string.record), active = false)
             pauseRecordView.visibility = View.VISIBLE
         }
         LiveBuffer.copyLive(true)
     }
 
+    /** Where the player's own copy of the channel began in the kept stream (its time 0). */
+    private var directFrom = 0L
+
     /** Where in the kept stream the picture on screen is (the player reads some seconds ahead). */
     private fun currentOffset(): Long {
         val p = player ?: return LiveBuffer.written
+        // Playing the channel itself (a TS stream, whose time starts at 0): the bytes kept since
+        // it started hold `bufferedPosition` of picture.
+        val item = items.getOrNull(p.currentMediaItemIndex)
+        val seconds = p.bufferedPosition / 1000.0
+        if (bufferedIndex < 0 && item != null && item.isLive && !item.url.endsWith(".m3u8", true) && seconds > 8) {
+            LiveBuffer.contentRate = (LiveBuffer.written - directFrom) / seconds
+        }
         val rate = LiveBuffer.byteRate()
         val ahead = (p.bufferedPosition - p.currentPosition).coerceAtLeast(0)
         val base = if (bufferedIndex >= 0) LiveBuffer.readAt.takeIf { it > 0 } ?: LiveBuffer.written else LiveBuffer.written
