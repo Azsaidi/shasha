@@ -267,7 +267,9 @@ class PlayerActivity : ComponentActivity() {
             upNextCancelledFor = -1
             creditsWatchedFor = -1
             upNextPlayedFor = -1
-            p.pauseAtEndOfMediaItems = false
+            // A live channel that ends was dropped: it reconnects (below) instead of the player moving on
+            // to the next channel by itself (every few seconds on a patchy connection, as in a car).
+            p.pauseAtEndOfMediaItems = playingLive
             if (previous >= 0 && previous != index && items.getOrNull(index)?.kind == WatchKind.EPISODE) {
                 announceEpisode(index)
             }
@@ -300,6 +302,14 @@ class PlayerActivity : ComponentActivity() {
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            val p = player
+            val index = p?.currentMediaItemIndex ?: -1
+            if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && items.getOrNull(index)?.isLive == true) {
+                Log.i(TAG, "live: channel ended (kept=${bufferedIndex == index}) → ${if (bufferedIndex == index) "live" else "reconnecting"}")
+                if (bufferedIndex == index) backToLive()
+                else if (!scheduleLiveRetry()) showReconnecting(true, failed = getString(R.string.err_stream_network))
+                return
+            }
             if (playWhenReady) {
                 playOn()
             } else {
@@ -1836,6 +1846,7 @@ class PlayerActivity : ComponentActivity() {
 
         playingLive = items.getOrNull(startIndex)?.isLive == true
         exo.setMediaItems(items.map { mediaItem(it, it.url) }, startIndex, startPosition)
+        exo.pauseAtEndOfMediaItems = playingLive
         exo.addListener(listener)
         exo.prepare()
         exo.playWhenReady = true

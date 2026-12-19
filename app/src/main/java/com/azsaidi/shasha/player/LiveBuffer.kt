@@ -174,19 +174,8 @@ object LiveBuffer {
 
     class Part(private val src: RandomAccessFile, private val from: Long, private val until: Long) {
         fun copyTo(dest: File): Boolean = runCatching {
-            src.use {
-                dest.outputStream().use { dst ->
-                    src.seek(from)
-                    val buf = ByteArray(1 shl 16)
-                    var left = until - from
-                    while (left > 0) {
-                        val n = src.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
-                        if (n <= 0) break
-                        dst.write(buf, 0, n)
-                        left -= n
-                    }
-                }
-            }
+            // With the channel's clock made continuous: the recording gets its own length and seeking.
+            src.use { TsClock.copy(it, from, until, dest) }
             dest.length() > 0
         }.getOrDefault(false)
     }
