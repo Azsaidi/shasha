@@ -24,10 +24,12 @@ struct HomeView: View {
                         Spacer()
                     }
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 12)
-                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 12))
+                    .padding(.horizontal, 16)
+                    .frame(height: 44)
+                    .contentShape(Capsule())
+                    .searchGlass()
                 }
+                .buttonStyle(.plain)
                 .padding(.horizontal, 16)
 
                 ExpiryBanner()

@@ -573,9 +573,20 @@ struct SearchField: View {
                 .accessibilityLabel(L("clear_search"))
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 14)
         .frame(height: 44)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 12))
+        .searchGlass()
+    }
+}
+
+extension View {
+    /// Search boxes: Liquid Glass on iOS 26, a plain card before it.
+    @ViewBuilder func searchGlass() -> some View {
+        if #available(iOS 26.0, *) {
+            glassEffect(.regular.interactive(), in: Capsule())
+        } else {
+            background(Theme.card, in: Capsule())
+        }
     }
 }
 

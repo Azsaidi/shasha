@@ -57,7 +57,109 @@ final class LiveRelay: NSObject, URLSessionDataDelegate {
         return ms < 3000 || written <= 0 ? 0 : Double(written) * 1000 / ms
     }
 
-    var byteRate: Double { queue.sync { byteRateLocked } }
+    var byteRate: Double { queue.sync { rateLocked } }
+
+    // MARK: The channel's own clock
+
+    /// (byte, second) about every half second of picture, from the clock the channel carries in it
+    /// (its PCR): where in the file each moment is, whatever speed it was downloaded at (providers
+    /// send the first seconds in a burst, so bytes per second of downloading can't tell).
+    private var marks: [(offset: Int64, time: Double)] = []
+    private var carry = Data()
+    private var carryAt: Int64 = 0
+    private var clockPid = -1
+    private var lastPcr: Double = -1
+    private var clock: Double = 0
+
+    private func resetClockLocked() {
+        marks.removeAll()
+        carry = Data()
+        carryAt = written
+        clockPid = -1
+        lastPcr = -1
+        clock = 0
+    }
+
+    /// Reads the clock in the packets (188 bytes each, starting 0x47) that just arrived at `offset`.
+    private func readClock(_ data: Data, at offset: Int64) {
+        if carry.isEmpty { carryAt = offset }
+        carry.append(data)
+        var used = 0
+        carry.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+            let b = raw.bindMemory(to: UInt8.self)
+            var p = 0
+            while p + 188 <= b.count {
+                guard b[p] == 0x47 else { p += 1; continue }
+                let pid = (Int(b[p + 1]) & 0x1F) << 8 | Int(b[p + 2])
+                // An adaptation field with a PCR in it (on the one stream that carries the clock).
+                if b[p + 3] & 0x20 != 0, b[p + 4] >= 7, b[p + 5] & 0x10 != 0, clockPid < 0 || pid == clockPid {
+                    let base = UInt64(b[p + 6]) << 25 | UInt64(b[p + 7]) << 17 | UInt64(b[p + 8]) << 9
+                        | UInt64(b[p + 9]) << 1 | UInt64(b[p + 10]) >> 7
+                    clockPid = pid
+                    tick(Double(base) / 90000, at: carryAt + Int64(p))
+                }
+                p += 188
+            }
+            used = p
+        }
+        carry = used >= carry.count ? Data() : Data(carry.dropFirst(used))
+        carryAt += Int64(used)
+    }
+
+    private func tick(_ pcr: Double, at offset: Int64) {
+        if lastPcr >= 0 {
+            var d = pcr - lastPcr
+            if d < -47_000 { d += 95_443.717 } // the clock went round
+            // A jump (a new connection, a new programme): carried on from where it was.
+            if d < 0 || d > 5 { d = 0 }
+            clock += d
+        }
+        lastPcr = pcr
+        if marks.isEmpty || clock - marks[marks.count - 1].time >= 0.5 { marks.append((offset, clock)) }
+    }
+
+    /// Bytes per second of picture.
+    private var rateLocked: Double {
+        if let f = marks.first, let l = marks.last, l.time - f.time >= 3 { return Double(l.offset - f.offset) / (l.time - f.time) }
+        return byteRateLocked
+    }
+
+    /// The second of the channel at byte `offset`.
+    private func timeLocked(_ offset: Int64) -> Double {
+        let rate = rateLocked
+        guard marks.count >= 2, rate > 0 else { return rate > 0 ? Double(offset) / rate : 0 }
+        let first = marks[0], last = marks[marks.count - 1]
+        if offset <= first.offset { return first.time - Double(first.offset - offset) / rate }
+        if offset >= last.offset { return last.time + Double(offset - last.offset) / rate }
+        var lo = 0, hi = marks.count - 1
+        while hi - lo > 1 {
+            let mid = (lo + hi) / 2
+            if marks[mid].offset <= offset { lo = mid } else { hi = mid }
+        }
+        let a = marks[lo], b = marks[hi]
+        return a.time + (b.time - a.time) * Double(offset - a.offset) / Double(max(1, b.offset - a.offset))
+    }
+
+    /// The byte where second `time` of the channel starts (the start of a packet).
+    private func offsetLocked(_ time: Double) -> Int64 {
+        let rate = rateLocked
+        guard marks.count >= 2, rate > 0 else { return min(max(Int64(time * rate), 0), written) / 188 * 188 }
+        if time <= marks[0].time { return marks[0].offset }
+        var lo = 0, hi = marks.count - 1
+        if time >= marks[hi].time { return marks[hi].offset }
+        while hi - lo > 1 {
+            let mid = (lo + hi) / 2
+            if marks[mid].time <= time { lo = mid } else { hi = mid }
+        }
+        return marks[lo].offset
+    }
+
+    /// Picture times: of a byte, the newest one, and the byte of a time.
+    func time(at offset: Int64) -> Double { queue.sync { timeLocked(offset) } }
+    var newestTime: Double { queue.sync { timeLocked(written) } }
+    func offset(at time: Double) -> Int64 { queue.sync { offsetLocked(time) } }
+    /// Far enough in to go back and forth.
+    var ready: Bool { queue.sync { rateLocked > 0 } }
 
 
     // MARK: Starting and stopping
@@ -90,6 +192,9 @@ final class LiveRelay: NSObject, URLSessionDataDelegate {
             task = nil
             gaveUp = false
             failures = 0
+            // What came of a packet before the drop is left behind.
+            carry = Data()
+            carryAt = written
             let s = url.absoluteString
             source = s.hasSuffix(".m3u8") ? URL(string: String(s.dropLast(5)) + ".ts") : url
             startTaskLocked()
@@ -117,6 +222,7 @@ final class LiveRelay: NSObject, URLSessionDataDelegate {
         receivingSince = nil
         recordFrom = -1
         failures = 0
+        resetClockLocked()
     }
 
     // MARK: Addresses
@@ -128,12 +234,12 @@ final class LiveRelay: NSObject, URLSessionDataDelegate {
     }
 
     private func placeLocked(_ offset: Int64) -> Place {
-        let at = min(max(offset, 0), written) / 188 * 188
+        let at = min(max(offset, 0), written)
         return Place(url: URL(string: "http://127.0.0.1:\(port)/\(generation)/\(at).ts")!, offset: at)
     }
 
     /// Near the end: live (a few seconds back, so the picture starts at once).
-    private func liveLocked() -> Place { placeLocked(written - Int64(byteRateLocked * 3)) }
+    private func liveLocked() -> Place { placeLocked(offsetLocked(timeLocked(written) - 3)) }
 
     func live() -> Place { queue.sync { liveLocked() } }
 
@@ -174,7 +280,7 @@ final class LiveRelay: NSObject, URLSessionDataDelegate {
         everReceived = true
         failures = 0
         if written + Int64(data.count) > Self.maxBytes, recordFrom < 0,
-           Double(written - servingAt) < byteRateLocked * 60 {
+           Double(written - servingAt) < rateLocked * 60 {
             // Full: start over (not while recording or playing well behind). VLC's connection ends and
             // the player picks the channel up again.
             generation += 1
@@ -183,9 +289,11 @@ final class LiveRelay: NSObject, URLSessionDataDelegate {
             servingAt = 0
             receivedMs = 0
             receivingSince = Date()
+            resetClockLocked()
         }
         do {
             try output.write(contentsOf: data)
+            readClock(data, at: written)
             written += Int64(data.count)
         } catch {
             // No room: keep playing without it.
@@ -213,7 +321,7 @@ final class LiveRelay: NSObject, URLSessionDataDelegate {
     // MARK: Recording
 
     /// From the picture on screen (`offset`), not the newest data, which is some seconds ahead of it.
-    func startRecording(at offset: Int64) { queue.sync { recordFrom = min(max(offset, 0), written) / 188 * 188 } }
+    func startRecording(at offset: Int64) { queue.sync { recordFrom = min(max(offset, 0), written) } }
 
     /// The recorded part, to copy in the background (opened now: still readable if the channel changes
     /// and the file is deleted meanwhile); nil when nothing was recorded.
@@ -221,7 +329,7 @@ final class LiveRelay: NSObject, URLSessionDataDelegate {
         let range: (Int64, Int64)? = queue.sync { () -> (Int64, Int64)? in
             let from = recordFrom
             recordFrom = -1
-            let until = min(max(screen, 0), written) / 188 * 188
+            let until = min(max(screen, 0), written)
             try? output?.synchronize()
             return from >= 0 && until - from >= 188 * 1000 ? (from, until) : nil
         }

@@ -75,9 +75,8 @@ final class PlayerModel: ObservableObject, Identifiable {
     fileprivate var livePlayed: Double = 0
     private var lastLiveTick: Date?
     private var recordingTitle = ""
-    /// How far the newest data was ahead of the picture when recording started: the recording
-    /// ends that far back from the newest data, so it is as long as the time it ran.
-    fileprivate var recordGap: Int64 = 0
+    /// The second of the channel the recording starts at: it ends as many seconds later as it ran.
+    fileprivate var recordStart: Double = 0
     fileprivate var recordingSince = Date()
     /// How long the recording has run.
     var recordingSeconds: Double { Date().timeIntervalSince(recordingSince) }
@@ -922,14 +921,15 @@ final class PlayerModel: ObservableObject, Identifiable {
 // MARK: - Live: replay, recording
 
 extension PlayerModel {
+    /// The second of the channel on screen (by the channel's own clock): where VLC started, plus the
+    /// seconds it has played since.
+    var screenTime: Double { LiveRelay.shared.time(at: liveFrom) + livePlayed }
+
     /// The byte of the kept channel the picture on screen comes from.
-    var screenOffset: Int64 { liveFrom + Int64(livePlayed * LiveRelay.shared.byteRate) }
+    var screenOffset: Int64 { LiveRelay.shared.offset(at: screenTime) }
 
     /// Seconds the picture is behind the newest part of the channel.
-    var liveSecondsBehind: Double {
-        let rate = LiveRelay.shared.byteRate
-        return rate > 0 ? Double(max(0, LiveRelay.shared.sizes.written - screenOffset)) / rate : 0
-    }
+    var liveSecondsBehind: Double { max(0, LiveRelay.shared.newestTime - screenTime) }
 
     /// Plays the kept channel from `place`.
     fileprivate func playKept(_ place: LiveRelay.Place) {
@@ -940,13 +940,12 @@ extension PlayerModel {
 
     /// Back (or, behind live, forward) `seconds` in the channel; forward past live is live.
     func replay(_ seconds: Double) {
-        guard let item = current, item.isLive, canReplay, LiveRelay.shared.isKeeping(item.key), LiveRelay.shared.byteRate > 0 else {
+        guard let item = current, item.isLive, canReplay, LiveRelay.shared.isKeeping(item.key), LiveRelay.shared.ready else {
             Toast.shared.show(L("replay_not_yet"))
             return
         }
         if seconds > 0, liveSecondsBehind - seconds < 6 { return backToLive() }
-        let rate = LiveRelay.shared.byteRate
-        playKept(LiveRelay.shared.place(screenOffset + Int64(seconds * rate)))
+        playKept(LiveRelay.shared.place(LiveRelay.shared.offset(at: screenTime + seconds)))
         showControls()
     }
 
@@ -971,9 +970,8 @@ extension PlayerModel {
         }
         guard let item = current, item.isLive, canReplay, LiveRelay.shared.isKeeping(item.key) else { return }
         // From the picture on screen (a second back, so it starts with a whole picture).
-        let from = screenOffset - Int64(LiveRelay.shared.byteRate)
-        recordGap = max(0, LiveRelay.shared.sizes.written - from)
-        LiveRelay.shared.startRecording(at: from)
+        recordStart = screenTime - 1
+        LiveRelay.shared.startRecording(at: LiveRelay.shared.offset(at: recordStart))
         recordingTitle = item.title
         recordingSince = Date()
         recordingImage = item.image
@@ -987,7 +985,7 @@ extension PlayerModel {
         guard recording else { return }
         recording = false
         // As long as it ran, from where it started (also when paused meanwhile).
-        let until = LiveRelay.shared.sizes.written - recordGap
+        let until = LiveRelay.shared.offset(at: recordStart + Date().timeIntervalSince(recordingSince) + 1)
         guard let copy = LiveRelay.shared.takeRecording(until: until) else {
             Toast.shared.show(L("recording_failed"))
             return
