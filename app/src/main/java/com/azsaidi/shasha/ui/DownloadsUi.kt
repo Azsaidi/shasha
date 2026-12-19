@@ -329,7 +329,8 @@ internal fun DownloadCard(item: DownloadItem, modifier: Modifier = Modifier, mem
             .padding(cardPadding()),
     ) {
         Box {
-            Thumb(item.image, item.title, Modifier.fillMaxWidth().aspectRatio(2f / 3f), crop = true, corner = 10.dp)
+            // Recordings have the channel's logo: shown whole, not cut to a poster.
+            Thumb(item.image, item.title, Modifier.fillMaxWidth().aspectRatio(2f / 3f), crop = !item.streamId.startsWith("rec-"), corner = 10.dp)
             if (!done) {
                 val fraction = status?.fraction
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(6.dp)) {

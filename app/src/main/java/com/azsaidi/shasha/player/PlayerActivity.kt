@@ -2140,9 +2140,10 @@ class PlayerActivity : ComponentActivity() {
         val item = items.getOrNull(p.currentMediaItemIndex) ?: return
         if (!item.isLive || LiveBuffer.channel != item.key) return
         // From the picture on screen (a second back, so it starts with a whole picture), and as
-        // long as it runs: it ends as far back from the newest data as it started.
+        // long as it runs (in picture, not in what happened to be downloaded meanwhile).
         val from = (currentOffset() - LiveBuffer.byteRate().toLong()).coerceAtLeast(0)
-        recordGap = (LiveBuffer.written - from).coerceAtLeast(0)
+        recordFrom = from
+        recordStartedAt = SystemClock.elapsedRealtime()
         LiveBuffer.startRecording(from)
         Log.i(TAG, "live: recording from $from of ${LiveBuffer.written} (rate ${LiveBuffer.byteRate().toLong()} B/s, kept=${bufferedIndex >= 0})")
         pauseRecordView.visibility = View.GONE
@@ -2160,7 +2161,8 @@ class PlayerActivity : ComponentActivity() {
         player?.let { if (it.playWhenReady) it.pause() }
     }
 
-    private var recordGap = 0L
+    private var recordFrom = 0L
+    private var recordStartedAt = 0L
     private val TAG = "ShashaTV"
     private var recordingTitle = ""
     private var recordingImage: String? = null
@@ -2169,8 +2171,10 @@ class PlayerActivity : ComponentActivity() {
     /** The recording so far goes to Downloads (copied in the background). */
     private fun saveRecording() {
         if (!LiveBuffer.recording) return
-        val part = LiveBuffer.takeRecording(LiveBuffer.written - recordGap)
-        Log.i(TAG, "live: recording ends at ${LiveBuffer.written - recordGap} of ${LiveBuffer.written} → ${if (part == null) "nothing" else "saving"}")
+        val seconds = (SystemClock.elapsedRealtime() - recordStartedAt) / 1000.0 + 1
+        val end = recordFrom + (seconds * LiveBuffer.byteRate()).toLong()
+        val part = LiveBuffer.takeRecording(end)
+        Log.i(TAG, "live: recording ends at $end of ${LiveBuffer.written} (${seconds.toInt()} s) → ${if (part == null) "nothing" else "saving"}")
         if (::recordView.isInitialized) setRoundLabel(recordView, getString(R.string.record), active = false)
         if (::pauseRecordView.isInitialized && player?.let { items.getOrNull(it.currentMediaItemIndex)?.isLive } == true) {
             pauseRecordView.visibility = View.VISIBLE
