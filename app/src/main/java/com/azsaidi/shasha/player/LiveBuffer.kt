@@ -443,6 +443,8 @@ object LiveBuffer {
                 val icy = upstream.responseHeaders.entries.filter { it.key?.startsWith("icy", true) == true }
                 android.util.Log.i("ShashaTV", "live: channel opened (length $length, icy headers ${icy.map { "${it.key}=${it.value}" }})")
                 spec = dataSpec
+                openedAt = SystemClock.elapsedRealtime()
+                quickEnds = 0
                 join = TsJoin { b, p, _ -> queue(b, p) }
                 qStart = 0
                 qEnd = 0
@@ -519,7 +521,8 @@ object LiveBuffer {
                 val n = try {
                     upstream.read(incoming, 0, incoming.size)
                 } catch (e: IOException) {
-                    if (e is java.io.InterruptedIOException || Thread.currentThread().isInterrupted) throw e
+                    // Stopped by the player (pausing, another channel): not a drop.
+                    if (stopped(e)) throw e
                     android.util.Log.i("ShashaTV", "live: connection failed (${e.message})")
                     -2
                 }
@@ -542,27 +545,52 @@ object LiveBuffer {
         }
 
         /** The channel ended or failed: a new connection, joined on (the player doesn't notice). */
+        /** The player stopped this read (an interrupt, perhaps wrapped): not the channel dropping. */
+        private fun stopped(e: Throwable): Boolean {
+            if (Thread.currentThread().isInterrupted) return true
+            var c: Throwable? = e
+            while (c != null) {
+                if (c is java.io.InterruptedIOException || c is InterruptedException) return true
+                c = c.cause
+            }
+            return false
+        }
+
+        private var openedAt = 0L
+        private var quickEnds = 0
+
+        /**
+         * The channel ended or failed: a new connection, joined on (the player doesn't notice, with
+         * some 25 s read ahead). Plans that allow one connection cut a new one a few seconds in while
+         * they still count the last: reconnecting at once kept that going (every 5 s, for ever). So
+         * after a connection that was cut soon, the next waits longer: 2, 4, then 8 s.
+         */
         private fun reconnect(j: TsJoin) {
             val s = spec ?: throw IOException("live: no address")
+            val lasted = SystemClock.elapsedRealtime() - openedAt
+            quickEnds = if (lasted < 15_000) quickEnds + 1 else 0
+            var wait = if (quickEnds == 0) 300L else 1_000L shl minOf(quickEnds, 3)
+            runCatching { upstream.close() }
             while (true) {
-                if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
                 // Gone for good: the player's own reconnecting (with the ring) takes over.
                 if (++tries > 8) throw IOException("live: the channel stopped coming")
                 sinceTry = 0
-                runCatching { upstream.close() }
                 try {
-                    Thread.sleep(if (tries == 1) 200L else 1_000L)
+                    Thread.sleep(wait)
                 } catch (_: InterruptedException) {
                     throw java.io.InterruptedIOException()
                 }
                 try {
                     upstream.open(s)
+                    openedAt = SystemClock.elapsedRealtime()
                     j.newConnection()
-                    android.util.Log.i("ShashaTV", "live: reconnected quietly (try $tries)")
+                    android.util.Log.i("ShashaTV", "live: reconnected quietly after ${wait} ms (lasted ${lasted / 1000} s, try $tries)")
                     return
                 } catch (e: IOException) {
-                    if (e is java.io.InterruptedIOException) throw e
+                    if (stopped(e)) throw e
                     android.util.Log.i("ShashaTV", "live: reconnecting failed (try $tries): ${e.message}")
+                    runCatching { upstream.close() }
+                    wait = 1_000
                 }
             }
         }
