@@ -22,7 +22,9 @@ jobs:
         run: |
           BUILD=$(git rev-list --count HEAD)
           echo "BUILD=$BUILD" >> $GITHUB_ENV
-          echo "VERSION=1.1.1.$BUILD" >> $GITHUB_ENV
+          # The app's own version (versionName "x.y.z.$buildNumber"): the update check compares them.
+          BASE=$(sed -n 's/.*versionName = "\([0-9.]*\)\.\$buildNumber".*/\1/p' app/build.gradle.kts | head -1)
+          echo "VERSION=$BASE.$BUILD" >> $GITHUB_ENV
 
       - uses: actions/setup-java@v4
         with:

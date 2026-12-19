@@ -1728,6 +1728,8 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun mediaItem(item: PlayItem, url: String): MediaItem {
+        // The channel itself (not a playlist): reconnected quietly if the provider's connection drops.
+        if (item.isLive && url.startsWith("http") && !url.endsWith(".m3u8", true)) LiveBuffer.liveUrls += url
         val builder = MediaItem.Builder()
             .setUri(url)
             .setMediaMetadata(
