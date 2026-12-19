@@ -127,8 +127,9 @@ object LiveBuffer {
 
     // MARK: - Recording
 
-    fun startRecording() {
-        recordFrom = alignedDown(written)
+    /** From [offset]: the picture on screen, not the newest data (some seconds ahead of it). */
+    fun startRecording(offset: Long) {
+        recordFrom = alignedDown(offset.coerceIn(0, written))
     }
 
     /** For copying recordings after the player has closed. */
@@ -138,10 +139,10 @@ object LiveBuffer {
      * The recorded part, to copy in the background. The file is opened now: it stays readable even
      * if the channel changes and the kept stream starts over meanwhile.
      */
-    fun takeRecording(): Part? {
+    fun takeRecording(end: Long = written): Part? {
         val from = recordFrom
         recordFrom = -1
-        val until = alignedDown(written)
+        val until = alignedDown(end.coerceIn(0, written))
         val f = file ?: return null
         if (from < 0 || until - from < 188 * 1000) return null
         return runCatching {

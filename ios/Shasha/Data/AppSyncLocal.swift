@@ -272,6 +272,7 @@ private extension HomeRow {
     var syncName: String {
         switch self {
         case .continueWatching: return "CONTINUE"
+        case .downloads: return "DOWNLOADS"
         case .favouriteChannels: return "FAVOURITE_CHANNELS"
         case .favouriteVod: return "FAVOURITE_VOD"
         case .recentChannels: return "RECENT_CHANNELS"

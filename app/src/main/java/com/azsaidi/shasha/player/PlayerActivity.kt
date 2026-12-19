@@ -132,6 +132,8 @@ class PlayerActivity : ComponentActivity() {
     // Live TV: back 30 s, recording, and the way back to live from the kept stream.
     private lateinit var replayView: ImageButton
     private lateinit var recordView: ImageButton
+    private lateinit var forwardView: ImageButton
+    private lateinit var pauseRecordView: ImageButton
     private lateinit var liveView: TextView
     /** The channel playing from the kept stream (paused or replaying), or -1 when watching live. */
     private var bufferedIndex = -1
@@ -248,6 +250,7 @@ class PlayerActivity : ComponentActivity() {
                 bufferedIndex = -1
                 LiveBuffer.stopReading()
                 liveView.visibility = View.GONE
+                forwardView.visibility = View.GONE
                 items.getOrNull(was)?.let { p.replaceMediaItem(was, mediaItem(it, it.url)) }
             }
             if (index != liveRetryIndex) stopLiveRetry()
@@ -616,14 +619,19 @@ class PlayerActivity : ComponentActivity() {
         }
         sleepView = roundButton(R.drawable.ic_player_sleep, getString(R.string.sleep)) { cycleSleepTimer() }
         clarityView = roundButton(R.drawable.ic_player_sound, getString(R.string.clarity_0)) { showSoundPanel() }
-        replayView = roundButton(R.drawable.ic_player_replay, getString(R.string.instant_replay)) { replay(30) }
+        replayView = roundButton(R.drawable.ic_player_replay, getString(R.string.instant_replay)) { replay(-10) }
+        // Forward again, once behind live.
+        forwardView = roundButton(R.drawable.ic_player_forward, getString(R.string.forward_10)) { replay(10) }.apply { visibility = View.GONE }
         recordView = roundButton(R.drawable.ic_player_record, getString(R.string.record)) { toggleRecording() }
+        pauseRecordView = roundButton(R.drawable.ic_player_pause_record, getString(R.string.pause_and_record)) { pauseAndRecord() }
 
         headRow.addView(back, LinearLayout.LayoutParams(dp(44), dp(44)))
         headRow.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         topBar.addView(headRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         buttonRow.addView(replayView, roundParams())
+        buttonRow.addView(forwardView, roundParams())
         buttonRow.addView(recordView, roundParams())
+        buttonRow.addView(pauseRecordView, roundParams())
         buttonRow.addView(clarityView, roundParams())
         buttonRow.addView(sleepView, roundParams())
         buttonRow.addView(resizeView, roundParams())
@@ -1840,6 +1848,7 @@ class PlayerActivity : ComponentActivity() {
         bufferedIndex = -1
         LiveBuffer.reset(null)
         if (::liveView.isInitialized) liveView.visibility = View.GONE
+        if (::forwardView.isInitialized) forwardView.visibility = View.GONE
         stopLiveRetry()
         pendingZap?.let { handler.removeCallbacks(it) }
         pendingZap = null
@@ -1866,6 +1875,7 @@ class PlayerActivity : ComponentActivity() {
         titleView.text = localizedEpisodeCodes(item.title, this)
         replayView.visibility = if (item.isLive) View.VISIBLE else View.GONE
         recordView.visibility = if (item.isLive) View.VISIBLE else View.GONE
+        pauseRecordView.visibility = if (item.isLive && !LiveBuffer.recording) View.VISIBLE else View.GONE
         if (item.isLive) keepLive(index, item) else if (LiveBuffer.channel != null) {
             saveRecording()
             LiveBuffer.reset(null)
@@ -2021,6 +2031,7 @@ class PlayerActivity : ComponentActivity() {
             saveRecording()
             LiveBuffer.reset(item.key)
             setRoundLabel(recordView, getString(R.string.record), active = false)
+            pauseRecordView.visibility = View.VISIBLE
         }
         LiveBuffer.copyLive(true)
     }
@@ -2049,9 +2060,10 @@ class PlayerActivity : ComponentActivity() {
         p.prepare()
         p.playWhenReady = play
         liveView.visibility = View.VISIBLE
+        forwardView.visibility = View.VISIBLE
     }
 
-    /** Back [seconds] in the channel, then on from there; "Back to live" catches up. */
+    /** Back (or, behind live, forward) [seconds] in the channel; forward past live is live. */
     private fun replay(seconds: Int) {
         val p = player ?: return
         val item = items.getOrNull(p.currentMediaItemIndex) ?: return
@@ -2060,7 +2072,11 @@ class PlayerActivity : ComponentActivity() {
             hint(getString(R.string.replay_not_yet))
             return
         }
-        val target = (currentOffset() - (seconds * rate).toLong()).coerceAtLeast(0)
+        val target = (currentOffset() + (seconds * rate).toLong()).coerceAtLeast(0)
+        if (seconds > 0 && (LiveBuffer.written - target) / rate < 6) {
+            backToLive()
+            return
+        }
         if (bufferedIndex >= 0) {
             p.replaceMediaItem(bufferedIndex, mediaItem(item, LiveBuffer.uriAt(target).toString()))
             p.prepare()
@@ -2077,6 +2093,7 @@ class PlayerActivity : ComponentActivity() {
         bufferedIndex = -1
         LiveBuffer.stopReading()
         liveView.visibility = View.GONE
+        forwardView.visibility = View.GONE
         val item = items.getOrNull(index) ?: return
         LiveBuffer.copyLive(true)
         p.replaceMediaItem(index, mediaItem(item, item.url))
@@ -2092,7 +2109,12 @@ class PlayerActivity : ComponentActivity() {
         val p = player ?: return
         val item = items.getOrNull(p.currentMediaItemIndex) ?: return
         if (!item.isLive || LiveBuffer.channel != item.key) return
-        LiveBuffer.startRecording()
+        // From the picture on screen (a second back, so it starts with a whole picture), and as
+        // long as it runs: it ends as far back from the newest data as it started.
+        val from = (currentOffset() - LiveBuffer.byteRate().toLong()).coerceAtLeast(0)
+        recordGap = (LiveBuffer.written - from).coerceAtLeast(0)
+        LiveBuffer.startRecording(from)
+        pauseRecordView.visibility = View.GONE
         recordingTitle = item.title
         recordingImage = item.image
         recordingAccount = item.accountId
@@ -2100,6 +2122,14 @@ class PlayerActivity : ComponentActivity() {
         hint(getString(R.string.recording_started))
     }
 
+    /** Pauses the picture and records from it: watch on later from here, or from Downloads. */
+    private fun pauseAndRecord() {
+        if (!LiveBuffer.recording) toggleRecording()
+        if (!LiveBuffer.recording) return
+        player?.let { if (it.playWhenReady) it.pause() }
+    }
+
+    private var recordGap = 0L
     private var recordingTitle = ""
     private var recordingImage: String? = null
     private var recordingAccount = ""
@@ -2107,8 +2137,11 @@ class PlayerActivity : ComponentActivity() {
     /** The recording so far goes to Downloads (copied in the background). */
     private fun saveRecording() {
         if (!LiveBuffer.recording) return
-        val part = LiveBuffer.takeRecording()
+        val part = LiveBuffer.takeRecording(LiveBuffer.written - recordGap)
         if (::recordView.isInitialized) setRoundLabel(recordView, getString(R.string.record), active = false)
+        if (::pauseRecordView.isInitialized && player?.let { items.getOrNull(it.currentMediaItemIndex)?.isLive } == true) {
+            pauseRecordView.visibility = View.VISIBLE
+        }
         if (part == null) {
             hint(getString(R.string.recording_failed))
             return

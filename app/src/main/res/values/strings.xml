@@ -472,12 +472,14 @@
     <string name="tip_browse_back">Back to the page before. In a list, up to its top bar first.</string>
     <string name="tip_home">The TV\'s home screen. Shasha keeps your place.</string>
     <string name="tip_unused">Not used here.</string>
-    <string name="instant_replay">Back 30 s</string>
+    <string name="instant_replay">Back 10 s</string>
     <string name="record">Record</string>
     <string name="stop_recording">Stop recording</string>
     <string name="recording_started">Recording. It goes to Downloads when you stop.</string>
     <string name="recording_saved">Recording saved to Downloads</string>
     <string name="recording_failed">Couldn\'t save the recording</string>
+    <string name="forward_10">Forward 10 s</string>
+    <string name="pause_and_record">Pause &amp; record</string>
     <string name="back_to_live">Back to live</string>
     <string name="replay_not_yet">Replay works a few seconds into the channel</string>
 </resources>

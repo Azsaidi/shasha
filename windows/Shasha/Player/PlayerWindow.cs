@@ -71,7 +71,14 @@ public sealed class PlayerWindow : Window
     readonly TextBlock _remaining = new() { Foreground = Brushes.White, FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
     readonly Button _playPause, _prev, _next, _back10, _fwd10, _mute, _clarityButton, _fullscreen, _mini, _sleep;
     // Live TV: back 30 s, recording, and catching up with live (see LiveBuffer).
-    readonly Button _replay, _record, _toLive;
+    readonly Button _record, _pauseRecord, _toLive;
+    readonly System.Windows.Shapes.Ellipse _liveDot = new() { Width = 8, Height = 8, Fill = Brushes.Red, Margin = new Thickness(0, 0, 6, 0) };
+    /// <summary>Where in the kept channel the picture is: the byte VLC started at, plus the seconds played since.</summary>
+    long _liveFrom;
+    double _livePlayed;
+    DateTime _lastLiveTick;
+    long _recordGap;
+    DateTime _recordingSince;
     string _recordingTitle = "";
     string? _recordingImage;
     string _recordingAccount = "";
@@ -184,9 +191,15 @@ public sealed class PlayerWindow : Window
         _playPause.Height = 54;
         _fwd10 = PlayerButton("\uED3D", L("skip_forward"), () => Skip(10));
         _next = PlayerButton("\uE893", L("next"), () => Step(1));
-        _replay = PlayerButton("\uE7A7", L("instant_replay"), () => Replay(30));
-        _record = PlayerButton("\uE7C8", L("record"), ToggleRecording);
-        _toLive = TextButton(L("back_to_live"), BackToLive);
+        _record = TextButton(L("record"), ToggleRecording);
+        _pauseRecord = TextButton(L("pause_and_record"), PauseAndRecord);
+        // Red at live; grey when paused or behind, and pressing it catches up.
+        var liveLabel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        liveLabel.Children.Add(_liveDot);
+        liveLabel.Children.Add(new TextBlock { Text = "LIVE", FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center });
+        _toLive = TextButton("", BackToLive);
+        _toLive.Content = liveLabel;
+        _toLive.ToolTip = L("back_to_live");
         _toLive.Visibility = Visibility.Collapsed;
         _mute = PlayerButton("\uE767", L("mute"), ToggleMute);
         _volume.Value = Store.Settings.Volume;
@@ -212,11 +225,16 @@ public sealed class PlayerWindow : Window
         buttons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         buttons.ColumnDefinitions.Add(new ColumnDefinition());
         var middle = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (var b in new UIElement[] { _prev, _replay, _back10, _playPause, _fwd10, _record, _next }) middle.Children.Add(b);
+        foreach (var b in new UIElement[] { _prev, _back10, _playPause, _fwd10, _next }) middle.Children.Add(b);
         Grid.SetColumn(middle, 1);
         buttons.Children.Add(middle);
+        // Live kept on this PC: LIVE, Record, Pause & record.
+        var left = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+        left.Children.Add(_toLive);
+        left.Children.Add(_record);
+        left.Children.Add(_pauseRecord);
+        buttons.Children.Add(left);
         var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        right.Children.Add(_toLive);
         right.Children.Add(_mute);
         right.Children.Add(_volume);
         Grid.SetColumn(right, 2);
@@ -509,6 +527,8 @@ public sealed class PlayerWindow : Window
         _remaining.Visibility = live ? Visibility.Hidden : Visibility.Visible;
         _back10.Visibility = live ? Visibility.Collapsed : Visibility.Visible;
         _fwd10.Visibility = live ? Visibility.Collapsed : Visibility.Visible;
+        _back10.ToolTip = live ? L("instant_replay") : L("skip_back");
+        _fwd10.ToolTip = live ? L("forward_10") : L("skip_forward");
         _toLive.Visibility = Visibility.Collapsed;
         _prev.Visibility = _items.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         _next.Visibility = _items.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
@@ -541,7 +561,11 @@ public sealed class PlayerWindow : Window
         if (live && item.IsRemote)
         {
             if (LiveBuffer.Channel != item.Key) SaveRecording();
-            if (retry) LiveBuffer.Reset();
+            if (retry)
+            {
+                SaveRecording();
+                LiveBuffer.Reset();
+            }
             else url = LiveBuffer.Start(item.Key, item.Url) ?? item.Url;
         }
         else if (LiveBuffer.Channel != null)
@@ -550,7 +574,12 @@ public sealed class PlayerWindow : Window
             LiveBuffer.Reset();
         }
         var buffered = url.StartsWith("http://127.0.0.1:");
-        _replay.Visibility = buffered ? Visibility.Visible : Visibility.Collapsed;
+        if (buffered) KeptFrom(LiveBuffer.OffsetIn(url));
+        // Live kept on this PC: back 10 s, and forward again once behind (the space is kept, so play
+        // stays in the middle).
+        _back10.Visibility = !live || buffered ? Visibility.Visible : Visibility.Collapsed;
+        _fwd10.Visibility = !live ? Visibility.Visible : buffered ? Visibility.Hidden : Visibility.Collapsed;
+        _toLive.Visibility = buffered ? Visibility.Visible : Visibility.Collapsed;
         _record.Visibility = buffered ? Visibility.Visible : Visibility.Collapsed;
         UpdateRecordButton();
         var media = item.IsRemote
@@ -712,8 +741,16 @@ public sealed class PlayerWindow : Window
         // A live channel playing steadily for a while: the next drop gets the full set of tries again.
         if (item.IsLive && _autoRetries > 0 && _player.IsPlaying && (DateTime.UtcNow - _playingSince).TotalSeconds > 20) _autoRetries = 0;
         // Paused or replaying: the way back to live.
-        var behind = item.IsLive && LiveBuffer.Channel == item.Key && LiveBuffer.SecondsBehind > 12;
-        _toLive.Visibility = behind ? Visibility.Visible : Visibility.Collapsed;
+        if (_toLive.Visibility == Visibility.Visible)
+        {
+            var now = DateTime.UtcNow;
+            if (_player.IsPlaying) _livePlayed += Math.Min((now - _lastLiveTick).TotalSeconds, 1);
+            _lastLiveTick = now;
+            var behind = LiveBuffer.Channel == item.Key && LiveSecondsBehind > 12;
+            _liveDot.Fill = behind ? Brushes.Gray : Brushes.Red;
+            _fwd10.Visibility = behind ? Visibility.Visible : Visibility.Hidden;
+            if (LiveBuffer.Recording) _record.Content = $"{L("stop_recording")}  {Text.FormatTime((now - _recordingSince).TotalSeconds)}";
+        }
         if (_resumeTarget > 0)
         {
             // Wait until the player has really jumped to the saved spot (or give up after 20 s).
@@ -799,6 +836,13 @@ public sealed class PlayerWindow : Window
     /// <summary>Plays on after a pause, from where another device got to if it was watched there meanwhile.</summary>
     async void PlayOn()
     {
+        // Live paused for a while: on from the paused picture over a fresh connection.
+        if (Current is { IsLive: true } live && _toLive.Visibility == Visibility.Visible && LiveBuffer.Channel == live.Key &&
+            !LiveBuffer.GaveUp && DateTime.UtcNow - _pausedAt > TimeSpan.FromSeconds(30))
+        {
+            PlayBuffered(LiveBuffer.UrlAt(ScreenOffset));
+            return;
+        }
         if (Current is { IsLive: false } item && DateTime.UtcNow - _pausedAt > TimeSpan.FromSeconds(10))
         {
             await Cloud.Ready();
@@ -899,6 +943,11 @@ public sealed class PlayerWindow : Window
 
     void Skip(double seconds)
     {
+        if (Current?.IsLive == true && _toLive.Visibility == Visibility.Visible)
+        {
+            Replay(seconds);
+            return;
+        }
         if (Current?.IsLive != false || !_player.IsSeekable) return;
         var target = Math.Max(0, _player.Time / 1000.0 + seconds);
         if (_player.Length > 0) target = Math.Min(target, _player.Length / 1000.0 - 1);
@@ -1294,8 +1343,8 @@ public sealed class PlayerWindow : Window
         switch (e.Key)
         {
             case Key.Space: case Key.MediaPlayPause: case Key.K: TogglePlay(); break;
-            case Key.Left: if (!live) Skip(-10); break;
-            case Key.Right: if (!live) Skip(10); break;
+            case Key.Left: Skip(-10); break;
+            case Key.Right: Skip(10); break;
             case Key.J: if (!live) Skip(-10); break;
             case Key.L: if (!live) Skip(10); break;
             case Key.Up: SetVolume((int)_volume.Value + 5, save: true, show: true); break;
@@ -1316,9 +1365,23 @@ public sealed class PlayerWindow : Window
 
     // MARK: Live: replay, recording
 
+    /// <summary>The picture is from [offset] of the kept channel on (just started playing there).</summary>
+    void KeptFrom(long offset)
+    {
+        _liveFrom = offset;
+        _livePlayed = 0;
+        _lastLiveTick = DateTime.UtcNow;
+    }
+
+    /// <summary>The byte of the kept channel the picture on screen comes from.</summary>
+    long ScreenOffset => _liveFrom + (long)(_livePlayed * LiveBuffer.ByteRate);
+
+    double LiveSecondsBehind => LiveBuffer.ByteRate > 0 ? Math.Max(0, LiveBuffer.Written - ScreenOffset) / LiveBuffer.ByteRate : 0;
+
     /// <summary>Plays the kept channel from a place in it (same steps as loading a stream).</summary>
     void PlayBuffered(string url)
     {
+        KeptFrom(LiveBuffer.OffsetIn(url));
         if (_clarity != null) SwapPlayer(withClarity: true);
         else
         {
@@ -1339,6 +1402,7 @@ public sealed class PlayerWindow : Window
         ShowControls();
     }
 
+    /// <summary>Back (or, behind live, forward) [seconds] in the channel; forward past live is live.</summary>
     void Replay(double seconds)
     {
         if (Current is not { IsLive: true } item || LiveBuffer.Channel != item.Key || LiveBuffer.ByteRate <= 0)
@@ -1346,14 +1410,27 @@ public sealed class PlayerWindow : Window
             Toast.Show(L("replay_not_yet"));
             return;
         }
-        PlayBuffered(LiveBuffer.UrlBack(seconds + 4));
+        if (seconds > 0 && LiveSecondsBehind - seconds < 6)
+        {
+            BackToLive();
+            return;
+        }
+        PlayBuffered(LiveBuffer.UrlAt(ScreenOffset + (long)(seconds * LiveBuffer.ByteRate)));
     }
 
     void BackToLive()
     {
         if (Current is not { IsLive: true } item || LiveBuffer.Channel != item.Key) return;
-        _toLive.Visibility = Visibility.Collapsed;
         PlayBuffered(LiveBuffer.LiveUrl());
+    }
+
+    /// <summary>Pauses the picture and records from it: watch on later from here, or from Downloads.</summary>
+    void PauseAndRecord()
+    {
+        if (!LiveBuffer.Recording) ToggleRecording();
+        if (!LiveBuffer.Recording) return;
+        if (_player.IsPlaying) _player.SetPause(true);
+        UpdatePlayButton();
     }
 
     void ToggleRecording()
@@ -1364,7 +1441,12 @@ public sealed class PlayerWindow : Window
             return;
         }
         if (Current is not { IsLive: true } item || LiveBuffer.Channel != item.Key) return;
-        LiveBuffer.StartRecording();
+        // From the picture on screen (a second back, so it starts with a whole picture), and as long
+        // as it runs: it ends as far back from the newest data as it started.
+        var from = Math.Max(0, ScreenOffset - (long)LiveBuffer.ByteRate);
+        _recordGap = Math.Max(0, LiveBuffer.Written - from);
+        _recordingSince = DateTime.UtcNow;
+        LiveBuffer.StartRecording(from);
         _recordingTitle = item.Title;
         _recordingImage = item.Image;
         _recordingAccount = item.AccountId;
@@ -1376,14 +1458,15 @@ public sealed class PlayerWindow : Window
     {
         var on = LiveBuffer.Recording;
         _record.Foreground = on ? new SolidColorBrush(Color.FromRgb(0xFF, 0x45, 0x3A)) : Brushes.White;
-        _record.ToolTip = on ? L("stop_recording") : L("record");
+        _record.Content = on ? L("stop_recording") : "\u25CF  " + L("record");
+        _pauseRecord.Visibility = !on && _record.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>The recording so far goes to Downloads (copied in the background).</summary>
     void SaveRecording()
     {
         if (!LiveBuffer.Recording) return;
-        var copy = LiveBuffer.TakeRecording();
+        var copy = LiveBuffer.TakeRecording(LiveBuffer.Written - _recordGap);
         UpdateRecordButton();
         if (copy == null)
         {

@@ -33,12 +33,8 @@ struct HomeView: View {
                 ExpiryBanner()
 
                 // In the order chosen in Settings (favourites after Continue watching by default).
-                // Downloads come right after Continue watching (or first, with that row hidden).
-                let rows = layout.rows.filter { !layout.hidden.contains($0) }
-                if !rows.contains(.continueWatching) { downloadsShelf }
-                ForEach(rows) { row in
+                ForEach(layout.rows.filter { !layout.hidden.contains($0) }) { row in
                     rowView(row)
-                    if row == .continueWatching { downloadsShelf }
                 }
             }
             .padding(.vertical, 8)
@@ -76,6 +72,8 @@ struct HomeView: View {
     @ViewBuilder
     private func rowView(_ row: HomeRow) -> some View {
         switch row {
+        case .downloads:
+            downloadsShelf
         case .continueWatching:
             let resume = session.continueWatching.filter { !session.isHidden($0) }
             if !resume.isEmpty {

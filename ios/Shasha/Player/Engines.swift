@@ -452,6 +452,22 @@ final class VLCVideoView: UIView, VLCPictureInPictureDrawable {
             DispatchQueue.main.async { self?.engine?.pipReady(controller) }
         }
     }
+
+    /// VLC's own picture view inside keeps the size this view had when the video started: opened
+    /// while the player was still turning to landscape (the first film after the app starts), the
+    /// picture stayed small in a corner. It follows this view's size instead.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        Self.fill(self)
+        for v in subviews { Self.fill(v) }
+    }
+
+    /// Its own views and layers (not those of views) cover `view`.
+    private static func fill(_ view: UIView) {
+        let box = view.bounds
+        for v in view.subviews where v.frame != box { v.frame = box }
+        for l in view.layer.sublayers ?? [] where !(l.delegate is UIView) && l.frame != box { l.frame = box }
+    }
 }
 
 /// Hosts VLC's video and scales it for "fill" and "stretch" (VLC itself always fits).

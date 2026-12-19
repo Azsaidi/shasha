@@ -85,18 +85,14 @@ public sealed class HomePage : Page
         // The rows chosen in Settings, in their order (favourites after Continue watching by default). Each row
         // has its own slot, so the new-items rows, which load later, still land in their place.
         var slots = new Dictionary<HomeRow, StackPanel>();
-        // What's downloaded or downloading: after Continue watching (first with that row hidden), only when there is something.
-        var downloadsSlot = new StackPanel();
-        var rows = HomeLayout.Rows.Where(HomeLayout.IsShown).ToList();
-        if (!rows.Contains(HomeRow.ContinueWatching)) _sections.Children.Add(downloadsSlot);
-        foreach (var row in rows)
+        foreach (var row in HomeLayout.Rows.Where(HomeLayout.IsShown))
         {
             slots[row] = new StackPanel();
             _sections.Children.Add(slots[row]);
-            if (row == HomeRow.ContinueWatching) _sections.Children.Add(downloadsSlot);
         }
+        // What's downloaded or downloading (only when there is something).
         var downloads = Downloads.Items.OrderByDescending(i => i.AddedAt).ToList();
-        if (downloads.Count > 0)
+        if (downloads.Count > 0 && slots.TryGetValue(HomeRow.Downloads, out var downloadsSlot))
             AddShelf(downloadsSlot, L("tab_downloads"), "PosterTemplate", downloads.Select((d, i) => DownloadCard(d, i)).ToList(),
                 (c, _) =>
                 {
@@ -145,7 +141,7 @@ public sealed class HomePage : Page
                 (c, _) => ItemActions.Open((StreamItem)c.Model!), c => ItemActions.HomeMenu((StreamItem)c.Model!));
         }
 
-        if (slots.Values.All(s => s.Children.Count == 0) && downloadsSlot.Children.Count == 0)
+        if (slots.Values.All(s => s.Children.Count == 0))
             _sections.Children.Add(Kit.Message(Kit.Logo(64), L("app_name"), L("home_empty")));
     }
 

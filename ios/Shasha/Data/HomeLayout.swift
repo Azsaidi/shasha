@@ -3,13 +3,14 @@ import SwiftUI
 
 /// The rows on the Home tab. Which ones show, and their order, is chosen in Settings.
 enum HomeRow: String, CaseIterable, Identifiable {
-    case continueWatching, favouriteChannels, favouriteVod, recentChannels, newMovies, newSeries
+    case continueWatching, downloads, favouriteChannels, favouriteVod, recentChannels, newMovies, newSeries
 
     var id: String { rawValue }
 
     var titleKey: String {
         switch self {
         case .continueWatching: return "continue_watching"
+        case .downloads: return "tab_downloads"
         case .favouriteChannels: return "favourite_channels"
         case .favouriteVod: return "favourite_vod"
         case .recentChannels: return "recent_channels"
@@ -53,7 +54,7 @@ final class HomeLayout: ObservableObject {
         let saved = (defaults.string(forKey: "homeRows") ?? "").split(separator: ",").compactMap { HomeRow(rawValue: String($0)) }
         // Rows added in later versions go to the end of a saved order.
         var seen = Set<HomeRow>()
-        rows = (saved + Self.defaultRows).filter { seen.insert($0).inserted }
+        rows = Self.withNewRows(saved).filter { seen.insert($0).inserted }
         hidden = Set((defaults.string(forKey: "homeHidden") ?? "").split(separator: ",").compactMap { HomeRow(rawValue: String($0)) })
         favouriteSort = FavouriteSort(rawValue: defaults.string(forKey: "favouriteSort") ?? "") ?? .name
     }
@@ -80,7 +81,17 @@ final class HomeLayout: ObservableObject {
     /// The order chosen on another device.
     func rowsSynced(_ list: [HomeRow]) {
         var seen = Set<HomeRow>()
-        save((list + Self.defaultRows).filter { seen.insert($0).inserted })
+        save(Self.withNewRows(list).filter { seen.insert($0).inserted })
+    }
+
+    /// A saved order from before Downloads was a row: it goes after Continue watching (where it
+    /// always showed); other new rows go to the end.
+    private static func withNewRows(_ saved: [HomeRow]) -> [HomeRow] {
+        var list = saved
+        if !list.isEmpty, !list.contains(.downloads) {
+            list.insert(.downloads, at: (list.firstIndex(of: .continueWatching) ?? -1) + 1)
+        }
+        return list + defaultRows
     }
 
     private func save(_ list: [HomeRow]) {

@@ -59,22 +59,15 @@ final class LiveRelay: NSObject, URLSessionDataDelegate {
 
     var byteRate: Double { queue.sync { byteRateLocked } }
 
-    /// Seconds VLC is behind the channel (beyond its own few seconds of buffering).
-    var secondsBehind: Double {
-        queue.sync { () -> Double in
-            let rate = byteRateLocked
-            return rate > 0 ? Double(max(0, written - servingAt)) / rate : 0
-        }
-    }
 
     // MARK: Starting and stopping
 
     /// Starts keeping the channel (a new file for a new channel) and returns the address VLC plays it
     /// from; nil when this can't run (VLC then plays the channel directly).
-    func start(channel key: String, url: URL) -> URL? {
+    func start(channel key: String, url: URL) -> Place? {
         guard ensureListener() else { return nil }
-        return queue.sync { () -> URL? in
-            if channelKey == key, task != nil, !gaveUp { return liveURLLocked() }
+        return queue.sync { () -> Place? in
+            if channelKey == key, task != nil, !gaveUp { return liveLocked() }
             resetLocked()
             FileManager.default.createFile(atPath: fileURL.path, contents: nil)
             guard let handle = try? FileHandle(forWritingTo: fileURL) else { return nil }
@@ -84,7 +77,7 @@ final class LiveRelay: NSObject, URLSessionDataDelegate {
             let s = url.absoluteString
             source = s.hasSuffix(".m3u8") ? URL(string: String(s.dropLast(5)) + ".ts") : url
             startTaskLocked()
-            return urlAtLocked(0)
+            return placeLocked(0)
         }
     }
 
@@ -112,18 +105,26 @@ final class LiveRelay: NSObject, URLSessionDataDelegate {
 
     // MARK: Addresses
 
-    private func urlAtLocked(_ offset: Int64) -> URL {
+    /// Where VLC plays from: the address, and the byte of the file it starts at.
+    struct Place {
+        let url: URL
+        let offset: Int64
+    }
+
+    private func placeLocked(_ offset: Int64) -> Place {
         let at = min(max(offset, 0), written) / 188 * 188
-        return URL(string: "http://127.0.0.1:\(port)/\(generation)/\(at).ts")!
+        return Place(url: URL(string: "http://127.0.0.1:\(port)/\(generation)/\(at).ts")!, offset: at)
     }
 
     /// Near the end: live (a few seconds back, so the picture starts at once).
-    private func liveURLLocked() -> URL { urlAtLocked(written - Int64(byteRateLocked * 3)) }
+    private func liveLocked() -> Place { placeLocked(written - Int64(byteRateLocked * 3)) }
 
-    func liveURL() -> URL { queue.sync { liveURLLocked() } }
+    func live() -> Place { queue.sync { liveLocked() } }
 
-    /// `seconds` back from what VLC is reading.
-    func urlBack(_ seconds: Double) -> URL { queue.sync { urlAtLocked(servingAt - Int64(byteRateLocked * seconds)) } }
+    func place(_ offset: Int64) -> Place { queue.sync { placeLocked(offset) } }
+
+    /// Bytes in the file and what VLC has been sent of it.
+    var sizes: (written: Int64, serving: Int64) { queue.sync { (written, servingAt) } }
 
     // MARK: Receiving
 
@@ -195,15 +196,16 @@ final class LiveRelay: NSObject, URLSessionDataDelegate {
 
     // MARK: Recording
 
-    func startRecording() { queue.sync { recordFrom = written / 188 * 188 } }
+    /// From the picture on screen (`offset`), not the newest data, which is some seconds ahead of it.
+    func startRecording(at offset: Int64) { queue.sync { recordFrom = min(max(offset, 0), written) / 188 * 188 } }
 
     /// The recorded part, to copy in the background (opened now: still readable if the channel changes
     /// and the file is deleted meanwhile); nil when nothing was recorded.
-    func takeRecording() -> ((URL) -> Bool)? {
+    func takeRecording(until screen: Int64) -> ((URL) -> Bool)? {
         let range: (Int64, Int64)? = queue.sync { () -> (Int64, Int64)? in
             let from = recordFrom
             recordFrom = -1
-            let until = written / 188 * 188
+            let until = min(max(screen, 0), written) / 188 * 188
             try? output?.synchronize()
             return from >= 0 && until - from >= 188 * 1000 ? (from, until) : nil
         }
@@ -280,16 +282,24 @@ final class LiveRelay: NSObject, URLSessionDataDelegate {
             let gen = parts.count == 2 ? Int(parts[0]) : nil
             let start = parts.count == 2 ? Int64(parts[1].replacingOccurrences(of: ".ts", with: "")) : nil
             let current = self.queue.sync { self.generation }
+            // VLC asking to go on from where it got to (after a long pause): "Range: bytes=N-".
+            var skip: Int64 = 0
+            for line in text.components(separatedBy: "\r\n") where line.lowercased().hasPrefix("range: bytes=") {
+                skip = Int64(line.dropFirst("range: bytes=".count).split(separator: "-").first ?? "") ?? 0
+            }
             guard let gen, let start, gen == current, let file = try? FileHandle(forReadingFrom: self.fileURL) else {
                 let notFound = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                 conn.send(content: notFound.data(using: .ascii), completion: .contentProcessed { _ in conn.cancel() })
                 return
             }
-            let header = "HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n"
+            let header = skip > 0
+                ? "HTTP/1.1 206 Partial Content\r\nContent-Type: video/mp2t\r\nContent-Range: bytes \(skip)-\(skip + 999_999_999_999)/*\r\nConnection: close\r\n\r\n"
+                : "HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n"
+            let from = start + skip
             conn.send(content: header.data(using: .ascii), completion: .contentProcessed { [weak self] error in
                 guard error == nil, let self else { try? file.close(); return conn.cancel() }
-                try? file.seek(toOffset: UInt64(start))
-                self.pump(conn, file, gen, start, idle: 0)
+                try? file.seek(toOffset: UInt64(from))
+                self.pump(conn, file, gen, from, idle: 0)
             })
         }
     }

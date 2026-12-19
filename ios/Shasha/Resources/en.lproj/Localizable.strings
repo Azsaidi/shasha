@@ -399,7 +399,7 @@
 "contact_support" = "Contact support";
 "with_person" = "With %1$@";
 "looking_for_people" = "Looking for content with “%1$@”…";
-"instant_replay" = "Back 30 s";
+"instant_replay" = "Back 10 s";
 "record" = "Record";
 "stop_recording" = "Stop recording";
 "recording_started" = "Recording. It goes to Downloads when you stop.";
@@ -407,3 +407,4 @@
 "recording_failed" = "Couldn't save the recording";
 "back_to_live" = "Back to live";
 "replay_not_yet" = "Replay works a few seconds into the channel";
+"pause_and_record" = "Pause & record";

@@ -13,6 +13,7 @@ public sealed class SyncLocal : ISyncLocal
     static readonly Dictionary<HomeRow, string> RowNames = new()
     {
         [HomeRow.ContinueWatching] = "CONTINUE",
+        [HomeRow.Downloads] = "DOWNLOADS",
         [HomeRow.FavouriteChannels] = "FAVOURITE_CHANNELS",
         [HomeRow.FavouriteVod] = "FAVOURITE_VOD",
         [HomeRow.RecentChannels] = "RECENT_CHANNELS",
@@ -284,8 +285,8 @@ public sealed class SyncLocal : ISyncLocal
                     if (sort != HomeLayout.FavouriteSort) HomeLayout.SortFavouritesBy(sort);
                     break;
                 case "setting:homeRows" when d.Text("value") is { } v && v != RowText(HomeLayout.Rows):
-                    HomeLayout.Save(RowNames.Where(p => v.Split(',').Contains(p.Value))
-                        .OrderBy(p => Array.IndexOf(v.Split(','), p.Value)).Select(p => p.Key).ToList());
+                    HomeLayout.Save(HomeLayout.WithNewRows(RowNames.Where(p => v.Split(',').Contains(p.Value))
+                        .OrderBy(p => Array.IndexOf(v.Split(','), p.Value)).Select(p => p.Key).ToList()));
                     break;
                 // (Empty when every row shows again.)
                 case "setting:homeHidden" when (d.Text("value") ?? "") is var v && v != RowText(HomeLayout.Hidden):

@@ -216,6 +216,9 @@ private fun HomeShelves(
     val newMovies = remember(movies, hidden) { movies.filter { (it.added ?: 0) > 0 && !Session.isHidden(it) }.sortedByDescending { it.added }.take(20) }
     val newSeries = remember(series, hidden) { series.filter { (it.added ?: 0) > 0 && !Session.isHidden(it) }.sortedByDescending { it.added }.take(20) }
     val rows = HomeLayout.rows.filterNot { it in HomeLayout.hidden }
+    // What's downloaded or downloading (the row shows only when there is something).
+    val downloads = Downloads.items.sortedByDescending { it.addedAt }
+    val downloadKeys = downloads.map { "dl-${it.key}" }
     // The card you were on (coming back from what you opened, or from another tab): its row and the
     // page are scrolled to it, so focus can go back to it (else it went to the side menu).
     val returning = memory.lastKey
@@ -224,6 +227,7 @@ private fun HomeShelves(
             row,
             when (row) {
                 HomeRow.CONTINUE -> continueWatching.map { "cw-${it.key}" }
+                HomeRow.DOWNLOADS -> downloadKeys
                 HomeRow.RECENT_CHANNELS -> recentChannels.map { "rc-${it.key}" }
                 HomeRow.FAVOURITE_CHANNELS -> favoriteChannels.map { "fc-${it.id}" }
                 HomeRow.FAVOURITE_VOD -> favoriteVod.map { "${it.type.name}-${it.id}" }
@@ -233,11 +237,6 @@ private fun HomeShelves(
         )
     }
     val shownRows = rows.filter { cardKeys[it].orEmpty().isNotEmpty() }
-    // What's downloaded or downloading: after Continue watching (first with that row hidden),
-    // only when there is something.
-    val downloads = Downloads.items.sortedByDescending { it.addedAt }
-    val downloadKeys = downloads.map { "dl-${it.key}" }
-    val downloadsAfterContinue = HomeRow.CONTINUE in shownRows
     val pageState = rememberLazyListState()
     // (The films and series rows can come a moment after the page: once, when the card's row is there.)
     val returningRow = shownRows.indexOfFirst { returning in cardKeys[it].orEmpty() }
@@ -245,9 +244,7 @@ private fun HomeShelves(
     LaunchedEffect(returningRow) {
         if (returningRow < 0 || scrolledToReturning[0]) return@LaunchedEffect
         scrolledToReturning[0] = true
-        // After the expiry banner (and the downloads row when it comes before).
-        val downloadsBefore = downloads.isNotEmpty() && (!downloadsAfterContinue || shownRows.indexOf(HomeRow.CONTINUE) < returningRow)
-        val index = 1 + returningRow + (if (downloadsBefore) 1 else 0)
+        val index = 1 + returningRow // after the expiry banner
         snapshotFlow { pageState.layoutInfo.totalItemsCount }.first { it > index }
         if (pageState.layoutInfo.visibleItemsInfo.none { it.index == index && it.offset >= 0 }) pageState.scrollToItem(index)
     }
@@ -261,19 +258,16 @@ private fun HomeShelves(
     ) {
         item { ExpiryBanner() }
 
-        fun LazyListScope.downloadsRow() {
-            if (downloads.isEmpty()) return
-            shelf(R.string.tab_downloads, downloadKeys.indexOf(returning)) {
-                items(downloads, key = { it.key }) { item ->
-                    DownloadCard(item, Modifier.width(118.dp), memory)
+        for (row in rows) when (row) {
+            HomeRow.DOWNLOADS -> if (downloads.isNotEmpty()) {
+                shelf(R.string.tab_downloads, focusIndex(row)) {
+                    items(downloads, key = { it.key }) { item ->
+                        DownloadCard(item, Modifier.width(118.dp), memory)
+                    }
                 }
             }
-        }
-        if (!downloadsAfterContinue) downloadsRow()
 
-        for (row in rows) when (row) {
-            HomeRow.CONTINUE -> {
-            if (continueWatching.isNotEmpty()) {
+            HomeRow.CONTINUE -> if (continueWatching.isNotEmpty()) {
                 val keys = continueWatching.map { "cw-${it.key}" }
                 shelf(R.string.continue_watching, focusIndex(row)) {
                     items(continueWatching, key = { it.key }) { entry ->
@@ -307,8 +301,6 @@ private fun HomeShelves(
                         )
                     }
                 }
-            }
-            downloadsRow()
             }
 
             HomeRow.RECENT_CHANNELS -> if (recentChannels.isNotEmpty()) {

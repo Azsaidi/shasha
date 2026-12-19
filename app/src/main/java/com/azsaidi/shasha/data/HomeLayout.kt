@@ -10,6 +10,7 @@ import java.text.Collator
 /** The rows on the Home tab. Which ones show, and their order, is chosen in Settings. */
 enum class HomeRow(@StringRes val title: Int) {
     CONTINUE(R.string.continue_watching),
+    DOWNLOADS(R.string.tab_downloads),
     FAVOURITE_CHANNELS(R.string.favourite_channels),
     FAVOURITE_VOD(R.string.favourite_vod),
     RECENT_CHANNELS(R.string.recent_channels),
@@ -47,8 +48,17 @@ object HomeLayout {
 
     private fun load(): List<HomeRow> {
         val saved = rowsOf(Store.homeRows.orEmpty())
-        // Rows added in later versions go to the end of a saved order.
-        return (saved + DEFAULT_ROWS).distinct()
+        return withNewRows(saved)
+    }
+
+    /**
+     * A saved order from before Downloads was a row: it goes after Continue watching (where it always
+     * showed); other rows added in later versions go to the end.
+     */
+    private fun withNewRows(saved: List<HomeRow>): List<HomeRow> {
+        val list = saved.toMutableList()
+        if (list.isNotEmpty() && HomeRow.DOWNLOADS !in list) list.add(list.indexOf(HomeRow.CONTINUE) + 1, HomeRow.DOWNLOADS)
+        return (list + DEFAULT_ROWS).distinct()
     }
 
     /** Moves [row] up (-1) or down (+1). */
@@ -78,7 +88,7 @@ object HomeLayout {
     }
 
     /** The order chosen on another device. */
-    fun rowsSynced(list: List<HomeRow>) = save((list + DEFAULT_ROWS).distinct())
+    fun rowsSynced(list: List<HomeRow>) = save(withNewRows(list))
 
     private fun save(list: List<HomeRow>) {
         rows = list

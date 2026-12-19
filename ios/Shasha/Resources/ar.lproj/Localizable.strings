@@ -399,7 +399,7 @@
 "contact_support" = "تواصل مع الدعم";
 "with_person" = "بمشاركة %1$@";
 "looking_for_people" = "جارٍ البحث عن محتوى مع «%1$@»…";
-"instant_replay" = "رجوع 30 ث";
+"instant_replay" = "رجوع 10 ث";
 "record" = "تسجيل";
 "stop_recording" = "إيقاف التسجيل";
 "recording_started" = "جارٍ التسجيل. يُحفظ في التنزيلات عند الإيقاف.";
@@ -407,3 +407,4 @@
 "recording_failed" = "تعذّر حفظ التسجيل";
 "back_to_live" = "العودة إلى البث المباشر";
 "replay_not_yet" = "الإعادة تعمل بعد ثوانٍ من بدء القناة";
+"pause_and_record" = "إيقاف مؤقت وتسجيل";

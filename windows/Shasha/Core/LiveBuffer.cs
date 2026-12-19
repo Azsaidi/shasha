@@ -56,8 +56,6 @@ public static class LiveBuffer
         }
     }
 
-    /// <summary>Seconds VLC is behind the channel (beyond its own few seconds of buffering).</summary>
-    public static double SecondsBehind => ByteRate > 0 ? Math.Max(0, Written - ServingAt) / ByteRate : 0;
 
     /// <summary>
     /// Starts keeping the channel (a new file for a new channel) and returns the address VLC plays it
@@ -99,8 +97,9 @@ public static class LiveBuffer
     /// <summary>Near the end: live (a couple of seconds back, so the picture starts at once).</summary>
     public static string LiveUrl() => UrlAt(Written - (long)(ByteRate * 3));
 
-    /// <summary>[seconds] back from what VLC is reading.</summary>
-    public static string UrlBack(double seconds) => UrlAt(ServingAt - (long)(ByteRate * seconds));
+    /// <summary>The byte of the file an address from <see cref="UrlAt"/> plays from.</summary>
+    public static long OffsetIn(string url) =>
+        long.TryParse(url[(url.LastIndexOf('/') + 1)..].Replace(".ts", ""), out var at) ? at : 0;
 
     /// <summary>Stops keeping the channel and deletes the file.</summary>
     public static void Reset()
@@ -224,13 +223,14 @@ public static class LiveBuffer
 
     // MARK: Recording
 
-    public static void StartRecording()
+    /// <summary>From [offset]: the picture on screen, not the newest data (some seconds ahead of it).</summary>
+    public static void StartRecording(long offset)
     {
-        lock (Lock) _recordFrom = Written / 188 * 188;
+        lock (Lock) _recordFrom = Math.Clamp(offset, 0, Written) / 188 * 188;
     }
 
     /// <summary>Copies the recorded part to [dest] (in the background); false when nothing was recorded.</summary>
-    public static Func<string, bool>? TakeRecording()
+    public static Func<string, bool>? TakeRecording(long end)
     {
         long from, until;
         string path;
@@ -238,7 +238,7 @@ public static class LiveBuffer
         {
             from = _recordFrom;
             _recordFrom = -1;
-            until = Written / 188 * 188;
+            until = Math.Clamp(end, 0, Written) / 188 * 188;
             path = _path;
             if (from < 0 || until - from < 188 * 1000) return null;
             try { _out?.Flush(true); } catch { }

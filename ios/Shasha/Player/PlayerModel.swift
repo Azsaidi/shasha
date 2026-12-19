@@ -65,11 +65,22 @@ final class PlayerModel: ObservableObject, Identifiable {
     /// A live channel that failed or dropped: reconnecting quietly for about half a minute
     /// (providers' channels often drop and come back), HLS and TS in turn.
     @Published private(set) var reconnecting = false
-    /// Live TV kept on the phone (see LiveRelay): back 30 s, recording, and catching up with live.
+    /// Live TV kept on the phone (see LiveRelay): back and forward 10 s, recording, and catching up with live.
     @Published private(set) var canReplay = false
     @Published private(set) var recording = false
     @Published private(set) var behindLive = false
+    /// Where in the kept channel the picture on screen is: the byte VLC started at, plus the
+    /// seconds it has played since.
+    fileprivate var liveFrom: Int64 = 0
+    fileprivate var livePlayed: Double = 0
+    private var lastLiveTick: Date?
     private var recordingTitle = ""
+    /// How far the newest data was ahead of the picture when recording started: the recording
+    /// ends that far back from the newest data, so it is as long as the time it ran.
+    fileprivate var recordGap: Int64 = 0
+    fileprivate var recordingSince = Date()
+    /// How long the recording has run.
+    var recordingSeconds: Double { Date().timeIntervalSince(recordingSince) }
     private var recordingImage: String?
     private var recordingAccount = ""
     private var liveRetries = 0
@@ -184,13 +195,18 @@ final class PlayerModel: ObservableObject, Identifiable {
         // reconnecting goes straight to the channel, as before. Not with Apple's player chosen.
         if item.isLive, item.isRemote, override == nil, Engines.vlcAvailable, PlayerChoice.current != .apple {
             if LiveRelay.shared.channel != item.key { saveRecording() }
-            if let local = LiveRelay.shared.start(channel: item.key, url: item.url) { url = local }
+            if let local = LiveRelay.shared.start(channel: item.key, url: item.url) {
+                url = local.url
+                liveFrom = local.offset
+            }
         } else if !item.isLive, LiveRelay.shared.channel != nil {
             saveRecording()
             LiveRelay.shared.reset()
         }
         canReplay = item.isLive && url.host == "127.0.0.1"
         behindLive = false
+        livePlayed = 0
+        lastLiveTick = nil
         let startAt = start ?? (seekToSaved ? savedPosition(item) : 0)
         let level = Store.shared.clarity(clarityKey(item))
         clarity = level
@@ -657,7 +673,7 @@ final class PlayerModel: ObservableObject, Identifiable {
     private func finishedCurrent() {
         // The kept channel started over (it got very long): on from live, quietly.
         if let item = current, item.isLive, canReplay, LiveRelay.shared.isKeeping(item.key) {
-            load(index, seekToSaved: false, url: LiveRelay.shared.liveURL(), keepRetries: true)
+            playKept(LiveRelay.shared.live())
             return
         }
         guard let item = current, !item.isLive else {
@@ -697,8 +713,13 @@ final class PlayerModel: ObservableObject, Identifiable {
         let d = engine.duration
         if d != duration { duration = d }
         // Paused or replaying: the way back to live.
-        let behind = canReplay && current.map { LiveRelay.shared.isKeeping($0.key) } == true && LiveRelay.shared.secondsBehind > 12
-        if behind != behindLive { behindLive = behind }
+        if canReplay {
+            let now = Date()
+            if state == .playing, wantsPlay, let last = lastLiveTick { livePlayed += min(now.timeIntervalSince(last), 1) }
+            lastLiveTick = now
+            let behind = current.map { LiveRelay.shared.isKeeping($0.key) } == true && liveSecondsBehind > 12
+            if behind != behindLive { behindLive = behind }
+        }
         track()
         if Date().timeIntervalSince(lastSaved) > 15 {
             lastSaved = Date()
@@ -762,6 +783,14 @@ final class PlayerModel: ObservableObject, Identifiable {
 
     /// Plays on after a pause, from where another device got to if it was watched there meanwhile.
     private func playOn() {
+        // Live paused for a while: on from the paused picture over a fresh connection (VLC's
+        // own one may have been dropped while it waited).
+        if let item = current, item.isLive, canReplay, LiveRelay.shared.isKeeping(item.key),
+           let since = pausedAt, Date().timeIntervalSince(since) > 30 {
+            pausedAt = nil
+            playKept(LiveRelay.shared.place(screenOffset))
+            return
+        }
         guard let item = current, !item.isLive, let since = pausedAt, Date().timeIntervalSince(since) > 10 else {
             engine?.play()
             return
@@ -887,19 +916,46 @@ final class PlayerModel: ObservableObject, Identifiable {
 // MARK: - Live: replay, recording
 
 extension PlayerModel {
-    /// Back `seconds` in the channel, then on from there; "Back to live" catches up.
-    func replay(_ seconds: Double = 30) {
+    /// The byte of the kept channel the picture on screen comes from.
+    var screenOffset: Int64 { liveFrom + Int64(livePlayed * LiveRelay.shared.byteRate) }
+
+    /// Seconds the picture is behind the newest part of the channel.
+    var liveSecondsBehind: Double {
+        let rate = LiveRelay.shared.byteRate
+        return rate > 0 ? Double(max(0, LiveRelay.shared.sizes.written - screenOffset)) / rate : 0
+    }
+
+    /// Plays the kept channel from `place`.
+    fileprivate func playKept(_ place: LiveRelay.Place) {
+        liveFrom = place.offset
+        load(index, seekToSaved: false, url: place.url, keepRetries: true)
+        livePlayed = 0
+    }
+
+    /// Back (or, behind live, forward) `seconds` in the channel; forward past live is live.
+    func replay(_ seconds: Double) {
         guard let item = current, item.isLive, canReplay, LiveRelay.shared.isKeeping(item.key), LiveRelay.shared.byteRate > 0 else {
             Toast.shared.show(L("replay_not_yet"))
             return
         }
-        load(index, seekToSaved: false, url: LiveRelay.shared.urlBack(seconds + 4), keepRetries: true)
+        if seconds > 0, liveSecondsBehind - seconds < 6 { return backToLive() }
+        let rate = LiveRelay.shared.byteRate
+        playKept(LiveRelay.shared.place(screenOffset + Int64(seconds * rate)))
+        showControls()
     }
 
     func backToLive() {
         guard let item = current, item.isLive, canReplay, LiveRelay.shared.isKeeping(item.key) else { return }
         behindLive = false
-        load(index, seekToSaved: false, url: LiveRelay.shared.liveURL(), keepRetries: true)
+        if !wantsPlay { wantsPlay = true }
+        playKept(LiveRelay.shared.live())
+    }
+
+    /// Pauses the picture and records from it: watch on later from here, or from Downloads.
+    func pauseAndRecord() {
+        if !recording { toggleRecording() }
+        guard recording else { return }
+        if wantsPlay { togglePlay() }
     }
 
     func toggleRecording() {
@@ -908,8 +964,12 @@ extension PlayerModel {
             return
         }
         guard let item = current, item.isLive, canReplay, LiveRelay.shared.isKeeping(item.key) else { return }
-        LiveRelay.shared.startRecording()
+        // From the picture on screen (a second back, so it starts with a whole picture).
+        let from = screenOffset - Int64(LiveRelay.shared.byteRate)
+        recordGap = max(0, LiveRelay.shared.sizes.written - from)
+        LiveRelay.shared.startRecording(at: from)
         recordingTitle = item.title
+        recordingSince = Date()
         recordingImage = item.image
         recordingAccount = item.accountId
         recording = true
@@ -920,7 +980,9 @@ extension PlayerModel {
     func saveRecording() {
         guard recording else { return }
         recording = false
-        guard let copy = LiveRelay.shared.takeRecording() else {
+        // As long as it ran, from where it started (also when paused meanwhile).
+        let until = LiveRelay.shared.sizes.written - recordGap
+        guard let copy = LiveRelay.shared.takeRecording(until: until) else {
             Toast.shared.show(L("recording_failed"))
             return
         }

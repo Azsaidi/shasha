@@ -15,6 +15,7 @@ struct VideoSurface: UIViewRepresentable {
 
     func updateUIView(_ container: UIView, context: Context) {
         if let v = engine?.view, v.superview !== container { attach(to: container) }
+        else if let v = engine?.view, v.frame != container.bounds, container.bounds.width > 0 { v.frame = container.bounds }
     }
 
     private func attach(to container: UIView) {
@@ -516,9 +517,10 @@ struct PlayerScreen: View {
             if isVod {
                 roundButton("gobackward.10", 26, L("skip_back")) { model.skip(-10) }
             }
-            // Live TV kept on the phone: back 30 s.
+            // Live TV kept on the phone: back 10 s (and forward again once behind live; the space is
+            // kept so the play button stays in the middle).
             if model.canReplay {
-                roundButton("gobackward.30", 26, L("instant_replay")) { model.replay(30) }
+                roundButton("gobackward.10", 26, L("instant_replay")) { model.replay(-10) }
             }
             roundButton(model.wantsPlay ? "pause.fill" : "play.fill", 34, model.wantsPlay ? L("pause") : L("play")) {
                 model.togglePlay()
@@ -527,6 +529,11 @@ struct PlayerScreen: View {
             .background(.ultraThinMaterial, in: Circle())
             if isVod {
                 roundButton("goforward.10", 26, L("skip_forward")) { model.skip(10) }
+            }
+            if model.canReplay {
+                roundButton("goforward.10", 26, L("skip_forward")) { model.replay(10) }
+                    .opacity(model.behindLive ? 1 : 0)
+                    .disabled(!model.behindLive)
             }
             if model.canZap {
                 roundButton("forward.end.fill", 22, L("next")) { zap(1) }
@@ -581,44 +588,58 @@ struct PlayerScreen: View {
             .environment(\.layoutDirection, .leftToRight)
         } else if model.current?.isLive == true {
             HStack(spacing: 10) {
-                if model.behindLive {
-                    // Paused or replaying: catch up.
-                    Button {
-                        model.backToLive()
-                    } label: {
-                        Label(L("back_to_live"), systemImage: "forward.end.fill")
-                            .font(.app(.caption, .bold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(.white.opacity(0.18), in: Capsule())
-                    }
-                } else {
+                // Red at live; grey when paused or behind, and pressing it catches up.
+                Button {
+                    model.backToLive()
+                    model.touched()
+                } label: {
                     HStack(spacing: 6) {
-                        Circle().fill(.red).frame(width: 8, height: 8)
+                        Circle().fill(model.behindLive ? Color.gray : Color.red).frame(width: 8, height: 8)
                         Text("LIVE").font(.app(.caption, .bold))
                     }
                     .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
+                    .padding(.vertical, 7)
                     .background(.black.opacity(0.5), in: Capsule())
                 }
+                .disabled(!model.canReplay)
+                .accessibilityLabel(model.behindLive ? L("back_to_live") : "LIVE")
                 if model.canReplay {
                     Button {
                         model.toggleRecording()
                         model.touched()
                     } label: {
-                        Label(model.recording ? L("stop_recording") : L("record"),
-                              systemImage: model.recording ? "stop.circle.fill" : "record.circle")
-                            .font(.app(.caption, .bold))
-                            .foregroundStyle(model.recording ? Color.red : Color.white)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(.black.opacity(0.5), in: Capsule())
+                        recordLabel
+                    }
+                    if !model.recording {
+                        Button {
+                            model.pauseAndRecord()
+                            model.touched()
+                        } label: {
+                            Label(L("pause_and_record"), systemImage: "pause.circle")
+                                .font(.app(.caption, .bold))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
+                                .background(.black.opacity(0.5), in: Capsule())
+                        }
                     }
                 }
                 Spacer()
                 rotateButton
             }
             .foregroundStyle(.white)
+        }
+    }
+
+    /// "Record", or while recording "Stop  0:42" in red (how long it has run).
+    private var recordLabel: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            Label(model.recording ? "\(L("stop_recording"))  \(formatTime(model.recordingSeconds))" : L("record"),
+                  systemImage: model.recording ? "stop.circle.fill" : "record.circle")
+                .font(.app(.caption, .bold).monospacedDigit())
+                .foregroundStyle(model.recording ? Color.red : Color.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(.black.opacity(0.5), in: Capsule())
         }
     }
 

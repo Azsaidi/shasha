@@ -473,12 +473,14 @@
     <string name="tip_browse_back">رجوع للصفحة السابقة. وفي القائمة، إلى شريطها العلوي أولًا.</string>
     <string name="tip_home">الشاشة الرئيسية للتلفاز. يحفظ شاشا مكانك.</string>
     <string name="tip_unused">غير مستخدم هنا.</string>
-    <string name="instant_replay">رجوع 30 ث</string>
+    <string name="instant_replay">رجوع 10 ث</string>
     <string name="record">تسجيل</string>
     <string name="stop_recording">إيقاف التسجيل</string>
     <string name="recording_started">جارٍ التسجيل. يُحفظ في التنزيلات عند الإيقاف.</string>
     <string name="recording_saved">حُفظ التسجيل في التنزيلات</string>
     <string name="recording_failed">تعذّر حفظ التسجيل</string>
+    <string name="forward_10">تقديم 10 ث</string>
+    <string name="pause_and_record">إيقاف مؤقت وتسجيل</string>
     <string name="back_to_live">العودة إلى البث المباشر</string>
     <string name="replay_not_yet">الإعادة تعمل بعد ثوانٍ من بدء القناة</string>
 </resources>

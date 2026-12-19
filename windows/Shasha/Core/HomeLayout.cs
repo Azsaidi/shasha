@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Shasha.Core;
 
 /// <summary>The rows on the Home page. Which ones show, and their order, is chosen in Settings.</summary>
-public enum HomeRow { ContinueWatching, FavouriteChannels, FavouriteVod, RecentChannels, NewMovies, NewSeries }
+public enum HomeRow { ContinueWatching, Downloads, FavouriteChannels, FavouriteVod, RecentChannels, NewMovies, NewSeries }
 
 /// <summary>How favourites are listed (Favourites page and the Home rows).</summary>
 public enum FavouriteSort { Name, NameDesc, Newest, Oldest }
@@ -23,10 +23,20 @@ public static class HomeLayout
             var saved = (Store.Settings.HomeRows ?? new List<string>())
                 .Select(n => Enum.TryParse<HomeRow>(n, out var r) ? (HomeRow?)r : null)
                 .Where(r => r != null).Select(r => r!.Value);
-            // Rows added in later versions go to the end of a saved order.
-            return saved.Concat(DefaultRows).Distinct().ToList();
+            return WithNewRows(saved.ToList());
         }
     }
+
+    /// <summary>
+    /// A saved order from before Downloads was a row: it goes after Continue watching (where it always
+    /// showed); other rows added in later versions go to the end.
+    /// </summary>
+    public static List<HomeRow> WithNewRows(List<HomeRow> saved)
+    {
+        if (saved.Count > 0 && !saved.Contains(HomeRow.Downloads)) saved.Insert(saved.IndexOf(HomeRow.ContinueWatching) + 1, HomeRow.Downloads);
+        return saved.Concat(DefaultRows).Distinct().ToList();
+    }
+
 
     /// <summary>Rows the person doesn't want on Home.</summary>
     public static IReadOnlyList<HomeRow> Hidden => DefaultRows.Where(r => Store.Settings.HomeHidden.Contains(r.ToString())).ToList();
@@ -49,6 +59,7 @@ public static class HomeLayout
     public static string TitleKey(HomeRow row) => row switch
     {
         HomeRow.ContinueWatching => "continue_watching",
+        HomeRow.Downloads => "tab_downloads",
         HomeRow.FavouriteChannels => "favourite_channels",
         HomeRow.FavouriteVod => "favourite_vod",
         HomeRow.RecentChannels => "recent_channels",
