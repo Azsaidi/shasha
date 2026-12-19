@@ -561,7 +561,10 @@ public sealed class PlayerWindow : Window
         if (live && item.IsRemote)
         {
             if (LiveBuffer.Channel != item.Key) SaveRecording();
-            if (retry)
+            // A retry: received again into what was kept and played on from the picture it stopped at
+            // (pause, -10 and a recording carry on); straight from the channel when that can't be.
+            if (retry && LiveBuffer.Resume(item.Key, url)) url = LiveBuffer.UrlAt(ScreenOffset);
+            else if (retry)
             {
                 SaveRecording();
                 LiveBuffer.Reset();

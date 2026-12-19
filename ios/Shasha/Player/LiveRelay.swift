@@ -81,6 +81,22 @@ final class LiveRelay: NSObject, URLSessionDataDelegate {
         }
     }
 
+    /// The channel dropped: receive it again into the same file (what was kept, and a recording,
+    /// carry on). False when it isn't kept or never came this way (then VLC plays it directly).
+    func resume(channel key: String, url: URL) -> Bool {
+        queue.sync { () -> Bool in
+            guard channelKey == key, output != nil, everReceived else { return false }
+            task?.cancel()
+            task = nil
+            gaveUp = false
+            failures = 0
+            let s = url.absoluteString
+            source = s.hasSuffix(".m3u8") ? URL(string: String(s.dropLast(5)) + ".ts") : url
+            startTaskLocked()
+            return true
+        }
+    }
+
     /// Stops keeping the channel and deletes the file.
     func reset() { queue.sync { resetLocked() } }
 
@@ -182,7 +198,7 @@ final class LiveRelay: NSObject, URLSessionDataDelegate {
         failures += 1
         // Never came: the provider doesn't offer the channel this way. Else keep trying for a while
         // (the connection VLC just let go may not be closed yet on one-connection plans).
-        if failures >= (everReceived ? 8 : 3) {
+        if failures >= (everReceived ? 8 : 6) {
             task = nil
             gaveUp = true
             return

@@ -307,10 +307,16 @@ final class PlayerModel: ObservableObject, Identifiable {
         liveRetryTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             guard let self, !Task.isCancelled, !self.closed, self.index == at, let item = self.current, item.isLive else { return }
-            self.saveRecording()
-            LiveRelay.shared.reset()
             // Every other try in the other format.
             let url = attempt % 2 == 0 ? (self.otherLiveFormat(item.url) ?? item.url) : item.url
+            // Kept on the phone: received again into what was kept, and played on from the picture
+            // it stopped at (pause, -10 and a recording carry on).
+            if self.canReplay, LiveRelay.shared.resume(channel: item.key, url: url) {
+                self.playKept(LiveRelay.shared.place(self.screenOffset))
+                return
+            }
+            self.saveRecording()
+            LiveRelay.shared.reset()
             self.load(at, seekToSaved: false, url: url, keepRetries: true)
         }
         return true

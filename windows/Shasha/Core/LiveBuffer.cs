@@ -147,7 +147,7 @@ public static class LiveBuffer
         var everReceived = false;
         var buffer = new byte[1 << 16];
         // Never came: the provider doesn't offer the channel this way (VLC then plays it directly).
-        while (generation == _generation && failures < (everReceived ? 8 : 3))
+        while (generation == _generation && failures < (everReceived ? 8 : 6))
         {
             try
             {
@@ -212,6 +212,23 @@ public static class LiveBuffer
                 Written += count;
             }
             catch { /* disk full: keep playing without it */ }
+        }
+    }
+
+    /// <summary>
+    /// The channel dropped: receive it again into the same file (what was kept, and a recording, carry
+    /// on). False when it isn't kept or never came this way (then VLC plays it directly).
+    /// </summary>
+    public static bool Resume(string channelKey, string url)
+    {
+        lock (Lock)
+        {
+            if (Channel != channelKey || _out == null || Written == 0) return false;
+            _generation++; // the old reader stops
+            GaveUp = false;
+            _url = url;
+            StartReaderLocked(url);
+            return true;
         }
     }
 
