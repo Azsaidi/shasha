@@ -27,5 +27,15 @@
  "sound_focus": "Dialogue vs music",
  "sound_tame": "Tame high notes",
  "sound_reset": "Reset to Clearer",
- "sound_hint": "Changes apply as you move them and are saved for this series, film or channel."
+ "sound_hint": "Changes apply as you move them and are saved for this series, film or channel.",
+ "with_person": "With {0}",
+ "looking_for_people": "Looking for content with “{0}”…",
+ "instant_replay": "Back 30 s",
+ "record": "Record",
+ "stop_recording": "Stop recording",
+ "recording_started": "Recording. It goes to Downloads when you stop.",
+ "recording_saved": "Recording saved to Downloads",
+ "recording_failed": "Couldn't save the recording",
+ "back_to_live": "Back to live",
+ "replay_not_yet": "Replay works a few seconds into the channel"
 }

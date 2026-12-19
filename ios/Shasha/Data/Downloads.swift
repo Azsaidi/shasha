@@ -66,8 +66,9 @@ final class Downloads: NSObject, ObservableObject {
     static let reasonStreaming = -11
 
     private static let maxAttempts = 8
-    /// Size of each piece. Smaller loses less when paused; larger makes fewer requests.
-    private static let chunkSize: Int64 = 32 << 20
+    /// Size of each piece. Smaller loses less when paused; larger makes fewer requests. (32 MB
+    /// pieces lost up to half a minute of downloading at each pause, which looked like a restart.)
+    private static let chunkSize: Int64 = 8 << 20
     /// "Everything from here to the end" (asked for when the app goes to the background).
     private static let restOfFile = Int64.max
     /// What providers answer when all connections are in use.
@@ -335,6 +336,25 @@ final class Downloads: NSObject, ObservableObject {
         return true
     }
 
+    /// A new file for a live recording.
+    func recordingFile() -> URL {
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("rec_\(Int(Date().timeIntervalSince1970)).ts")
+    }
+
+    /// A finished live recording, added as a downloaded film ("Channel — date").
+    func addRecording(_ file: URL, title: String, image: String?, accountId: String) {
+        let size = fileSize(file)
+        let item = DownloadItem(
+            kind: .movie, streamId: "rec-\(Int(Date().timeIntervalSince1970 * 1000))", accountId: accountId, title: title,
+            subtitle: nil, image: image, ext: "ts", seriesId: nil, seriesName: nil, season: 0, episode: 0,
+            fileName: file.lastPathComponent, addedAt: Date(), url: "", done: true, total: size
+        )
+        items.append(item)
+        status[item.key] = DownloadStatus(state: .done, bytes: size, total: size)
+        save()
+    }
+
     /// Tries a failed download again, keeping what was already downloaded.
     func retry(_ item: DownloadItem) {
         replace(item.key) { $0.failedReason = 0 }
@@ -356,6 +376,7 @@ final class Downloads: NSObject, ObservableObject {
             try? FileManager.default.removeItem(at: url)
         }
         items.removeAll { $0.key == item.key }
+        SkipTimes.forget(item.key)
         status[item.key] = nil
         attempts[item.key] = nil
         forgetSpeed(item.key)
@@ -365,7 +386,9 @@ final class Downloads: NSObject, ObservableObject {
 
     var usedBytes: Int64 {
         let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.fileSizeKey])) ?? []
-        return files.reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+        let saved = files.reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+        // With the piece on its way (it only joins the file once complete: "0 KB" while downloading).
+        return saved + max(currentTask?.countOfBytesReceived ?? 0, 0)
     }
 
     var freeBytes: Int64 {

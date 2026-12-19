@@ -516,6 +516,10 @@ struct PlayerScreen: View {
             if isVod {
                 roundButton("gobackward.10", 26, L("skip_back")) { model.skip(-10) }
             }
+            // Live TV kept on the phone: back 30 s.
+            if model.canReplay {
+                roundButton("gobackward.30", 26, L("instant_replay")) { model.replay(30) }
+            }
             roundButton(model.wantsPlay ? "pause.fill" : "play.fill", 34, model.wantsPlay ? L("pause") : L("play")) {
                 model.togglePlay()
             }
@@ -576,14 +580,41 @@ struct PlayerScreen: View {
             }
             .environment(\.layoutDirection, .leftToRight)
         } else if model.current?.isLive == true {
-            HStack {
-                HStack(spacing: 6) {
-                    Circle().fill(.red).frame(width: 8, height: 8)
-                    Text("LIVE").font(.app(.caption, .bold))
+            HStack(spacing: 10) {
+                if model.behindLive {
+                    // Paused or replaying: catch up.
+                    Button {
+                        model.backToLive()
+                    } label: {
+                        Label(L("back_to_live"), systemImage: "forward.end.fill")
+                            .font(.app(.caption, .bold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(.white.opacity(0.18), in: Capsule())
+                    }
+                } else {
+                    HStack(spacing: 6) {
+                        Circle().fill(.red).frame(width: 8, height: 8)
+                        Text("LIVE").font(.app(.caption, .bold))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(.black.opacity(0.5), in: Capsule())
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(.black.opacity(0.5), in: Capsule())
+                if model.canReplay {
+                    Button {
+                        model.toggleRecording()
+                        model.touched()
+                    } label: {
+                        Label(model.recording ? L("stop_recording") : L("record"),
+                              systemImage: model.recording ? "stop.circle.fill" : "record.circle")
+                            .font(.app(.caption, .bold))
+                            .foregroundStyle(model.recording ? Color.red : Color.white)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(.black.opacity(0.5), in: Capsule())
+                    }
+                }
                 Spacer()
                 rotateButton
             }
@@ -964,17 +995,17 @@ private struct SkipFeedback: View {
     }
 }
 
-/// Spinning ring for loading, drawn around the play button.
+/// Spinning ring for loading, drawn around the play button. The turn comes from the clock, not an
+/// endless animation: that one also animated the ring's place while the player was still settling
+/// (turning to landscape), so it went round off-centre from the play button.
 private struct LoadingRing: View {
-    @State private var turning = false
-
     var body: some View {
-        Circle()
-            .trim(from: 0, to: 0.72)
-            .stroke(Color.white.opacity(0.85), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
-            .rotationEffect(.degrees(turning ? 360 : 0))
-            .onAppear {
-                withAnimation(.linear(duration: 0.9).repeatForever(autoreverses: false)) { turning = true }
-            }
+        TimelineView(.animation) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            Circle()
+                .trim(from: 0, to: 0.72)
+                .stroke(Color.white.opacity(0.85), style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                .rotationEffect(.degrees(t.truncatingRemainder(dividingBy: 0.9) / 0.9 * 360))
+        }
     }
 }

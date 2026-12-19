@@ -6,6 +6,9 @@ struct SearchView: View {
     @State private var query = ""
     @State private var results: [ContentType: [StreamItem]] = [:]
     @State private var searching = false
+    /// Films and series of the actor or director the search names (looked up on Wikidata).
+    @State private var person: PersonWorks?
+    @State private var lookingForPerson = false
     @FocusState private var fieldFocused: Bool
 
     var body: some View {
@@ -17,16 +20,29 @@ struct SearchView: View {
                 .padding(.horizontal, 16)
                 if query.trimmingCharacters(in: .whitespaces).count < 2 {
                     recentSearches
-                } else if searching && results.isEmpty {
+                } else if (searching || lookingForPerson) && results.values.allSatisfy({ $0.isEmpty }) && person == nil {
                     HStack(spacing: 10) {
                         ProgressView()
-                        Text(L("searching")).foregroundStyle(.secondary)
+                        Text(lookingForPerson && !searching ? L("looking_for_people", query.trimmingCharacters(in: .whitespaces)) : L("searching"))
+                            .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.top, 40)
-                } else if results.values.allSatisfy({ $0.isEmpty }) {
+                    .padding(.horizontal, 16)
+                } else if results.values.allSatisfy({ $0.isEmpty }) && person == nil {
                     EmptyState(icon: "magnifyingglass", title: L("nothing_found", query))
                 } else {
+                    personSection
+                    if lookingForPerson && person == nil {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                            Text(L("looking_for_people", query.trimmingCharacters(in: .whitespaces)))
+                                .font(.app(.subheadline))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 16)
+                    }
                     resultSections
                 }
             }
@@ -45,6 +61,49 @@ struct SearchView: View {
             }
         }
         .task(id: query) { await search() }
+        .task(id: query) { await searchPeople() }
+    }
+
+    @ViewBuilder
+    private var personSection: some View {
+        if let person, !person.items.isEmpty {
+            Text(L("with_person", person.name)).font(.app(.title3, .bold)).padding(.horizontal, 16)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 12) {
+                    ForEach(person.items, id: \.uid) { item in
+                        NavigationLink(value: item) {
+                            PosterCard(title: item.name, image: item.icon, subtitle: yearLabel(item.year, title: item.name),
+                                       favourite: session.isFavourite(item))
+                                .frame(width: 112)
+                        }
+                        .buttonStyle(.plain)
+                        .simultaneousGesture(TapGesture().onEnded { session.rememberSearch(query) })
+                        .contextMenu { StreamItemMenu(item: item) }
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+    }
+
+    /// An actor's or director's name: their films and series in the library, from Wikidata.
+    private func searchPeople() async {
+        person = nil
+        lookingForPerson = false
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard PeopleSearch.looksUp(q) else { return }
+        // Wait for typing to pause (a little longer than the title search: this goes online).
+        try? await Task.sleep(nanoseconds: 600_000_000)
+        guard !Task.isCancelled else { return }
+        lookingForPerson = true
+        let hide = session.hideAdult
+        let movies = (try? await session.load(.movie)).map { Session.filterAdult($0, hide: hide).items } ?? []
+        let series = (try? await session.load(.series)).map { Session.filterAdult($0, hide: hide).items } ?? []
+        guard !Task.isCancelled else { return }
+        let found = await PeopleSearch.shared.find(q, movies: movies, series: series)
+        guard !Task.isCancelled else { return }
+        person = found
+        lookingForPerson = false
     }
 
     @ViewBuilder

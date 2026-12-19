@@ -16,6 +16,8 @@ private struct DetailHeader: View {
     let title: String
     let image: String?
     let facts: [String]
+    /// Which parts the player can skip: under the title and its facts.
+    var skips: [SkipTimes.Part] = []
     @ObservedObject var trailer: TrailerState
     @Environment(\.horizontalSizeClass) private var width
 
@@ -39,6 +41,7 @@ private struct DetailHeader: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
                     }
+                    SkipsBadge(parts: skips).padding(.top, 4)
                 }
                 .padding(.top, 8)
                 Spacer(minLength: 0)
@@ -86,7 +89,7 @@ struct MovieDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                DetailHeader(title: shownName(info?.name ?? item.name), image: info?.cover ?? item.icon, facts: facts, trailer: trailer)
+                DetailHeader(title: shownName(info?.name ?? item.name), image: info?.cover ?? item.icon, facts: facts, skips: skips, trailer: trailer)
 
                 VStack(alignment: .leading, spacing: 12) {
                     if let entry, entry.resumable {
@@ -145,7 +148,6 @@ struct MovieDetailView: View {
                             .font(.app(.subheadline))
                             .foregroundStyle(.green)
                     }
-                    SkipsBadge(parts: skips)
 
                     if loading {
                         ProgressView().frame(maxWidth: .infinity)
@@ -242,9 +244,10 @@ struct DownloadButton: View {
             }
             .pill()
         } primaryAction: {
+            // Downloading, waiting or done: to the Downloads page (cancel and delete are in the long-press menu).
             if existing == nil { start() } else if status?.state == .failed, let existing {
                 downloads.retry(existing)
-            } else if status?.state == .done {
+            } else {
                 AppNav.shared.goToDownloads()
             }
         }
@@ -285,7 +288,7 @@ struct SeriesDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                DetailHeader(title: shownName(info?.name ?? item.name), image: info?.cover ?? item.icon, facts: facts, trailer: trailer)
+                DetailHeader(title: shownName(info?.name ?? item.name), image: info?.cover ?? item.icon, facts: facts, skips: skips, trailer: trailer)
 
                 VStack(alignment: .leading, spacing: 12) {
                     if let info {
@@ -375,7 +378,6 @@ struct SeriesDetailView: View {
         }
 
         TrailerButton(state: trailer)
-        SkipsBadge(parts: skips)
 
         if let plot = info.plot {
             Text(shown(plot)).font(.app(.body)).foregroundStyle(.white.opacity(0.9)).lineLimit(6)

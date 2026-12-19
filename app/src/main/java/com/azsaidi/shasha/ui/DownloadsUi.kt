@@ -37,6 +37,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -120,7 +123,12 @@ fun MovieDownloadButton(onDownload: () -> Unit, item: DownloadItem?) {
     val status = item?.let { Downloads.status[it.key] }
     OutlinedButton(
         onClick = {
-            if (item == null) onDownload() else showDownloadMenu(context, item, retry = onDownload)
+            // Downloading, waiting or done: to the Downloads page; failed: the menu (try again).
+            when {
+                item == null -> onDownload()
+                status?.state == DownloadState.FAILED -> showDownloadMenu(context, item, retry = onDownload)
+                else -> GoDownloads.ask()
+            }
         },
         modifier = Modifier
             .fillMaxWidth()
@@ -295,5 +303,67 @@ fun formatDuration(context: Context, seconds: Double): String {
         )
         s >= 60 -> format.format(android.icu.util.Measure(s / 60, android.icu.util.MeasureUnit.MINUTE))
         else -> format.format(android.icu.util.Measure(s, android.icu.util.MeasureUnit.SECOND))
+    }
+}
+
+/** A download on the Home row: poster, name, and how it's getting on. */
+@Composable
+internal fun DownloadCard(item: DownloadItem, modifier: Modifier = Modifier, memory: FocusMemory? = null) {
+    val context = LocalContext.current
+    val status = Downloads.status[item.key]
+    val key = "dl-${item.key}"
+    val done = status?.state == DownloadState.DONE
+    Column(
+        modifier
+            .remembered(memory, key)
+            .onFocusChanged { if (it.isFocused) memory?.focused(key) }
+            .focusRing(RoundedCornerShape(12.dp), focusedScale = 1.05f)
+            .clip(RoundedCornerShape(12.dp))
+            .pressable(
+                onClick = {
+                    memory?.opened(key)
+                    if (done) Playback.downloads(context, item) else GoDownloads.ask()
+                },
+                onLongClick = { showDownloadMenu(context, item) },
+            )
+            .padding(cardPadding()),
+    ) {
+        Box {
+            Thumb(item.image, item.title, Modifier.fillMaxWidth().aspectRatio(2f / 3f), crop = true, corner = 10.dp)
+            if (!done) {
+                val fraction = status?.fraction
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(6.dp)) {
+                    if (fraction != null) {
+                        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(2.dp)))
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(2.dp)))
+                    }
+                }
+            } else {
+                Icon(
+                    Icons.Filled.DownloadDone,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(18.dp),
+                )
+            }
+        }
+        val episode = if (item.kind == WatchKind.EPISODE && item.season > 0) "S${item.season} E${item.episode}" else null
+        val line = if (done) episode else listOfNotNull(episode, downloadStatusText(context, status, item)).joinToString(" · ")
+        Text(
+            autoName(if (item.kind == WatchKind.EPISODE) item.seriesName ?: item.title else item.title),
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 6.dp),
+        )
+        Text(
+            line.orEmpty(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 2.dp),
+        )
     }
 }

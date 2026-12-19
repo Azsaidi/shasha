@@ -8,6 +8,7 @@ enum HomeRoute: Hashable {
 struct HomeView: View {
     @ObservedObject private var session = Session.shared
     @ObservedObject private var layout = HomeLayout.shared
+    @ObservedObject private var downloads = Downloads.shared
     @State private var newMovies: [StreamItem] = []
     @State private var newSeries: [StreamItem] = []
 
@@ -32,8 +33,12 @@ struct HomeView: View {
                 ExpiryBanner()
 
                 // In the order chosen in Settings (favourites after Continue watching by default).
-                ForEach(layout.rows.filter { !layout.hidden.contains($0) }) { row in
+                // Downloads come right after Continue watching (or first, with that row hidden).
+                let rows = layout.rows.filter { !layout.hidden.contains($0) }
+                if !rows.contains(.continueWatching) { downloadsShelf }
+                ForEach(rows) { row in
                     rowView(row)
+                    if row == .continueWatching { downloadsShelf }
                 }
             }
             .padding(.vertical, 8)
@@ -136,6 +141,49 @@ struct HomeView: View {
                 }
             }
         }
+    }
+
+    /// What's downloaded or downloading, newest first; only when there is something.
+    @ViewBuilder
+    private var downloadsShelf: some View {
+        let list = downloads.items.sorted { $0.addedAt > $1.addedAt }
+        if !list.isEmpty {
+            shelf(L("tab_downloads"), seeAll: { AppNav.shared.goToDownloads() }) {
+                ForEach(list) { item in
+                    let status = downloads.status[item.key]
+                    Button {
+                        if status?.state == .done { Playback.downloads(item) } else { AppNav.shared.goToDownloads() }
+                    } label: {
+                        PosterCard(title: item.kind == .episode ? (item.seriesName ?? item.title) : item.title,
+                                   image: item.image,
+                                   subtitle: downloadCardLine(item, status),
+                                   progress: status?.state == .done ? nil : (status?.fraction ?? 0.01),
+                                   downloaded: status?.state == .done)
+                            .frame(width: 118)
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        if status?.state == .done {
+                            Button { Playback.downloads(item) } label: { Label(L("play"), systemImage: "play.fill") }
+                        }
+                        Button { AppNav.shared.goToDownloads() } label: { Label(L("tab_downloads"), systemImage: "arrow.down.circle") }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The episode ("S1 E2"), or how the download is getting on.
+    private func downloadCardLine(_ item: DownloadItem, _ status: DownloadStatus?) -> String? {
+        let episode = item.kind == .episode && item.season > 0 ? localizedEpisodeCodes("S\(item.season) E\(item.episode)") : nil
+        guard let status, status.state != .done else { return episode }
+        let state: String
+        switch status.state {
+        case .running: state = status.fraction.map { "\(Int($0 * 100))%" } ?? L("downloading")
+        case .failed: state = L("download_failed")
+        default: state = L("download_queued")
+        }
+        return [episode, state].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func posterLink(_ item: StreamItem) -> some View {

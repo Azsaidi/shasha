@@ -4,7 +4,7 @@ name: iOS compile check
 # so code errors show up here before a Codemagic/TestFlight build.
 on:
   push:
-    branches: [main]
+    branches: [main, "check/**"]
     paths: ["ios/**", ".github/workflows/ios-check.yml"]
   workflow_dispatch:
   workflow_call:

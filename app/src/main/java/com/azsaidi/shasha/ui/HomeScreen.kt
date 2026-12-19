@@ -270,6 +270,14 @@ fun HomeScreen(
     var showSettings by rememberSaveable { mutableStateOf(false) }
     // Which half of the Library shows.
     var libraryDownloads by rememberSaveable { mutableStateOf(false) }
+    val downloadsAsked = remember { intArrayOf(GoDownloads.requests) }
+    LaunchedEffect(GoDownloads.requests) {
+        if (downloadsAsked[0] != GoDownloads.requests) {
+            downloadsAsked[0] = GoDownloads.requests
+            libraryDownloads = true
+            tab = HomeTab.LIBRARY
+        }
+    }
     val railFocus = remember { FocusRequester() }
     var railFocused by remember { mutableStateOf(false) }
     // TV: if the focused item goes away (removed, lists reloaded), focus goes back into the page

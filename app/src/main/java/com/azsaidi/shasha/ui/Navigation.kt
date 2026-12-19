@@ -25,6 +25,12 @@ fun ShashaNav() {
         homeAsked[0] = GoHome.requests
         runCatching { nav.popBackStack("home", inclusive = false) }
     }
+    val downloadsAsked = remember { intArrayOf(GoDownloads.requests) }
+    LaunchedEffect(GoDownloads.requests) {
+        if (downloadsAsked[0] == GoDownloads.requests) return@LaunchedEffect
+        downloadsAsked[0] = GoDownloads.requests
+        runCatching { nav.popBackStack("home", inclusive = false) }
+    }
 
     val start = remember {
         val accounts = Store.accounts()
@@ -161,6 +167,16 @@ fun ShashaNav() {
 
 /** Asks the main screen to go back to Home (the player's "Back to home"). */
 object GoHome {
+    var requests by mutableIntStateOf(0)
+        private set
+
+    fun ask() {
+        requests++
+    }
+}
+
+/** To the Downloads page (Library tab), from a film's download button or the Home row. */
+object GoDownloads {
     var requests by mutableIntStateOf(0)
         private set
 

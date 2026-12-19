@@ -329,6 +329,7 @@ object DownloadActions {
         val accountId = Session.account?.id ?: return false
         val ext = extension ?: "mp4"
         val ok = Downloads.enqueue(api.movieUrl(id, ext), WatchKind.MOVIE, id, accountId, title, null, image, ext)
+        if (ok) Downloads.keepSkipsFor(WatchKind.MOVIE, id, null, 0, 0)
         Toast.makeText(
             context,
             if (ok) context.getString(R.string.download_started, title) else context.getString(R.string.download_error),
@@ -356,6 +357,10 @@ object DownloadActions {
             seriesName = entry.seriesName ?: entry.title,
             season = code?.groupValues?.get(1)?.toIntOrNull() ?: 0,
             episode = code?.groupValues?.get(2)?.toIntOrNull() ?: 0,
+        )
+        if (ok) Downloads.keepSkipsFor(
+            WatchKind.EPISODE, entry.streamId, entry.seriesName ?: entry.title,
+            code?.groupValues?.get(1)?.toIntOrNull() ?: 0, code?.groupValues?.get(2)?.toIntOrNull() ?: 0,
         )
         Toast.makeText(
             context,
@@ -391,7 +396,10 @@ object DownloadActions {
                 season = ep.season,
                 episode = ep.number,
             )
-            if (ok) started++ else failed = true
+            if (ok) {
+                started++
+                Downloads.keepSkipsFor(WatchKind.EPISODE, ep.id, seriesName, ep.season, ep.number)
+            } else failed = true
         }
         val message = when {
             started > 0 -> context.resources.getQuantityString(R.plurals.episodes_downloading, started, started)

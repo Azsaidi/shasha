@@ -390,6 +390,7 @@ enum DownloadActions {
         let ok = Downloads.shared.enqueue(url: api.movieURL(id, ext: e), kind: .movie, streamId: id, accountId: acc.id,
                                           title: title, subtitle: nil, image: image, ext: e)
         Toast.shared.show(ok ? L("download_started", title) : L("download_error"))
+        if ok { SkipTimes.keepForDownload(kind: .movie, streamId: id, seriesName: nil, season: 0, episode: 0) }
         return ok
     }
 
@@ -410,6 +411,7 @@ enum DownloadActions {
             seriesId: entry.seriesId, seriesName: entry.seriesName ?? entry.title, season: season, episode: episode
         )
         Toast.shared.show(ok ? L("download_started", entry.subtitle ?? entry.title) : L("download_error"))
+        if ok { SkipTimes.keepForDownload(kind: .episode, streamId: entry.streamId, seriesName: entry.seriesName, season: season, episode: episode) }
         return ok
     }
 
@@ -430,7 +432,10 @@ enum DownloadActions {
                 image: ep.image ?? cover, ext: ep.ext, seriesId: seriesId, seriesName: seriesName,
                 season: ep.season, episode: ep.number
             )
-            if ok { started += 1 } else { failed = true }
+            if ok {
+                started += 1
+                SkipTimes.keepForDownload(kind: .episode, streamId: ep.id, seriesName: seriesName, season: ep.season, episode: ep.number)
+            } else { failed = true }
         }
         if started > 0 {
             Toast.shared.show(LP("episodes_downloading", started))

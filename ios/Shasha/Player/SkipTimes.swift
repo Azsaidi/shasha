@@ -189,3 +189,50 @@ enum SkipTimes {
         return parts
     }
 }
+
+// MARK: - Kept with downloads
+
+extension SkipTimes {
+    private static let keptKey = "skip-times-kept"
+
+    /// The parts kept for a film or episode (by its watch key, "movie:12"), so a download skips its
+    /// intro, recap and credits without internet too.
+    static func kept(_ key: String) -> [Part]? {
+        guard let all = UserDefaults.standard.dictionary(forKey: keptKey), let rows = all[key] as? [[Double]] else { return nil }
+        let parts = rows.compactMap { r -> Part? in
+            guard r.count == 3 else { return nil }
+            let kind: Kind = r[0] == 0 ? .intro : (r[0] == 1 ? .recap : .credits)
+            return Part(kind: kind, start: r[1], end: r[2] < 0 ? .infinity : r[2])
+        }
+        return parts.isEmpty ? nil : parts
+    }
+
+    static func keep(_ parts: [Part], for key: String) {
+        guard !parts.isEmpty else { return }
+        var all = UserDefaults.standard.dictionary(forKey: keptKey) ?? [:]
+        all[key] = parts.map { [$0.kind == .intro ? 0 : ($0.kind == .recap ? 1 : 2), $0.start, $0.end.isFinite ? $0.end : -1] }
+        UserDefaults.standard.set(all, forKey: keptKey)
+    }
+
+    static func forget(_ key: String) {
+        guard var all = UserDefaults.standard.dictionary(forKey: keptKey), all[key] != nil else { return }
+        all[key] = nil
+        UserDefaults.standard.set(all, forKey: keptKey)
+    }
+
+    /// Looks a download's parts up now, while there's internet, and keeps them.
+    @MainActor
+    static func keepForDownload(kind: WatchKind, streamId: String, seriesName: String?, season: Int, episode: Int) {
+        let key = WatchEntry.key(kind, streamId)
+        guard kept(key) == nil else { return }
+        Task { @MainActor in
+            var found: [Part] = []
+            if kind == .movie, let api = Session.shared.api, let tmdb = try? await api.vodInfo(streamId).tmdbId {
+                found = await lookUp(tmdbId: tmdb)
+            } else if kind == .episode, let name = seriesName, season > 0 {
+                found = await lookUpEpisode(seriesName: name, season: season, episode: episode)
+            }
+            keep(found, for: key)
+        }
+    }
+}

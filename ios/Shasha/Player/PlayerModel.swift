@@ -65,6 +65,13 @@ final class PlayerModel: ObservableObject, Identifiable {
     /// A live channel that failed or dropped: reconnecting quietly for about half a minute
     /// (providers' channels often drop and come back), HLS and TS in turn.
     @Published private(set) var reconnecting = false
+    /// Live TV kept on the phone (see LiveRelay): back 30 s, recording, and catching up with live.
+    @Published private(set) var canReplay = false
+    @Published private(set) var recording = false
+    @Published private(set) var behindLive = false
+    private var recordingTitle = ""
+    private var recordingImage: String?
+    private var recordingAccount = ""
     private var liveRetries = 0
     private var liveRetryIndex = -1
     private var liveRetryTask: Task<Void, Never>?
@@ -155,6 +162,8 @@ final class PlayerModel: ObservableObject, Identifiable {
         hideTask?.cancel()
         engine?.stop()
         engine = nil
+        saveRecording()
+        LiveRelay.shared.reset()
         NowPlaying.shared.detach(self)
         Downloads.shared.setStreaming(false)
     }
@@ -170,7 +179,18 @@ final class PlayerModel: ObservableObject, Identifiable {
         guard items.indices.contains(i) else { return }
         if !keepRetries { stopLiveRetry() }
         let item = items[i]
-        let url = override ?? item.url
+        var url = override ?? item.url
+        // Live: kept on the phone as it plays and played from there (pause, replay, recording);
+        // reconnecting goes straight to the channel, as before. Not with Apple's player chosen.
+        if item.isLive, item.isRemote, override == nil, Engines.vlcAvailable, PlayerChoice.current != .apple {
+            if LiveRelay.shared.channel != item.key { saveRecording() }
+            if let local = LiveRelay.shared.start(channel: item.key, url: item.url) { url = local }
+        } else if !item.isLive, LiveRelay.shared.channel != nil {
+            saveRecording()
+            LiveRelay.shared.reset()
+        }
+        canReplay = item.isLive && url.host == "127.0.0.1"
+        behindLive = false
         let startAt = start ?? (seekToSaved ? savedPosition(item) : 0)
         let level = Store.shared.clarity(clarityKey(item))
         clarity = level
@@ -271,6 +291,8 @@ final class PlayerModel: ObservableObject, Identifiable {
         liveRetryTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             guard let self, !Task.isCancelled, !self.closed, self.index == at, let item = self.current, item.isLive else { return }
+            self.saveRecording()
+            LiveRelay.shared.reset()
             // Every other try in the other format.
             let url = attempt % 2 == 0 ? (self.otherLiveFormat(item.url) ?? item.url) : item.url
             self.load(at, seekToSaved: false, url: url, keepRetries: true)
@@ -378,12 +400,17 @@ final class PlayerModel: ObservableObject, Identifiable {
         skipOffer = nil
         autoSkipped = []
         guard !item.isLive else { return }
+        // Kept with a download: works without internet, and straight away.
+        let key = WatchEntry.key(item.kind, item.streamId)
+        if let kept = SkipTimes.kept(key) { skipParts = kept }
+        let downloaded = Downloads.shared.find(item.kind, item.streamId) != nil
         if item.kind == .episode, item.seriesId != nil {
             let name = item.seriesName ?? item.title.components(separatedBy: " · ").first ?? item.title
             if let numbers = episodeNumbers(item) {
                 Task {
                     let found = await SkipTimes.lookUpEpisode(seriesName: name, season: numbers.0, episode: numbers.1)
                     if !found.isEmpty, index == i, current?.streamId == item.streamId { skipParts = found }
+                    if downloaded { SkipTimes.keep(found, for: key) }
                 }
             }
         }
@@ -392,6 +419,7 @@ final class PlayerModel: ObservableObject, Identifiable {
             guard let tmdb = try? await api.vodInfo(item.streamId).tmdbId else { return }
             let found = await SkipTimes.lookUp(tmdbId: tmdb)
             if !found.isEmpty, index == i, current?.streamId == item.streamId { skipParts = found }
+            if downloaded { SkipTimes.keep(found, for: key) }
         }
     }
 
@@ -627,6 +655,11 @@ final class PlayerModel: ObservableObject, Identifiable {
     }
 
     private func finishedCurrent() {
+        // The kept channel started over (it got very long): on from live, quietly.
+        if let item = current, item.isLive, canReplay, LiveRelay.shared.isKeeping(item.key) {
+            load(index, seekToSaved: false, url: LiveRelay.shared.liveURL(), keepRetries: true)
+            return
+        }
         guard let item = current, !item.isLive else {
             // A live stream that "ended" dropped: reconnect.
             if current?.isLive == true, !scheduleLiveRetry() {
@@ -663,6 +696,9 @@ final class PlayerModel: ObservableObject, Identifiable {
         if liveRetries > 0, !reconnecting, let since = playingSince, Date().timeIntervalSince(since) > 20 { liveRetries = 0 }
         let d = engine.duration
         if d != duration { duration = d }
+        // Paused or replaying: the way back to live.
+        let behind = canReplay && current.map { LiveRelay.shared.isKeeping($0.key) } == true && LiveRelay.shared.secondsBehind > 12
+        if behind != behindLive { behindLive = behind }
         track()
         if Date().timeIntervalSince(lastSaved) > 15 {
             lastSaved = Date()
@@ -788,6 +824,8 @@ final class PlayerModel: ObservableObject, Identifiable {
 
     private static func record(_ item: PlayItem, position: Double, duration: Double, finished: Bool = false,
                         upNext: Bool = false, at: Date = Date()) {
+        // Recordings are files on this phone only: not in the history other devices get.
+        guard !item.streamId.hasPrefix("rec-") else { return }
         let episode = item.kind == .episode
         let code = item.title.components(separatedBy: " · ").dropFirst().joined(separator: " · ")
         let subtitle: String?
@@ -844,4 +882,60 @@ final class PlayerModel: ObservableObject, Identifiable {
 
     /// 0…1 through the current programme, for the live progress bar.
     var liveProgress: Double? { nil }
+}
+
+// MARK: - Live: replay, recording
+
+extension PlayerModel {
+    /// Back `seconds` in the channel, then on from there; "Back to live" catches up.
+    func replay(_ seconds: Double = 30) {
+        guard let item = current, item.isLive, canReplay, LiveRelay.shared.isKeeping(item.key), LiveRelay.shared.byteRate > 0 else {
+            Toast.shared.show(L("replay_not_yet"))
+            return
+        }
+        load(index, seekToSaved: false, url: LiveRelay.shared.urlBack(seconds + 4), keepRetries: true)
+    }
+
+    func backToLive() {
+        guard let item = current, item.isLive, canReplay, LiveRelay.shared.isKeeping(item.key) else { return }
+        behindLive = false
+        load(index, seekToSaved: false, url: LiveRelay.shared.liveURL(), keepRetries: true)
+    }
+
+    func toggleRecording() {
+        if recording {
+            saveRecording()
+            return
+        }
+        guard let item = current, item.isLive, canReplay, LiveRelay.shared.isKeeping(item.key) else { return }
+        LiveRelay.shared.startRecording()
+        recordingTitle = item.title
+        recordingImage = item.image
+        recordingAccount = item.accountId
+        recording = true
+        Toast.shared.show(L("recording_started"))
+    }
+
+    /// The recording so far goes to Downloads (copied in the background).
+    func saveRecording() {
+        guard recording else { return }
+        recording = false
+        guard let copy = LiveRelay.shared.takeRecording() else {
+            Toast.shared.show(L("recording_failed"))
+            return
+        }
+        let stamp = DateFormatter.localizedString(from: Date(), dateStyle: .medium, timeStyle: .short)
+        let title = "\(recordingTitle) — \(stamp)"
+        let image = recordingImage
+        let account = recordingAccount
+        let file = Downloads.shared.recordingFile()
+        DispatchQueue.global(qos: .utility).async {
+            let ok = copy(file)
+            DispatchQueue.main.async {
+                if ok { Downloads.shared.addRecording(file, title: title, image: image, accountId: account) }
+                else { try? FileManager.default.removeItem(at: file) }
+                Toast.shared.show(ok ? L("recording_saved") : L("recording_failed"))
+            }
+        }
+    }
 }

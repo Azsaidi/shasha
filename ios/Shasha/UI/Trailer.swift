@@ -212,28 +212,30 @@ private struct TrailerScreen: View {
     @State private var closing = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            // Above the video: YouTube doesn't allow anything on top of it.
-            HStack {
-                Spacer()
-                Button(action: close) {
-                    Image(systemName: "xmark")
-                        .font(.app(.body, .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 44, height: 36)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel(L("close"))
-            }
-            if closing {
-                Color.black
-            } else {
+        // The video over the whole screen (it was kept inside the safe area, under a bar for the
+        // close button). The button sits in the top corner, in the black beside the 16:9 picture:
+        // YouTube doesn't allow anything on top of the video itself.
+        ZStack(alignment: .topTrailing) {
+            Color.black
+            if !closing {
                 TrailerWeb(id: id, muted: false, controls: true, start: start) { event, _ in
                     if event == "failed" { state.refused() }
                     if event == "ended" || event == "failed" { close() }
                 }
             }
+            Button(action: close) {
+                Image(systemName: "xmark")
+                    .font(.app(.body, .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(Color.black.opacity(0.55), in: Circle())
+                    .contentShape(Circle())
+            }
+            .accessibilityLabel(L("close"))
+            .padding(.top, 8)
+            .padding(.trailing, 10)
         }
+        .ignoresSafeArea()
         .background(Color.black.ignoresSafeArea())
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)

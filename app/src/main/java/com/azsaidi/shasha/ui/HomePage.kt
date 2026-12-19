@@ -76,6 +76,7 @@ import com.azsaidi.shasha.data.HomeLayout
 import com.azsaidi.shasha.data.PeopleSearch
 import com.azsaidi.shasha.data.PersonWorks
 import com.azsaidi.shasha.data.searchBy
+import com.azsaidi.shasha.data.Downloads
 import com.azsaidi.shasha.data.HomeRow
 import com.azsaidi.shasha.data.sortedFavourites
 import com.azsaidi.shasha.data.Library
@@ -232,6 +233,11 @@ private fun HomeShelves(
         )
     }
     val shownRows = rows.filter { cardKeys[it].orEmpty().isNotEmpty() }
+    // What's downloaded or downloading: after Continue watching (first with that row hidden),
+    // only when there is something.
+    val downloads = Downloads.items.sortedByDescending { it.addedAt }
+    val downloadKeys = downloads.map { "dl-${it.key}" }
+    val downloadsAfterContinue = HomeRow.CONTINUE in shownRows
     val pageState = rememberLazyListState()
     // (The films and series rows can come a moment after the page: once, when the card's row is there.)
     val returningRow = shownRows.indexOfFirst { returning in cardKeys[it].orEmpty() }
@@ -239,7 +245,9 @@ private fun HomeShelves(
     LaunchedEffect(returningRow) {
         if (returningRow < 0 || scrolledToReturning[0]) return@LaunchedEffect
         scrolledToReturning[0] = true
-        val index = 1 + returningRow // after the expiry banner
+        // After the expiry banner (and the downloads row when it comes before).
+        val downloadsBefore = downloads.isNotEmpty() && (!downloadsAfterContinue || shownRows.indexOf(HomeRow.CONTINUE) < returningRow)
+        val index = 1 + returningRow + (if (downloadsBefore) 1 else 0)
         snapshotFlow { pageState.layoutInfo.totalItemsCount }.first { it > index }
         if (pageState.layoutInfo.visibleItemsInfo.none { it.index == index && it.offset >= 0 }) pageState.scrollToItem(index)
     }
@@ -253,8 +261,19 @@ private fun HomeShelves(
     ) {
         item { ExpiryBanner() }
 
+        fun LazyListScope.downloadsRow() {
+            if (downloads.isEmpty()) return
+            shelf(R.string.tab_downloads, downloadKeys.indexOf(returning)) {
+                items(downloads, key = { it.key }) { item ->
+                    DownloadCard(item, Modifier.width(118.dp), memory)
+                }
+            }
+        }
+        if (!downloadsAfterContinue) downloadsRow()
+
         for (row in rows) when (row) {
-            HomeRow.CONTINUE -> if (continueWatching.isNotEmpty()) {
+            HomeRow.CONTINUE -> {
+            if (continueWatching.isNotEmpty()) {
                 val keys = continueWatching.map { "cw-${it.key}" }
                 shelf(R.string.continue_watching, focusIndex(row)) {
                     items(continueWatching, key = { it.key }) { entry ->
@@ -288,6 +307,8 @@ private fun HomeShelves(
                         )
                     }
                 }
+            }
+            downloadsRow()
             }
 
             HomeRow.RECENT_CHANNELS -> if (recentChannels.isNotEmpty()) {

@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -298,7 +299,61 @@ object Downloads {
         file(item)?.delete()
         items.removeAll { it.key == item.key }
         status.remove(item.key)
+        forgetSkips(item.key)
         save()
+    }
+
+    /** A new file for a live recording; null when there's nowhere to put it. */
+    fun recordingFile(): File? = dir()?.let { File(it, "rec_${System.currentTimeMillis()}.ts") }
+
+    /** A finished live recording, added as a downloaded film ("Channel — date"). */
+    fun addRecording(file: File, title: String, image: String?, accountId: String) {
+        val now = System.currentTimeMillis()
+        val item = DownloadItem(
+            WatchKind.MOVIE, "rec-$now", accountId, title, null, image, "ts", null, null,
+            0, 0, systemId = 0, fileName = file.name, addedAt = now, done = true, total = file.length(),
+        )
+        items.add(item)
+        status[item.key] = DownloadStatus(DownloadState.DONE, file.length(), file.length())
+        save()
+    }
+
+    // Intro, recap and credits times kept with a download, so they're skipped without internet too.
+    private val skipPrefs get() = app.getSharedPreferences("download-skips", Context.MODE_PRIVATE)
+
+    /** By the watch key ("movie:12"); null when none were kept. */
+    fun keptSkips(key: String): List<SkipTimes.Part>? = runCatching {
+        val arr = org.json.JSONArray(skipPrefs.getString(key, null) ?: return null)
+        (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            SkipTimes.Part(SkipTimes.Kind.valueOf(o.getString("k")), o.getLong("s"), o.getLong("e"))
+        }.takeIf { it.isNotEmpty() }
+    }.getOrNull()
+
+    fun keepSkips(key: String, parts: List<SkipTimes.Part>) {
+        if (parts.isEmpty()) return
+        val arr = org.json.JSONArray()
+        for (p in parts) arr.put(org.json.JSONObject().put("k", p.kind.name).put("s", p.start).put("e", p.end))
+        skipPrefs.edit().putString(key, arr.toString()).apply()
+    }
+
+    private fun forgetSkips(key: String) = skipPrefs.edit().remove(key).apply()
+
+    /** Looks a new download's parts up now, while there's internet, and keeps them. */
+    fun keepSkipsFor(kind: WatchKind, streamId: String, seriesName: String?, season: Int, episode: Int) {
+        val key = WatchEntry.keyOf(kind, streamId)
+        if (keptSkips(key) != null) return
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main).launch {
+            val found = runCatching {
+                if (kind == WatchKind.MOVIE) {
+                    val tmdb = Session.api?.vodInfo(streamId)?.tmdbId
+                    if (tmdb != null) SkipTimes.lookUp(tmdb) else emptyList()
+                } else if (seriesName != null && season > 0) {
+                    SkipTimes.lookUpEpisode(seriesName, season, episode)
+                } else emptyList()
+            }.getOrDefault(emptyList())
+            keepSkips(key, found)
+        }
     }
 
     fun usedBytes(): Long = dir()?.listFiles()?.sumOf { it.length() } ?: 0L

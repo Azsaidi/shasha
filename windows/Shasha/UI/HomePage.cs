@@ -53,11 +53,12 @@ public sealed class HomePage : Page
         if (IsVisible) Build();
     }
 
-    int _downloadedCount = -1;
+    string _downloadsShown = "";
     void OnDownloads()
     {
-        var n = Downloads.Items.Count(i => Downloads.IsDownloaded(i.Kind, i.StreamId));
-        if (n != _downloadedCount) { _downloadedCount = n; MarkDirty(); }
+        // Rebuilt when one is added, removed, finishes or fails (not on every progress tick).
+        var now = string.Join(",", Downloads.Items.Select(i => i.Key + ":" + (Downloads.StatusOf(i)?.State.ToString() ?? "")));
+        if (now != _downloadsShown) { _downloadsShown = now; MarkDirty(); }
     }
 
     public override void Shown()
@@ -84,11 +85,26 @@ public sealed class HomePage : Page
         // The rows chosen in Settings, in their order (favourites after Continue watching by default). Each row
         // has its own slot, so the new-items rows, which load later, still land in their place.
         var slots = new Dictionary<HomeRow, StackPanel>();
-        foreach (var row in HomeLayout.Rows.Where(HomeLayout.IsShown))
+        // What's downloaded or downloading: after Continue watching (first with that row hidden), only when there is something.
+        var downloadsSlot = new StackPanel();
+        var rows = HomeLayout.Rows.Where(HomeLayout.IsShown).ToList();
+        if (!rows.Contains(HomeRow.ContinueWatching)) _sections.Children.Add(downloadsSlot);
+        foreach (var row in rows)
         {
             slots[row] = new StackPanel();
             _sections.Children.Add(slots[row]);
+            if (row == HomeRow.ContinueWatching) _sections.Children.Add(downloadsSlot);
         }
+        var downloads = Downloads.Items.OrderByDescending(i => i.AddedAt).ToList();
+        if (downloads.Count > 0)
+            AddShelf(downloadsSlot, L("tab_downloads"), "PosterTemplate", downloads.Select((d, i) => DownloadCard(d, i)).ToList(),
+                (c, _) =>
+                {
+                    var d = (DownloadItem)c.Model!;
+                    if (Downloads.IsDownloaded(d.Kind, d.StreamId)) Playback.Downloaded(d);
+                    else MainWindow.Current?.SwitchTab("downloads");
+                },
+                _ => null);
         var favourites = Session.Favourites.Where(f => !Session.IsHidden(f)).SortedFavourites();
 
         var cont = Session.ContinueWatching().Where(e => !Session.IsHidden(e)).ToList();
@@ -129,8 +145,27 @@ public sealed class HomePage : Page
                 (c, _) => ItemActions.Open((StreamItem)c.Model!), c => ItemActions.HomeMenu((StreamItem)c.Model!));
         }
 
-        if (slots.Values.All(s => s.Children.Count == 0))
+        if (slots.Values.All(s => s.Children.Count == 0) && downloadsSlot.Children.Count == 0)
             _sections.Children.Add(Kit.Message(Kit.Logo(64), L("app_name"), L("home_empty")));
+    }
+
+    /// <summary>A download as a poster: the episode, or how it's getting on.</summary>
+    static CardVM DownloadCard(DownloadItem d, int index)
+    {
+        var status = Downloads.StatusOf(d);
+        var done = Downloads.IsDownloaded(d.Kind, d.StreamId);
+        var episode = d.Kind == WatchKind.Episode && d.Season > 0 ? $"S{d.Season} E{d.Episode}" : null;
+        var line = done ? episode : string.Join(" · ", new[] { episode, Downloads.StatusText(status) }.Where(x => !string.IsNullOrEmpty(x)));
+        return new CardVM
+        {
+            Title = d.Kind == WatchKind.Episode ? d.SeriesName ?? d.Title : d.Title,
+            Subtitle = line,
+            Image = d.Image,
+            Progress = done ? 0 : Math.Max(status?.Fraction ?? 0, 0.01),
+            Downloaded = done,
+            Model = d,
+            Index = index,
+        };
     }
 
     static void AddShelf(StackPanel slot, string title, string template, List<CardVM> cards, Action<CardVM, string?> click, Func<CardVM, ContextMenu?> menu)
@@ -201,7 +236,12 @@ public sealed class SearchPage : Page
             found += matches.Count;
         }
         _results.Children.Clear();
-        if (found == 0)
+        // An actor's or director's name: their films and series, looked up online (Wikidata) while the
+        // title matches show.
+        var personSlot = new StackPanel();
+        _results.Children.Add(personSlot);
+        if (PeopleSearch.LooksUp(q)) _ = ShowPerson(q, personSlot, cts, found == 0);
+        else if (found == 0)
         {
             _results.Children.Add(Kit.Message("\uE721", L("nothing_found", q)));
             return;
@@ -217,6 +257,37 @@ public sealed class SearchPage : Page
                 c => ItemActions.Menu((StreamItem)c.Model!, type == ContentType.Live ? shown : null));
             _results.Children.Add(shelf);
         }
+    }
+
+    async Task ShowPerson(string q, StackPanel slot, CancellationTokenSource cts, bool nothingElse)
+    {
+        var looking = Kit.Text(L("looking_for_people", q), "Caption");
+        looking.Margin = new Thickness(0, 16, 0, 0);
+        slot.Children.Add(looking);
+        PersonWorks? person = null;
+        try
+        {
+            var hide = Session.HideAdult;
+            var movies = Session.FilterAdult(await Session.Load(ContentType.Movie), hide).Items.ToList();
+            var series = Session.FilterAdult(await Session.Load(ContentType.Series), hide).Items.ToList();
+            if (cts.IsCancellationRequested) return;
+            person = await PeopleSearch.Find(q, movies, series);
+        }
+        catch { }
+        if (cts.IsCancellationRequested) return;
+        slot.Children.Clear();
+        if (person == null)
+        {
+            if (nothingElse) slot.Children.Add(Kit.Message("\uE721", L("nothing_found", q)));
+            return;
+        }
+        var header = Kit.Text(L("with_person", person.Name), "H2");
+        header.Margin = new Thickness(0, 22, 0, 12);
+        slot.Children.Add(header);
+        var shown = person.Items.Take(60).ToList();
+        var shelf = Kit.Shelf("PosterTemplate", shown.Select((s, i) => ItemActions.Card(s, i)).ToList());
+        ItemActions.Wire(shelf, (c, _) => ItemActions.Open((StreamItem)c.Model!, null), c => ItemActions.Menu((StreamItem)c.Model!, null));
+        slot.Children.Add(shelf);
     }
 
     /// <summary>Forgiving search (typos, word order, punctuation); the best matches come first.</summary>

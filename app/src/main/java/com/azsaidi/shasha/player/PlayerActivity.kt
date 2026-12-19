@@ -129,6 +129,12 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var upNextPlay: TextView
     /** "Skip intro" / "Skip recap". */
     private lateinit var skipButton: TextView
+    // Live TV: back 30 s, recording, and the way back to live from the kept stream.
+    private lateinit var replayView: ImageButton
+    private lateinit var recordView: ImageButton
+    private lateinit var liveView: TextView
+    /** The channel playing from the kept stream (paused or replaying), or -1 when watching live. */
+    private var bufferedIndex = -1
     /** "Skip recap" beside "Skip recap and intro", when the intro follows the recap. */
     private lateinit var skipRecapOnly: TextView
     private lateinit var skipRow: LinearLayout
@@ -236,6 +242,14 @@ class PlayerActivity : ComponentActivity() {
             val previous = trackedIndex
             val index = p.currentMediaItemIndex
             playingLive = items.getOrNull(index)?.isLive == true
+            // Zapped away from a channel playing from the kept stream: it's live again next time.
+            if (bufferedIndex >= 0 && bufferedIndex != index) {
+                val was = bufferedIndex
+                bufferedIndex = -1
+                LiveBuffer.stopReading()
+                liveView.visibility = View.GONE
+                items.getOrNull(was)?.let { p.replaceMediaItem(was, mediaItem(it, it.url)) }
+            }
             if (index != liveRetryIndex) stopLiveRetry()
             if (previous >= 0 && previous != index) {
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) markFinished(previous)
@@ -268,6 +282,11 @@ class PlayerActivity : ComponentActivity() {
                 liveRetries = 0
                 showReconnecting(true)
             }
+            // Caught up with what was kept (or the channel stopped coming): live again.
+            if (playbackState == Player.STATE_ENDED && bufferedIndex >= 0 && player?.currentMediaItemIndex == bufferedIndex) {
+                backToLive()
+                return
+            }
             // A live channel never ends: the provider dropped it.
             if (playbackState == Player.STATE_ENDED && player?.let { items.getOrNull(it.currentMediaItemIndex)?.isLive } == true) {
                 if (!scheduleLiveRetry()) showReconnecting(true, failed = getString(R.string.err_stream_network))
@@ -283,6 +302,12 @@ class PlayerActivity : ComponentActivity() {
             if (playWhenReady) {
                 playOn()
             } else {
+                // Live TV paused: the channel goes on into the kept stream, and plays on from here.
+                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST && bufferedIndex < 0 &&
+                    lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+                ) {
+                    player?.let { if (items.getOrNull(it.currentMediaItemIndex)?.isLive == true) enterBuffered(currentOffset(), play = false) }
+                }
                 // Paused: the other devices should go on from here at once.
                 pausedAt = android.os.SystemClock.elapsedRealtime()
                 track()
@@ -591,10 +616,14 @@ class PlayerActivity : ComponentActivity() {
         }
         sleepView = roundButton(R.drawable.ic_player_sleep, getString(R.string.sleep)) { cycleSleepTimer() }
         clarityView = roundButton(R.drawable.ic_player_sound, getString(R.string.clarity_0)) { showSoundPanel() }
+        replayView = roundButton(R.drawable.ic_player_replay, getString(R.string.instant_replay)) { replay(30) }
+        recordView = roundButton(R.drawable.ic_player_record, getString(R.string.record)) { toggleRecording() }
 
         headRow.addView(back, LinearLayout.LayoutParams(dp(44), dp(44)))
         headRow.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         topBar.addView(headRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        buttonRow.addView(replayView, roundParams())
+        buttonRow.addView(recordView, roundParams())
         buttonRow.addView(clarityView, roundParams())
         buttonRow.addView(sleepView, roundParams())
         buttonRow.addView(resizeView, roundParams())
@@ -780,6 +809,17 @@ class PlayerActivity : ComponentActivity() {
             addView(skipRecapOnly, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(10) })
             addView(skipButton)
         }
+        liveView = pill(getString(R.string.back_to_live)) { backToLive() }.apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setPadding(dp(20), dp(10), dp(20), dp(10))
+            visibility = View.GONE
+        }
+        root.addView(
+            liveView,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply {
+                setMargins(dp(32), dp(24), dp(24), dp(110))
+            },
+        )
         root.addView(
             skipRow,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply {
@@ -1396,6 +1436,9 @@ class PlayerActivity : ComponentActivity() {
         skipPartsFor = index
         hideSkip()
         if (item.isLive) return
+        // Kept with a download: works without internet, and straight away.
+        Downloads.keptSkips(item.key)?.let { skipParts = it }
+        val downloaded = Downloads.find(item.kind, item.streamId) != null
         val listen = item.kind == WatchKind.EPISODE && item.seriesId != null
         listeningTo = if (listen) item.key else null
         themeMatch.start(if (listen) skipKey(item) else null, if (listen) item.key else null)
@@ -1405,6 +1448,7 @@ class PlayerActivity : ComponentActivity() {
             if (numbers != null) lifecycleScope.launch {
                 val found = SkipTimes.lookUpEpisode(name, numbers.first, numbers.second)
                 if (found.isNotEmpty() && skipPartsFor == index) addParts(found)
+                if (downloaded) Downloads.keepSkips(item.key, found)
             }
         }
         if (item.kind == WatchKind.MOVIE) {
@@ -1413,6 +1457,7 @@ class PlayerActivity : ComponentActivity() {
                 val tmdb = runCatching { api.vodInfo(item.streamId).tmdbId }.getOrNull() ?: return@launch
                 val found = SkipTimes.lookUp(tmdb)
                 if (found.isNotEmpty() && skipPartsFor == index) addParts(found)
+                if (downloaded) Downloads.keepSkips(item.key, found)
             }
         }
     }
@@ -1720,7 +1765,9 @@ class PlayerActivity : ComponentActivity() {
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(20_000)
             .setReadTimeoutMs(30_000)
-        val mediaSourceFactory = DefaultMediaSourceFactory(DefaultDataSource.Factory(this, httpFactory))
+        LiveBuffer.init(this)
+        // Live channels are also kept on the device as they play (pause, instant replay, recording).
+        val mediaSourceFactory = DefaultMediaSourceFactory(DefaultDataSource.Factory(this, LiveBuffer.wrap(httpFactory)))
             .setLoadErrorHandlingPolicy(liveErrorPolicy)
 
         val clarityProcessor = ClarityProcessor()
@@ -1789,6 +1836,10 @@ class PlayerActivity : ComponentActivity() {
 
     private fun releasePlayer() {
         val p = player ?: return
+        saveRecording()
+        bufferedIndex = -1
+        LiveBuffer.reset(null)
+        if (::liveView.isInitialized) liveView.visibility = View.GONE
         stopLiveRetry()
         pendingZap?.let { handler.removeCallbacks(it) }
         pendingZap = null
@@ -1813,6 +1864,12 @@ class PlayerActivity : ComponentActivity() {
         val item = items.getOrNull(index) ?: return
         loadSkipParts(index, item)
         titleView.text = localizedEpisodeCodes(item.title, this)
+        replayView.visibility = if (item.isLive) View.VISIBLE else View.GONE
+        recordView.visibility = if (item.isLive) View.VISIBLE else View.GONE
+        if (item.isLive) keepLive(index, item) else if (LiveBuffer.channel != null) {
+            saveRecording()
+            LiveBuffer.reset(null)
+        }
         if (item.isLive) {
             record(item, 0, 0)
             loadEpg(item)
@@ -1895,6 +1952,8 @@ class PlayerActivity : ComponentActivity() {
         upNext: Boolean = false,
         at: Long = System.currentTimeMillis(),
     ) {
+        // Recordings are files on this device only: not in the history other devices get.
+        if (item.streamId.startsWith("rec-")) return
         val episode = item.kind == WatchKind.EPISODE
         Session.record(
             item.accountId,
@@ -1953,6 +2012,123 @@ class PlayerActivity : ComponentActivity() {
         infoView.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
     }
 
+    // ------------------------------------------------------------------ live: pause, replay, record
+
+    /** A live channel started: kept on the device as it plays (a new file for a new channel). */
+    private fun keepLive(index: Int, item: PlayItem) {
+        if (bufferedIndex == index) return // the kept stream just replaced it
+        if (LiveBuffer.channel != item.key) {
+            saveRecording()
+            LiveBuffer.reset(item.key)
+            setRoundLabel(recordView, getString(R.string.record), active = false)
+        }
+        LiveBuffer.copyLive(true)
+    }
+
+    /** Where in the kept stream the picture on screen is (the player reads some seconds ahead). */
+    private fun currentOffset(): Long {
+        val p = player ?: return LiveBuffer.written
+        val rate = LiveBuffer.byteRate()
+        val ahead = (p.bufferedPosition - p.currentPosition).coerceAtLeast(0)
+        val base = if (bufferedIndex >= 0) LiveBuffer.readAt.takeIf { it > 0 } ?: LiveBuffer.written else LiveBuffer.written
+        return (base - (ahead * rate / 1000).toLong()).coerceAtLeast(0)
+    }
+
+    /** Plays the kept stream from [offset] while the channel goes on into it. */
+    private fun enterBuffered(offset: Long, play: Boolean) {
+        val p = player ?: return
+        val index = p.currentMediaItemIndex
+        val item = items.getOrNull(index) ?: return
+        if (!item.isLive || LiveBuffer.channel != item.key || LiveBuffer.byteRate() <= 0) return
+        LiveBuffer.copyLive(false)
+        bufferedIndex = index
+        stopLiveRetry()
+        // Receiving on its own from now (retrying until the player's connection has closed).
+        LiveBuffer.startReading(item.url)
+        p.replaceMediaItem(index, mediaItem(item, LiveBuffer.uriAt(offset).toString()))
+        p.prepare()
+        p.playWhenReady = play
+        liveView.visibility = View.VISIBLE
+    }
+
+    /** Back [seconds] in the channel, then on from there; "Back to live" catches up. */
+    private fun replay(seconds: Int) {
+        val p = player ?: return
+        val item = items.getOrNull(p.currentMediaItemIndex) ?: return
+        val rate = LiveBuffer.byteRate()
+        if (!item.isLive || LiveBuffer.channel != item.key || rate <= 0) {
+            hint(getString(R.string.replay_not_yet))
+            return
+        }
+        val target = (currentOffset() - (seconds * rate).toLong()).coerceAtLeast(0)
+        if (bufferedIndex >= 0) {
+            p.replaceMediaItem(bufferedIndex, mediaItem(item, LiveBuffer.uriAt(target).toString()))
+            p.prepare()
+            p.play()
+        } else {
+            enterBuffered(target, play = true)
+        }
+    }
+
+    private fun backToLive() {
+        val p = player ?: return
+        val index = bufferedIndex
+        if (index < 0) return
+        bufferedIndex = -1
+        LiveBuffer.stopReading()
+        liveView.visibility = View.GONE
+        val item = items.getOrNull(index) ?: return
+        LiveBuffer.copyLive(true)
+        p.replaceMediaItem(index, mediaItem(item, item.url))
+        p.prepare()
+        p.play()
+    }
+
+    private fun toggleRecording() {
+        if (LiveBuffer.recording) {
+            saveRecording()
+            return
+        }
+        val p = player ?: return
+        val item = items.getOrNull(p.currentMediaItemIndex) ?: return
+        if (!item.isLive || LiveBuffer.channel != item.key) return
+        LiveBuffer.startRecording()
+        recordingTitle = item.title
+        recordingImage = item.image
+        recordingAccount = item.accountId
+        setRoundLabel(recordView, getString(R.string.stop_recording), active = true)
+        hint(getString(R.string.recording_started))
+    }
+
+    private var recordingTitle = ""
+    private var recordingImage: String? = null
+    private var recordingAccount = ""
+
+    /** The recording so far goes to Downloads (copied in the background). */
+    private fun saveRecording() {
+        if (!LiveBuffer.recording) return
+        val part = LiveBuffer.takeRecording()
+        if (::recordView.isInitialized) setRoundLabel(recordView, getString(R.string.record), active = false)
+        if (part == null) {
+            hint(getString(R.string.recording_failed))
+            return
+        }
+        val stamp = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date())
+        val title = "$recordingTitle — $stamp"
+        val image = recordingImage
+        val account = recordingAccount
+        val app = applicationContext
+        LiveBuffer.saving.launch {
+            val file = Downloads.recordingFile()
+            val ok = file != null && part.copyTo(file)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                if (ok && file != null) Downloads.addRecording(file, title, image, account)
+                else file?.delete()
+                Toast.makeText(app, if (ok) app.getString(R.string.recording_saved) else app.getString(R.string.recording_failed), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ errors
 
     private fun handleError(error: PlaybackException) {
@@ -1963,6 +2139,11 @@ class PlayerActivity : ComponentActivity() {
             return
         }
 
+        // Playing the kept stream failed: back to the channel itself.
+        if (bufferedIndex >= 0 && p.currentMediaItemIndex == bufferedIndex) {
+            backToLive()
+            return
+        }
         // Live channel failed or dropped: keep trying for a while (TS and HLS in turn).
         val item = items.getOrNull(p.currentMediaItemIndex)
         if (item != null && item.isLive && scheduleLiveRetry()) return

@@ -231,6 +231,29 @@ public static class Downloads
         return true;
     }
 
+    /// <summary>A file for a live recording, named after the channel and time.</summary>
+    public static string RecordingPath(string channel)
+    {
+        var folder = Store.DownloadsFolder;
+        Directory.CreateDirectory(folder);
+        return Path.Combine(folder, $"{SafeName(channel)} {DateTime.Now:yyyy-MM-dd HH.mm}.ts");
+    }
+
+    /// <summary>A finished live recording, added as a downloaded film ("Channel — date").</summary>
+    public static void AddRecording(string path, string title, string? image, string accountId)
+    {
+        var size = Size(path);
+        var item = new DownloadItem
+        {
+            Kind = WatchKind.Movie, StreamId = $"rec-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}", AccountId = accountId,
+            Title = title, Image = image, Ext = "ts", FilePath = path, Done = true, Total = size,
+        };
+        Items.Add(item);
+        Status[item.Key] = new DownloadStatus(DownloadState.Done, size, size);
+        Save();
+        Notify();
+    }
+
     public static void Retry(DownloadItem item)
     {
         item.FailedReason = 0;
