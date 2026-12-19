@@ -232,6 +232,19 @@ object Downloads {
         if (streamingNow) setStreaming(true)
     }
 
+    /**
+     * The live channel dropped. On one-connection plans a download that got another go meanwhile is
+     * the likely cause (some providers let the newest connection in and cut the oldest): it waits
+     * until you stop watching, so the channel isn't cut again every few seconds.
+     */
+    fun liveDropped() {
+        if (!(streamingNow && onePerAccount() && tryWhileStreaming)) return
+        android.util.Log.i("ShashaTV", "downloads: the channel dropped while downloading → download waits")
+        refusedWhileStreaming = true
+        tryWhileStreaming = false
+        DownloadService.pauseCurrent()
+    }
+
     /** The provider refused the download while something plays: wait until it stops. */
     internal fun refusedWhileWatching(): Boolean {
         if (!(streamingNow && onePerAccount())) return false

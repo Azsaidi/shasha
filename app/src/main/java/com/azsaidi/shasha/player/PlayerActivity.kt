@@ -2254,13 +2254,20 @@ class PlayerActivity : ComponentActivity() {
             liveRetryIndex = index
             liveRetries = 0
         }
-        if (liveRetries >= LIVE_RETRY_DELAYS.size) {
+        if (liveRetries > LIVE_RETRY_DELAYS.size) {
             showReconnecting(false)
             return false
         }
-        val delay = LIVE_RETRY_DELAYS[liveRetries]
+        Downloads.liveDropped()
+        // A single drop (the provider closing the connection) reconnects at once, quietly: the ring
+        // and "Reconnecting…" only if it isn't back within a few seconds.
+        val first = liveRetries == 0
+        val delay = if (first) 300L else LIVE_RETRY_DELAYS[liveRetries - 1]
         liveRetries++
-        showReconnecting(true)
+        if (first) {
+            handler.removeCallbacks(showReconnectingLater)
+            handler.postDelayed(showReconnectingLater, 3_000)
+        } else showReconnecting(true)
         handler.removeCallbacks(liveRetryRunnable)
         handler.postDelayed(liveRetryRunnable, delay)
         return true
@@ -2304,7 +2311,10 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /** The ring and "Reconnecting…" under the play button; with [failed], that reason instead. */
+    private val showReconnectingLater = Runnable { if (liveRetryIndex >= 0 && player?.isPlaying != true) showReconnecting(true) }
+
     private fun showReconnecting(on: Boolean, failed: String? = null) {
+        handler.removeCallbacks(showReconnectingLater)
         if (on) {
             reconnectSpinner.visibility = if (failed == null) View.VISIBLE else View.GONE
             reconnectText.text = failed ?: getString(R.string.reconnecting)
