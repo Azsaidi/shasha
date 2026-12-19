@@ -43,18 +43,125 @@ public static class LiveBuffer
     static long _recordFrom = -1;
     public static bool Recording => _recordFrom >= 0;
 
-    /// <summary>Bytes per second of the channel, once a few seconds are in.</summary>
-    public static double ByteRate
+    /// <summary>Bytes per second of picture, once a few seconds are in.</summary>
+    public static double ByteRate { get { lock (Lock) return RateLocked; } }
+
+    static double RateLocked
     {
         get
         {
-            lock (Lock)
-            {
-                var ms = _receivedMs + (_receivingSince > 0 ? Environment.TickCount64 - _receivingSince : 0);
-                return ms < 3000 || Written <= 0 ? 0 : Written * 1000.0 / ms;
-            }
+            if (_marks.Count > 0 && _marks[^1].Time - _marks[0].Time >= 3)
+                return (_marks[^1].Offset - _marks[0].Offset) / (_marks[^1].Time - _marks[0].Time);
+            var ms = _receivedMs + (_receivingSince > 0 ? Environment.TickCount64 - _receivingSince : 0);
+            return ms < 3000 || Written <= 0 ? 0 : Written * 1000.0 / ms;
         }
     }
+
+    // MARK: The channel's own clock
+
+    /// <summary>
+    /// (byte, second) about every half second of picture, from the clock the channel carries in it (its
+    /// PCR): where in the file each moment is, whatever speed it was downloaded at (providers send the
+    /// first seconds in a burst, so bytes per second of downloading can't tell).
+    /// </summary>
+    static readonly List<(long Offset, double Time)> _marks = new();
+    static readonly byte[] _carry = new byte[188 * 2];
+    static int _carried;
+    static long _carryAt;
+    static int _clockPid = -1;
+    static double _lastPcr = -1;
+    static double _clock;
+
+    static void ResetClockLocked()
+    {
+        _marks.Clear();
+        _carried = 0;
+        _carryAt = Written;
+        _clockPid = -1;
+        _lastPcr = -1;
+        _clock = 0;
+    }
+
+    /// <summary>Reads the clock in the packets (188 bytes each, starting 0x47) that just arrived at [offset].</summary>
+    static void ReadClock(byte[] data, int count, long offset)
+    {
+        var all = new byte[_carried + count];
+        Buffer.BlockCopy(_carry, 0, all, 0, _carried);
+        Buffer.BlockCopy(data, 0, all, _carried, count);
+        var at = _carried > 0 ? _carryAt : offset;
+        var p = 0;
+        while (p + 188 <= all.Length)
+        {
+            if (all[p] != 0x47) { p++; continue; }
+            var pid = (all[p + 1] & 0x1F) << 8 | all[p + 2];
+            // An adaptation field with a PCR in it (on the one stream that carries the clock).
+            if ((all[p + 3] & 0x20) != 0 && all[p + 4] >= 7 && (all[p + 5] & 0x10) != 0 && (_clockPid < 0 || pid == _clockPid))
+            {
+                var b = (ulong)all[p + 6] << 25 | (ulong)all[p + 7] << 17 | (ulong)all[p + 8] << 9 | (ulong)all[p + 9] << 1 | (ulong)all[p + 10] >> 7;
+                _clockPid = pid;
+                Tick(b / 90000.0, at + p);
+            }
+            p += 188;
+        }
+        _carried = Math.Min(all.Length - p, _carry.Length);
+        Buffer.BlockCopy(all, all.Length - _carried, _carry, 0, _carried);
+        _carryAt = at + all.Length - _carried;
+    }
+
+    static void Tick(double pcr, long offset)
+    {
+        if (_lastPcr >= 0)
+        {
+            var d = pcr - _lastPcr;
+            if (d < -47_000) d += 95_443.717; // the clock went round
+            // A jump (a new connection, a new programme): carried on from where it was.
+            if (d < 0 || d > 5) d = 0;
+            _clock += d;
+        }
+        _lastPcr = pcr;
+        if (_marks.Count == 0 || _clock - _marks[^1].Time >= 0.5) _marks.Add((offset, _clock));
+    }
+
+    static double TimeLocked(long offset)
+    {
+        var rate = RateLocked;
+        if (_marks.Count < 2 || rate <= 0) return rate > 0 ? offset / rate : 0;
+        var first = _marks[0];
+        var last = _marks[^1];
+        if (offset <= first.Offset) return first.Time - (first.Offset - offset) / rate;
+        if (offset >= last.Offset) return last.Time + (offset - last.Offset) / rate;
+        int lo = 0, hi = _marks.Count - 1;
+        while (hi - lo > 1)
+        {
+            var mid = (lo + hi) / 2;
+            if (_marks[mid].Offset <= offset) lo = mid; else hi = mid;
+        }
+        var a = _marks[lo];
+        var c = _marks[hi];
+        return a.Time + (c.Time - a.Time) * (offset - a.Offset) / Math.Max(1, c.Offset - a.Offset);
+    }
+
+    static long OffsetLocked(double time)
+    {
+        var rate = RateLocked;
+        if (_marks.Count < 2 || rate <= 0) return Math.Clamp((long)(time * rate), 0, Written) / 188 * 188;
+        if (time <= _marks[0].Time) return _marks[0].Offset;
+        int lo = 0, hi = _marks.Count - 1;
+        if (time >= _marks[hi].Time) return _marks[hi].Offset;
+        while (hi - lo > 1)
+        {
+            var mid = (lo + hi) / 2;
+            if (_marks[mid].Time <= time) lo = mid; else hi = mid;
+        }
+        return _marks[lo].Offset;
+    }
+
+    /// <summary>The second of the channel at byte [offset] (by its own clock).</summary>
+    public static double TimeAt(long offset) { lock (Lock) return TimeLocked(offset); }
+    /// <summary>The second of the newest part of the channel.</summary>
+    public static double NewestTime { get { lock (Lock) return TimeLocked(Written); } }
+    /// <summary>The byte where second [time] of the channel starts (the start of a packet).</summary>
+    public static long OffsetAt(double time) { lock (Lock) return OffsetLocked(time); }
 
 
     /// <summary>
@@ -92,10 +199,10 @@ public static class LiveBuffer
 
     /// <summary>Plays from a byte of the file.</summary>
     public static string UrlAt(long offset) =>
-        $"http://127.0.0.1:{_port}/{_generation}/{Math.Clamp(offset, 0, Written) / 188 * 188}.ts";
+        $"http://127.0.0.1:{_port}/{_generation}/{Math.Clamp(offset, 0, Written)}.ts";
 
     /// <summary>Near the end: live (a couple of seconds back, so the picture starts at once).</summary>
-    public static string LiveUrl() => UrlAt(Written - (long)(ByteRate * 3));
+    public static string LiveUrl() { lock (Lock) return UrlAt(OffsetLocked(TimeLocked(Written) - 3)); }
 
     /// <summary>The byte of the file an address from <see cref="UrlAt"/> plays from.</summary>
     public static long OffsetIn(string url) =>
@@ -119,6 +226,7 @@ public static class LiveBuffer
             _receivingSince = 0;
             _recordFrom = -1;
             Channel = null;
+            ResetClockLocked();
         }
     }
 
@@ -189,7 +297,7 @@ public static class LiveBuffer
         lock (Lock)
         {
             if (generation != _generation || _out == null) return;
-            if (Written + count > MaxBytes && _recordFrom < 0 && Written - ServingAt < (long)(ByteRate * 60))
+            if (Written + count > MaxBytes && _recordFrom < 0 && Written - ServingAt < (long)(RateLocked * 60))
             {
                 // Full: start over (not while recording or playing well behind). VLC's connection ends
                 // and the player picks the channel up again.
@@ -200,6 +308,7 @@ public static class LiveBuffer
                 ServingAt = 0;
                 _receivedMs = 0;
                 _receivingSince = Environment.TickCount64;
+                ResetClockLocked();
                 var url = _url;
                 // This reader belongs to the old generation now: hand over to a new one.
                 if (url != null) { _reader = null; StartReaderLocked(url); }
@@ -209,6 +318,7 @@ public static class LiveBuffer
             {
                 _out.Write(buffer, 0, count);
                 _out.Flush();
+                ReadClock(buffer, count, Written);
                 Written += count;
             }
             catch { /* disk full: keep playing without it */ }
@@ -227,6 +337,9 @@ public static class LiveBuffer
             _generation++; // the old reader stops
             GaveUp = false;
             _url = url;
+            // What came of a packet before the drop is left behind.
+            _carried = 0;
+            _carryAt = Written;
             StartReaderLocked(url);
             return true;
         }
@@ -243,7 +356,7 @@ public static class LiveBuffer
     /// <summary>From [offset]: the picture on screen, not the newest data (some seconds ahead of it).</summary>
     public static void StartRecording(long offset)
     {
-        lock (Lock) _recordFrom = Math.Clamp(offset, 0, Written) / 188 * 188;
+        lock (Lock) _recordFrom = Math.Clamp(offset, 0, Written);
     }
 
     /// <summary>Copies the recorded part to [dest] (in the background); false when nothing was recorded.</summary>
@@ -255,7 +368,7 @@ public static class LiveBuffer
         {
             from = _recordFrom;
             _recordFrom = -1;
-            until = Math.Clamp(end, 0, Written) / 188 * 188;
+            until = Math.Clamp(end, 0, Written);
             // Less than expected came in meanwhile (the channel dropped): everything from the start.
             if (until - from < 188 * 1000) until = Written / 188 * 188;
             path = _path;

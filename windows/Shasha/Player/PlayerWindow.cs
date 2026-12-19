@@ -77,7 +77,8 @@ public sealed class PlayerWindow : Window
     long _liveFrom;
     double _livePlayed;
     DateTime _lastLiveTick;
-    long _recordGap;
+    /// <summary>The second of the channel the recording starts at: it ends as many seconds later as it ran.</summary>
+    double _recordStart;
     DateTime _recordingSince;
     string _recordingTitle = "";
     string? _recordingImage;
@@ -1376,10 +1377,13 @@ public sealed class PlayerWindow : Window
         _lastLiveTick = DateTime.UtcNow;
     }
 
-    /// <summary>The byte of the kept channel the picture on screen comes from.</summary>
-    long ScreenOffset => _liveFrom + (long)(_livePlayed * LiveBuffer.ByteRate);
+    /// <summary>The second of the channel on screen (by its own clock): where VLC started, plus the seconds played since.</summary>
+    double ScreenTime => LiveBuffer.TimeAt(_liveFrom) + _livePlayed;
 
-    double LiveSecondsBehind => LiveBuffer.ByteRate > 0 ? Math.Max(0, LiveBuffer.Written - ScreenOffset) / LiveBuffer.ByteRate : 0;
+    /// <summary>The byte of the kept channel the picture on screen comes from.</summary>
+    long ScreenOffset => LiveBuffer.OffsetAt(ScreenTime);
+
+    double LiveSecondsBehind => Math.Max(0, LiveBuffer.NewestTime - ScreenTime);
 
     /// <summary>Plays the kept channel from a place in it (same steps as loading a stream).</summary>
     void PlayBuffered(string url)
@@ -1418,7 +1422,7 @@ public sealed class PlayerWindow : Window
             BackToLive();
             return;
         }
-        PlayBuffered(LiveBuffer.UrlAt(ScreenOffset + (long)(seconds * LiveBuffer.ByteRate)));
+        PlayBuffered(LiveBuffer.UrlAt(LiveBuffer.OffsetAt(ScreenTime + seconds)));
     }
 
     void BackToLive()
@@ -1445,11 +1449,10 @@ public sealed class PlayerWindow : Window
         }
         if (Current is not { IsLive: true } item || LiveBuffer.Channel != item.Key) return;
         // From the picture on screen (a second back, so it starts with a whole picture), and as long
-        // as it runs: it ends as far back from the newest data as it started.
-        var from = Math.Max(0, ScreenOffset - (long)LiveBuffer.ByteRate);
-        _recordGap = Math.Max(0, LiveBuffer.Written - from);
+        // as it runs.
+        _recordStart = ScreenTime - 1;
         _recordingSince = DateTime.UtcNow;
-        LiveBuffer.StartRecording(from);
+        LiveBuffer.StartRecording(LiveBuffer.OffsetAt(_recordStart));
         _recordingTitle = item.Title;
         _recordingImage = item.Image;
         _recordingAccount = item.AccountId;
@@ -1469,7 +1472,7 @@ public sealed class PlayerWindow : Window
     void SaveRecording()
     {
         if (!LiveBuffer.Recording) return;
-        var copy = LiveBuffer.TakeRecording(LiveBuffer.Written - _recordGap);
+        var copy = LiveBuffer.TakeRecording(LiveBuffer.OffsetAt(_recordStart + (DateTime.UtcNow - _recordingSince).TotalSeconds + 1));
         UpdateRecordButton();
         if (copy == null)
         {
