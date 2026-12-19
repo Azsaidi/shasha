@@ -417,6 +417,10 @@ object LiveBuffer {
         private val incoming = ByteArray(1 shl 16)
         private var tries = 0
         private var sinceTry = 0L
+        private var statAt = 0L
+        private var statIn = 0L
+        private var statOut = 0L
+        private var statReads = 0
 
         override fun addTransferListener(transferListener: TransferListener) = upstream.addTransferListener(transferListener)
 
@@ -436,6 +440,8 @@ object LiveBuffer {
             id = -1
             val length = upstream.open(dataSpec)
             if (dataSpec.position == 0L && dataSpec.uri.toString() in liveUrls) {
+                val icy = upstream.responseHeaders.entries.filter { it.key?.startsWith("icy", true) == true }
+                android.util.Log.i("ShashaTV", "live: channel opened (length $length, icy headers ${icy.map { "${it.key}=${it.value}" }})")
                 spec = dataSpec
                 join = TsJoin { b, p, _ -> queue(b, p) }
                 qStart = 0
@@ -492,8 +498,18 @@ object LiveBuffer {
 
         private fun readLive(j: TsJoin, buffer: ByteArray, offset: Int, length: Int): Int {
             while (true) {
+                val now = SystemClock.elapsedRealtime()
+                if (now - statAt >= 5_000) {
+                    if (statAt > 0) android.util.Log.i("ShashaTV", "live: in ${statIn / 1024} KB, to the player ${statOut / 1024} KB in $statReads reads (${j.state})")
+                    statAt = now
+                    statIn = 0
+                    statOut = 0
+                    statReads = 0
+                }
                 if (qEnd > qStart) {
                     val n = minOf(length, qEnd - qStart)
+                    statOut += n
+                    statReads++
                     System.arraycopy(q, qStart, buffer, offset, n)
                     qStart += n
                     if (qStart == qEnd) { qStart = 0; qEnd = 0 }
@@ -508,6 +524,7 @@ object LiveBuffer {
                     -2
                 }
                 if (n > 0) {
+                    statIn += n
                     // Steady again: the next drop gets the full set of tries.
                     sinceTry += n
                     if (sinceTry > 4 shl 20) tries = 0
@@ -552,7 +569,9 @@ object LiveBuffer {
 
         override fun getUri(): Uri? = if (fileIn != null) uri else upstream.uri
 
-        override fun getResponseHeaders(): Map<String, List<String>> = if (fileIn != null) emptyMap() else upstream.responseHeaders
+        // No response headers, as before 1.1.2.188: with them the player took a provider's "icy"
+        // (internet radio) header at its word and cut bytes out of the picture (stutter, then a stop).
+        override fun getResponseHeaders(): Map<String, List<String>> = emptyMap()
 
         override fun close() {
             val f = fileIn

@@ -40,6 +40,9 @@ internal class TsJoin(private val out: (ByteArray, Int, Long) -> Unit) {
 
     val started get() = lastPcr >= 0
 
+    /** For the log: waiting for a new connection's clock, or leaving out what was already passed on. */
+    val state get() = if (held != null) "waiting for its clock" else if (dropping) "leaving out repeats" else "passing on"
+
     fun reset() {
         carried = 0
         held = null
