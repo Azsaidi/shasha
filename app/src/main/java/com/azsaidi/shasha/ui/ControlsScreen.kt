@@ -3,7 +3,6 @@ package com.azsaidi.shasha.ui
 import android.content.Context
 import android.os.Build
 import android.view.InputDevice
-import android.view.KeyEvent
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -60,9 +59,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -72,22 +68,6 @@ import kotlinx.coroutines.delay
 
 /** The buttons drawn on the remote. */
 enum class RemoteKey { UP, DOWN, LEFT, RIGHT, OK, BACK, HOME, PLAY, VOL_UP, VOL_DOWN, CH_UP, CH_DOWN }
-
-private fun remoteKeyOf(code: Int): RemoteKey? = when (code) {
-    KeyEvent.KEYCODE_DPAD_UP -> RemoteKey.UP
-    KeyEvent.KEYCODE_DPAD_DOWN -> RemoteKey.DOWN
-    KeyEvent.KEYCODE_DPAD_LEFT -> RemoteKey.LEFT
-    KeyEvent.KEYCODE_DPAD_RIGHT -> RemoteKey.RIGHT
-    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> RemoteKey.OK
-    KeyEvent.KEYCODE_BACK -> RemoteKey.BACK
-    KeyEvent.KEYCODE_HOME -> RemoteKey.HOME
-    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> RemoteKey.PLAY
-    KeyEvent.KEYCODE_VOLUME_UP -> RemoteKey.VOL_UP
-    KeyEvent.KEYCODE_VOLUME_DOWN -> RemoteKey.VOL_DOWN
-    KeyEvent.KEYCODE_CHANNEL_UP -> RemoteKey.CH_UP
-    KeyEvent.KEYCODE_CHANNEL_DOWN -> RemoteKey.CH_DOWN
-    else -> null
-}
 
 private enum class ControlsMode(@StringRes val label: Int, val icon: ImageVector) {
     WATCHING(R.string.controls_watching, Icons.Filled.Movie),
@@ -113,7 +93,7 @@ private fun tipsFor(mode: ControlsMode): List<Tip> = when (mode) {
         Tip(volume, R.string.key_volume, R.string.tip_volume),
     )
     ControlsMode.LIVE -> listOf(
-        Tip(arrowsUpDown, R.string.key_up_down, R.string.tip_live_zap),
+        Tip(arrowsUpDown, R.string.key_up_down, R.string.tip_watch_up_down),
         Tip(setOf(RemoteKey.CH_UP, RemoteKey.CH_DOWN), R.string.key_channel, R.string.tip_live_zap),
         Tip(setOf(RemoteKey.OK), R.string.key_ok, R.string.tip_live_ok),
         Tip(setOf(RemoteKey.BACK), R.string.key_back, R.string.tip_watch_back),
@@ -127,16 +107,6 @@ private fun tipsFor(mode: ControlsMode): List<Tip> = when (mode) {
         Tip(setOf(RemoteKey.HOME), R.string.key_home, R.string.tip_home),
     )
 }
-
-/** What [key] does in [mode], for the line under the title when it's pressed. */
-@StringRes
-private fun explain(mode: ControlsMode, key: RemoteKey): Int =
-    tipsFor(mode).firstOrNull { key in it.keys }?.text ?: when (key) {
-        RemoteKey.HOME -> R.string.tip_home
-        RemoteKey.PLAY -> R.string.tip_play
-        RemoteKey.VOL_UP, RemoteKey.VOL_DOWN -> R.string.tip_volume
-        else -> R.string.tip_unused
-    }
 
 /** The remote paired with the TV (Bluetooth), by its name; null for the TV's own infrared one. */
 private fun connectedRemote(context: Context): String? = runCatching {
@@ -154,8 +124,8 @@ private fun connectedRemote(context: Context): String? = runCatching {
 
 /**
  * Settings → Controls (TV): a remote drawn on the left, and what its buttons do while watching,
- * on live TV and while browsing. Moving onto a line lights its buttons up; pressing a button on
- * the real remote lights it up and says what it does.
+ * on live TV and while browsing. Moving onto a line says what it does and shows its buttons
+ * being pressed on the drawing.
  */
 @Composable
 fun ControlsScreen(onBack: () -> Unit) {
@@ -163,16 +133,19 @@ fun ControlsScreen(onBack: () -> Unit) {
     val remoteName = remember { connectedRemote(context) }
     var mode by remember { mutableStateOf(ControlsMode.WATCHING) }
     var focusedTip by remember { mutableStateOf<Tip?>(null) }
-    var pressed by remember { mutableStateOf<RemoteKey?>(null) }
-    var presses by remember { mutableStateOf(0) }
-    var explained by remember { mutableStateOf<RemoteKey?>(null) }
+    var pressed by remember { mutableStateOf(emptySet<RemoteKey>()) }
     val firstFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { firstFocus.requestFocus() } }
-    // A pressed button stays lit for a moment.
-    LaunchedEffect(presses) {
-        if (pressed != null) {
+    // On a line: its buttons are pressed on the drawing, again and again while it stays selected.
+    LaunchedEffect(focusedTip) {
+        pressed = emptySet()
+        val tip = focusedTip ?: return@LaunchedEffect
+        delay(250)
+        while (true) {
+            pressed = tip.keys
             delay(450)
-            pressed = null
+            pressed = emptySet()
+            delay(1_100)
         }
     }
     val tips = tipsFor(mode)
@@ -182,16 +155,6 @@ fun ControlsScreen(onBack: () -> Unit) {
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
-                    remoteKeyOf(event.nativeKeyEvent.keyCode)?.let {
-                        pressed = it
-                        explained = it
-                        presses++
-                    }
-                }
-                false // the press still does what it does (moving, going back)
-            }
             .padding(horizontal = 32.dp, vertical = 24.dp),
         horizontalArrangement = Arrangement.spacedBy(40.dp),
     ) {
@@ -222,13 +185,13 @@ fun ControlsScreen(onBack: () -> Unit) {
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.controls), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             }
-            // What the last pressed button does here.
-            val pressedKey = explained
+            // What the selected line's buttons do.
+            val shown = focusedTip
             Text(
-                if (pressedKey == null) stringResource(R.string.controls_press_hint)
-                else stringResource(explain(mode, pressedKey)),
+                if (shown == null) stringResource(R.string.controls_press_hint)
+                else stringResource(shown.label) + ": " + stringResource(shown.text),
                 style = MaterialTheme.typography.titleMedium,
-                color = if (pressedKey == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground,
+                color = if (shown == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.padding(start = 8.dp, top = 6.dp, bottom = 16.dp).height(48.dp),
                 maxLines = 2,
             )
@@ -250,7 +213,7 @@ fun ControlsScreen(onBack: () -> Unit) {
                 Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                tips.forEach { tip -> TipRow(tip, highlighted = explained != null && explained in tip.keys) { focused -> focusedTip = if (focused) tip else if (focusedTip == tip) null else focusedTip } }
+                tips.forEach { tip -> TipRow(tip, highlighted = tip == focusedTip) { focused -> focusedTip = if (focused) tip else if (focusedTip == tip) null else focusedTip } }
             }
         }
     }
@@ -297,9 +260,9 @@ private val KeyIdle = Color(0xFF2A2A2E)
 private val KeyLit = Color(0xFF6E6E76)
 
 @Composable
-private fun keyFill(key: RemoteKey, lit: Set<RemoteKey>, pressed: RemoteKey?): Color {
+private fun keyFill(key: RemoteKey, lit: Set<RemoteKey>, pressed: Set<RemoteKey>): Color {
     val target = when {
-        pressed == key -> Color.White
+        key in pressed -> Color.White
         key in lit -> KeyLit
         else -> KeyIdle
     }
@@ -307,9 +270,9 @@ private fun keyFill(key: RemoteKey, lit: Set<RemoteKey>, pressed: RemoteKey?): C
 }
 
 @Composable
-private fun keyContent(key: RemoteKey, lit: Set<RemoteKey>, pressed: RemoteKey?): Color = animateColorAsState(
+private fun keyContent(key: RemoteKey, lit: Set<RemoteKey>, pressed: Set<RemoteKey>): Color = animateColorAsState(
     when {
-        pressed == key -> Color.Black
+        key in pressed -> Color.Black
         key in lit -> Color.White
         else -> Color.White.copy(alpha = 0.35f)
     },
@@ -317,7 +280,7 @@ private fun keyContent(key: RemoteKey, lit: Set<RemoteKey>, pressed: RemoteKey?)
 ).value
 
 @Composable
-private fun RemoteDrawing(lit: Set<RemoteKey>, pressed: RemoteKey?) {
+private fun RemoteDrawing(lit: Set<RemoteKey>, pressed: Set<RemoteKey>) {
     val shape = RoundedCornerShape(80.dp)
     Box(
         Modifier
@@ -349,8 +312,8 @@ private fun RemoteDrawing(lit: Set<RemoteKey>, pressed: RemoteKey?) {
 }
 
 @Composable
-private fun RoundKey(key: RemoteKey, icon: ImageVector, lit: Set<RemoteKey>, pressed: RemoteKey?) {
-    val scale by animateFloatAsState(if (pressed == key) 1.15f else 1f, label = "keyScale")
+private fun RoundKey(key: RemoteKey, icon: ImageVector, lit: Set<RemoteKey>, pressed: Set<RemoteKey>) {
+    val scale by animateFloatAsState(if (key in pressed) 1.15f else 1f, label = "keyScale")
     Box(
         Modifier.size(42.dp).scale(scale).clip(CircleShape).background(keyFill(key, lit, pressed)),
         contentAlignment = Alignment.Center,
@@ -361,7 +324,7 @@ private fun RoundKey(key: RemoteKey, icon: ImageVector, lit: Set<RemoteKey>, pre
 
 /** A volume or channel rocker: + at the top, − at the bottom. */
 @Composable
-private fun Rocker(up: RemoteKey, down: RemoteKey, label: String, lit: Set<RemoteKey>, pressed: RemoteKey?) {
+private fun Rocker(up: RemoteKey, down: RemoteKey, label: String, lit: Set<RemoteKey>, pressed: Set<RemoteKey>) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Column(
             Modifier.width(40.dp).clip(RoundedCornerShape(20.dp)),
@@ -380,7 +343,7 @@ private fun Rocker(up: RemoteKey, down: RemoteKey, label: String, lit: Set<Remot
 
 /** The ring of arrows with OK in the middle. */
 @Composable
-private fun DPad(lit: Set<RemoteKey>, pressed: RemoteKey?) {
+private fun DPad(lit: Set<RemoteKey>, pressed: Set<RemoteKey>) {
     val right = keyFill(RemoteKey.RIGHT, lit, pressed)
     val down = keyFill(RemoteKey.DOWN, lit, pressed)
     val left = keyFill(RemoteKey.LEFT, lit, pressed)
@@ -389,7 +352,7 @@ private fun DPad(lit: Set<RemoteKey>, pressed: RemoteKey?) {
     val arrowColors = listOf(RemoteKey.RIGHT, RemoteKey.DOWN, RemoteKey.LEFT, RemoteKey.UP).map { keyContent(it, lit, pressed) }
     val okText = keyContent(RemoteKey.OK, lit, pressed)
     val body = RemoteBody
-    val okScale by animateFloatAsState(if (pressed == RemoteKey.OK) 1.1f else 1f, label = "okScale")
+    val okScale by animateFloatAsState(if (RemoteKey.OK in pressed) 1.1f else 1f, label = "okScale")
     Box(contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(124.dp)) {
             val gap = 4f

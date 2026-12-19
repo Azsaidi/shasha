@@ -1156,12 +1156,22 @@ class PlayerActivity : ComponentActivity() {
         setOnClickListener { onClick() }
     }
 
-    /** Name (tooltip, read out) and whether the setting is on (the button is lit). */
-    private fun setRoundLabel(button: ImageButton, label: String, active: Boolean) {
+    /**
+     * Name (tooltip, read out) and whether the setting is on (the button is lit). [red]: recording,
+     * a red button with a white dot (white with a red dot when selected).
+     */
+    private fun setRoundLabel(button: ImageButton, label: String, active: Boolean, red: Boolean = false) {
         button.contentDescription = label
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) button.tooltipText = label
-        button.background = buttonBackground(if (active) LIT else FILL)
-        button.imageTintList = if (active) android.content.res.ColorStateList.valueOf(DARK) else darkWhenFocused
+        button.background = buttonBackground(if (red) RECORDING else if (active) LIT else FILL)
+        button.imageTintList = when {
+            red -> android.content.res.ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf()),
+                intArrayOf(RECORDING, Color.WHITE),
+            )
+            active -> android.content.res.ColorStateList.valueOf(DARK)
+            else -> darkWhenFocused
+        }
     }
 
     private fun pill(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
@@ -1907,6 +1917,7 @@ class PlayerActivity : ComponentActivity() {
         titleView.text = localizedEpisodeCodes(item.title, this)
         recordView.visibility = if (item.isLive) View.VISIBLE else View.GONE
         pauseRecordView.visibility = if (item.isLive && !LiveBuffer.recording) View.VISIBLE else View.GONE
+        if (LiveBuffer.recording) setRoundLabel(recordView, getString(R.string.stop_recording), active = true, red = true)
         if (item.isLive) keepLive(index, item) else if (LiveBuffer.channel != null) {
             saveRecording()
             LiveBuffer.reset(null)
@@ -2168,7 +2179,7 @@ class PlayerActivity : ComponentActivity() {
         recordingTitle = item.title
         recordingImage = item.image
         recordingAccount = item.accountId
-        setRoundLabel(recordView, getString(R.string.stop_recording), active = true)
+        setRoundLabel(recordView, getString(R.string.stop_recording), active = true, red = true)
         hint(getString(R.string.recording_started))
     }
 
@@ -2459,6 +2470,8 @@ class PlayerActivity : ComponentActivity() {
         private val LIVE_RETRY_DELAYS = longArrayOf(1_500, 2_500, 4_000, 6_000, 8_000, 10_000)
         /** A setting that's on, and progress. */
         val LIT = 0xFFD5D8DC.toInt()
+        /** The record button while recording. */
+        val RECORDING = 0xFFE53935.toInt()
 
         /** A button's fill when it isn't selected. */
         val FILL = 0x33FFFFFF

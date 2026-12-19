@@ -445,7 +445,7 @@
     <string name="controls_live">البث المباشر</string>
     <string name="controls_browsing">التصفح</string>
     <string name="controls_tv_remote">ريموت التلفاز</string>
-    <string name="controls_press_hint">اضغط زرًا في الريموت لترى ماذا يفعل.</string>
+    <string name="controls_press_hint">انتقل إلى سطر لترى ماذا تفعل أزراره.</string>
     <string name="key_ok">OK</string>
     <string name="key_hold_ok">اضغط مطولًا OK</string>
     <string name="key_left_right">◀ ▶</string>
@@ -472,7 +472,6 @@
     <string name="tip_browse_hold">خيارات أكثر: المفضلة، الإخفاء وغيرها.</string>
     <string name="tip_browse_back">رجوع للصفحة السابقة. وفي القائمة، إلى شريطها العلوي أولًا.</string>
     <string name="tip_home">الشاشة الرئيسية للتلفاز. يحفظ شاشا مكانك.</string>
-    <string name="tip_unused">غير مستخدم هنا.</string>
     <string name="instant_replay">رجوع 10 ث</string>
     <string name="record">تسجيل</string>
     <string name="stop_recording">إيقاف التسجيل</string>

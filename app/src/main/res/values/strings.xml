@@ -444,7 +444,7 @@
     <string name="controls_live">Live TV</string>
     <string name="controls_browsing">Browsing</string>
     <string name="controls_tv_remote">Your TV\'s remote</string>
-    <string name="controls_press_hint">Press a button on your remote to see what it does.</string>
+    <string name="controls_press_hint">Move onto a line to see what its buttons do.</string>
     <string name="key_ok">OK</string>
     <string name="key_hold_ok">Hold OK</string>
     <string name="key_left_right">◀ ▶</string>
@@ -471,7 +471,6 @@
     <string name="tip_browse_hold">More options: favourite, hide and more.</string>
     <string name="tip_browse_back">Back to the page before. In a list, up to its top bar first.</string>
     <string name="tip_home">The TV\'s home screen. Shasha keeps your place.</string>
-    <string name="tip_unused">Not used here.</string>
     <string name="instant_replay">Back 10 s</string>
     <string name="record">Record</string>
     <string name="stop_recording">Stop recording</string>
