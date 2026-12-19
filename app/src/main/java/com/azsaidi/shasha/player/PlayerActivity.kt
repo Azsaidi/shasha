@@ -2057,34 +2057,39 @@ class PlayerActivity : ComponentActivity() {
     /** A live channel started: kept on the device as it plays (a new file for a new channel). */
     private fun keepLive(index: Int, item: PlayItem) {
         if (bufferedIndex == index) return // the kept stream just replaced it
-        directFrom = LiveBuffer.written
         if (LiveBuffer.channel != item.key) {
             saveRecording()
             LiveBuffer.reset(item.key)
-            directFrom = 0
             setRoundLabel(recordView, getString(R.string.record), active = false)
             pauseRecordView.visibility = View.VISIBLE
         }
         LiveBuffer.copyLive(true)
     }
 
-    /** Where the player's own copy of the channel began in the kept stream (its time 0). */
-    private var directFrom = 0L
+    /** The second of the channel at the player's time 0, playing from what was kept. */
+    private var keptStart = Double.NaN
 
-    /** Where in the kept stream the picture on screen is (the player reads some seconds ahead). */
-    private fun currentOffset(): Long {
-        val p = player ?: return LiveBuffer.written
-        // Playing the channel itself (a TS stream, whose time starts at 0): the bytes kept since
-        // it started hold `bufferedPosition` of picture.
-        val item = items.getOrNull(p.currentMediaItemIndex)
-        val seconds = p.bufferedPosition / 1000.0
-        if (bufferedIndex < 0 && item != null && item.isLive && !item.url.endsWith(".m3u8", true) && seconds > 8) {
-            LiveBuffer.contentRate = (LiveBuffer.written - directFrom) / seconds
-        }
-        val rate = LiveBuffer.byteRate()
+    /**
+     * The second of the channel on screen, by its own clock: where the player's time 0 is, plus its
+     * position (the player reads some seconds ahead of the picture, so not what came in last).
+     */
+    private fun screenTime(): Double {
+        val p = player ?: return LiveBuffer.newestTime()
+        // A playlist (HLS) has its own times: not counted from the start of the connection.
+        val hls = p.currentMediaItem?.localConfiguration?.uri?.path?.endsWith(".m3u8", true) == true
+        val start = if (bufferedIndex >= 0) keptStart else if (hls) Double.NaN else LiveBuffer.playerStartTime()
+        if (!start.isNaN()) return start + p.currentPosition / 1000.0
         val ahead = (p.bufferedPosition - p.currentPosition).coerceAtLeast(0)
-        val base = if (bufferedIndex >= 0) LiveBuffer.readAt.takeIf { it > 0 } ?: LiveBuffer.written else LiveBuffer.written
-        return (base - (ahead * rate / 1000).toLong()).coerceAtLeast(0)
+        return LiveBuffer.newestTime() - ahead / 1000.0
+    }
+
+    /** Where in the kept stream the picture on screen is. */
+    private fun currentOffset(): Long = LiveBuffer.offsetAt(screenTime() - LiveBuffer.leadSeconds())
+
+    /** Plays the kept stream from [offset] (the player's time 0 is then that second of the channel). */
+    private fun playKept(index: Int, item: PlayItem, offset: Long) {
+        keptStart = LiveBuffer.startTimeFrom(offset)
+        player?.replaceMediaItem(index, mediaItem(item, LiveBuffer.uriAt(offset).toString()))
     }
 
     /** Plays the kept stream from [offset] while the channel goes on into it. */
@@ -2092,35 +2097,35 @@ class PlayerActivity : ComponentActivity() {
         val p = player ?: return
         val index = p.currentMediaItemIndex
         val item = items.getOrNull(index) ?: return
-        if (!item.isLive || LiveBuffer.channel != item.key || LiveBuffer.byteRate() <= 0) return
+        if (!item.isLive || LiveBuffer.channel != item.key || !LiveBuffer.ready()) return
         LiveBuffer.copyLive(false)
         bufferedIndex = index
         stopLiveRetry()
         // Receiving on its own from now (retrying until the player's connection has closed).
         LiveBuffer.startReading(item.url)
-        p.replaceMediaItem(index, mediaItem(item, LiveBuffer.uriAt(offset).toString()))
+        playKept(index, item, offset)
         p.prepare()
         p.playWhenReady = play
         updateLiveView()
-        Log.i(TAG, "live: playing kept stream from $offset of ${LiveBuffer.written} (rate ${LiveBuffer.byteRate().toLong()} B/s), play=$play")
+        Log.i(TAG, "live: playing kept stream from $offset of ${LiveBuffer.written} (second ${"%.1f".format(keptStart)} of ${"%.1f".format(LiveBuffer.newestTime())}, rate ${LiveBuffer.byteRate().toLong()} B/s), play=$play")
     }
 
     /** Back (or, behind live, forward) [seconds] in the channel; forward past live is live. */
     private fun replay(seconds: Int) {
         val p = player ?: return
         val item = items.getOrNull(p.currentMediaItemIndex) ?: return
-        val rate = LiveBuffer.byteRate()
-        if (!item.isLive || LiveBuffer.channel != item.key || rate <= 0) {
+        if (!item.isLive || LiveBuffer.channel != item.key || !LiveBuffer.ready()) {
             hint(getString(R.string.replay_not_yet))
             return
         }
-        val target = (currentOffset() + (seconds * rate).toLong()).coerceAtLeast(0)
-        if (seconds > 0 && (LiveBuffer.written - target) / rate < 6) {
+        val time = screenTime() + seconds
+        if (seconds > 0 && LiveBuffer.newestTime() - time < 6) {
             backToLive()
             return
         }
+        val target = LiveBuffer.offsetAt(time - LiveBuffer.leadSeconds())
         if (bufferedIndex >= 0) {
-            p.replaceMediaItem(bufferedIndex, mediaItem(item, LiveBuffer.uriAt(target).toString()))
+            playKept(bufferedIndex, item, target)
             p.prepare()
             p.play()
         } else {
@@ -2152,11 +2157,11 @@ class PlayerActivity : ComponentActivity() {
         if (!item.isLive || LiveBuffer.channel != item.key) return
         // From the picture on screen (a second back, so it starts with a whole picture), and as
         // long as it runs (in picture, not in what happened to be downloaded meanwhile).
-        val from = (currentOffset() - LiveBuffer.byteRate().toLong()).coerceAtLeast(0)
-        recordFrom = from
+        recordStart = screenTime() - 1
+        val from = LiveBuffer.offsetAt(recordStart - LiveBuffer.leadSeconds())
         recordStartedAt = SystemClock.elapsedRealtime()
         LiveBuffer.startRecording(from)
-        Log.i(TAG, "live: recording from $from of ${LiveBuffer.written} (rate ${LiveBuffer.byteRate().toLong()} B/s, kept=${bufferedIndex >= 0})")
+        Log.i(TAG, "live: recording from second ${"%.1f".format(recordStart)} of ${"%.1f".format(LiveBuffer.newestTime())} (byte $from of ${LiveBuffer.written}, kept=${bufferedIndex >= 0})")
         pauseRecordView.visibility = View.GONE
         recordingTitle = item.title
         recordingImage = item.image
@@ -2172,7 +2177,8 @@ class PlayerActivity : ComponentActivity() {
         player?.let { if (it.playWhenReady) it.pause() }
     }
 
-    private var recordFrom = 0L
+    /** The second of the channel the recording starts at: it ends as many seconds later as it ran. */
+    private var recordStart = 0.0
     private var recordStartedAt = 0L
     private val TAG = "ShashaTV"
     private var recordingTitle = ""
@@ -2183,7 +2189,7 @@ class PlayerActivity : ComponentActivity() {
     private fun saveRecording() {
         if (!LiveBuffer.recording) return
         val seconds = (SystemClock.elapsedRealtime() - recordStartedAt) / 1000.0 + 1
-        val end = recordFrom + (seconds * LiveBuffer.byteRate()).toLong()
+        val end = LiveBuffer.offsetAt(recordStart + seconds - LiveBuffer.leadSeconds())
         val part = LiveBuffer.takeRecording(end)
         Log.i(TAG, "live: recording ends at $end of ${LiveBuffer.written} (${seconds.toInt()} s) → ${if (part == null) "nothing" else "saving"}")
         if (::recordView.isInitialized) setRoundLabel(recordView, getString(R.string.record), active = false)
