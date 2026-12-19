@@ -73,6 +73,8 @@ object LiveBuffer {
             readAt = 0
             receivedMs = 0
             receivingSince = 0
+            copyOn = false
+            readerOn = false
             recordFrom = -1
             channel = channelKey
             copying = false
@@ -84,14 +86,23 @@ object LiveBuffer {
         synchronized(lock) {
             if (copying == on) return
             copying = on
-            receiving(on)
+            copyOn = on
+            receiving()
         }
     }
 
-    private fun receiving(on: Boolean) {
+    /**
+     * The time the channel is coming in (copied from the player or received on its own), for the
+     * bytes per second. Both can overlap for a moment when switching: counted once.
+     */
+    private var copyOn = false
+    private var readerOn = false
+
+    private fun receiving() {
         val now = SystemClock.elapsedRealtime()
-        if (on) receivingSince = now
-        else if (receivingSince > 0) { receivedMs += now - receivingSince; receivingSince = 0 }
+        val on = copyOn || readerOn
+        if (on && receivingSince == 0L) receivingSince = now
+        else if (!on && receivingSince > 0) { receivedMs += now - receivingSince; receivingSince = 0 }
     }
 
     /** Bytes per second of the channel, once a few seconds are in. */
@@ -201,7 +212,12 @@ object LiveBuffer {
                         setRequestProperty("User-Agent", Http.USER_AGENT)
                     }
                     if (conn.responseCode !in 200..299) throw IOException("HTTP ${conn.responseCode}")
-                    synchronized(lock) { receiving(true) }
+                    synchronized(lock) {
+                        if (reader === Thread.currentThread()) {
+                            readerOn = true
+                            receiving()
+                        }
+                    }
                     conn.inputStream.use { input ->
                         val buf = ByteArray(1 shl 16)
                         while (reader === Thread.currentThread()) {
@@ -216,7 +232,12 @@ object LiveBuffer {
                     // The connection the player just let go may not be closed yet (one-connection plans).
                     runCatching { Thread.sleep(1_500L) }
                 } finally {
-                    synchronized(lock) { receiving(false) }
+                    synchronized(lock) {
+                        if (reader === Thread.currentThread()) {
+                            readerOn = false
+                            receiving()
+                        }
+                    }
                     conn?.disconnect()
                 }
             }
@@ -234,7 +255,11 @@ object LiveBuffer {
 
     fun stopReading() {
         val r = reader
-        reader = null
+        synchronized(lock) {
+            reader = null
+            readerOn = false
+            receiving()
+        }
         r?.interrupt()
     }
 
