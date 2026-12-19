@@ -20,6 +20,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.text.TextUtils
+import android.util.Log
 import android.util.Rational
 import android.util.TypedValue
 import android.view.GestureDetector
@@ -130,9 +131,7 @@ class PlayerActivity : ComponentActivity() {
     /** "Skip intro" / "Skip recap". */
     private lateinit var skipButton: TextView
     // Live TV: back 30 s, recording, and the way back to live from the kept stream.
-    private lateinit var replayView: ImageButton
     private lateinit var recordView: ImageButton
-    private lateinit var forwardView: ImageButton
     private lateinit var pauseRecordView: ImageButton
     private lateinit var liveView: TextView
     /** The channel playing from the kept stream (paused or replaying), or -1 when watching live. */
@@ -249,8 +248,7 @@ class PlayerActivity : ComponentActivity() {
                 val was = bufferedIndex
                 bufferedIndex = -1
                 LiveBuffer.stopReading()
-                liveView.visibility = View.GONE
-                forwardView.visibility = View.GONE
+                updateLiveView()
                 items.getOrNull(was)?.let { p.replaceMediaItem(was, mediaItem(it, it.url)) }
             }
             if (index != liveRetryIndex) stopLiveRetry()
@@ -532,9 +530,6 @@ class PlayerActivity : ComponentActivity() {
             when (event.keyCode) {
                 KeyEvent.KEYCODE_CHANNEL_UP -> if (zappable) { changeItem(+1); return true }
                 KeyEvent.KEYCODE_CHANNEL_DOWN -> if (zappable) { changeItem(-1); return true }
-                // With the controls hidden: up/down changes channel, left/right skips 10 s.
-                KeyEvent.KEYCODE_DPAD_UP -> if (!controlsShown && zappable) { changeItem(+1); return true }
-                KeyEvent.KEYCODE_DPAD_DOWN -> if (!controlsShown && zappable) { changeItem(-1); return true }
             }
         }
         return super.dispatchKeyEvent(event)
@@ -619,17 +614,12 @@ class PlayerActivity : ComponentActivity() {
         }
         sleepView = roundButton(R.drawable.ic_player_sleep, getString(R.string.sleep)) { cycleSleepTimer() }
         clarityView = roundButton(R.drawable.ic_player_sound, getString(R.string.clarity_0)) { showSoundPanel() }
-        replayView = roundButton(R.drawable.ic_player_replay, getString(R.string.instant_replay)) { replay(-10) }
-        // Forward again, once behind live.
-        forwardView = roundButton(R.drawable.ic_player_forward, getString(R.string.forward_10)) { replay(10) }.apply { visibility = View.GONE }
         recordView = roundButton(R.drawable.ic_player_record, getString(R.string.record)) { toggleRecording() }
         pauseRecordView = roundButton(R.drawable.ic_player_pause_record, getString(R.string.pause_and_record)) { pauseAndRecord() }
 
         headRow.addView(back, LinearLayout.LayoutParams(dp(44), dp(44)))
         headRow.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         topBar.addView(headRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        buttonRow.addView(replayView, roundParams())
-        buttonRow.addView(forwardView, roundParams())
         buttonRow.addView(recordView, roundParams())
         buttonRow.addView(pauseRecordView, roundParams())
         buttonRow.addView(clarityView, roundParams())
@@ -665,6 +655,7 @@ class PlayerActivity : ComponentActivity() {
             resizeMode = resizeModes[resizeIndex].first
             setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility ->
                 topBar.visibility = if (inPip) View.GONE else visibility
+                updateLiveView(visibility == View.VISIBLE)
                 if (visibility != View.VISIBLE) hideSystemBars()
             })
         }
@@ -817,7 +808,9 @@ class PlayerActivity : ComponentActivity() {
             addView(skipRecapOnly, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(10) })
             addView(skipButton)
         }
-        liveView = pill(getString(R.string.back_to_live)) { backToLive() }.apply {
+        // "● LIVE": red at live, grey when paused or behind; pressing it catches up.
+        liveView = pill("LIVE") { backToLive() }.apply {
+            contentDescription = getString(R.string.back_to_live)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             setPadding(dp(20), dp(10), dp(20), dp(10))
             visibility = View.GONE
@@ -980,6 +973,33 @@ class PlayerActivity : ComponentActivity() {
         override fun seekToNext() = zapFromButton(1, exo) { exo.seekToNext() }
         override fun seekToPreviousMediaItem() = zapFromButton(-1, exo) { exo.seekToPreviousMediaItem() }
         override fun seekToNextMediaItem() = zapFromButton(1, exo) { exo.seekToNextMediaItem() }
+
+        // Live TV kept on the device: the player's own -10 / +10 buttons go back in it (and forward
+        // again once behind), instead of staying greyed out.
+        private fun keptLive() = items.getOrNull(exo.currentMediaItemIndex)?.let { it.isLive && LiveBuffer.channel == it.key } == true
+        private fun liveCommand(command: Int) =
+            (command == Player.COMMAND_SEEK_BACK && keptLive()) || (command == Player.COMMAND_SEEK_FORWARD && keptLive() && bufferedIndex >= 0)
+
+        override fun isCommandAvailable(command: Int) = liveCommand(command) || super.isCommandAvailable(command)
+        override fun getAvailableCommands(): Player.Commands = super.getAvailableCommands().buildUpon()
+            .apply {
+                if (liveCommand(Player.COMMAND_SEEK_BACK)) add(Player.COMMAND_SEEK_BACK)
+                if (liveCommand(Player.COMMAND_SEEK_FORWARD)) add(Player.COMMAND_SEEK_FORWARD)
+            }.build()
+        override fun seekBack() = if (keptLive()) replay(-10) else super.seekBack()
+        override fun seekForward() = if (keptLive()) replay(10) else super.seekForward()
+    }
+
+    /** The LIVE pill: with the controls, on a kept live channel; grey while playing from what was kept. */
+    private fun updateLiveView(controls: Boolean = playerView.isControllerFullyVisible) {
+        if (!::liveView.isInitialized) return
+        val p = player
+        val item = p?.let { items.getOrNull(it.currentMediaItemIndex) }
+        val show = controls && !inPip && item != null && item.isLive && LiveBuffer.channel == item.key
+        liveView.visibility = if (show) View.VISIBLE else View.GONE
+        val dot = android.text.SpannableString("●  LIVE")
+        dot.setSpan(android.text.style.ForegroundColorSpan(if (bufferedIndex >= 0) 0xFF8A8D91.toInt() else 0xFFFF453A.toInt()), 0, 1, 0)
+        liveView.text = dot
     }
 
 
@@ -1848,7 +1868,6 @@ class PlayerActivity : ComponentActivity() {
         bufferedIndex = -1
         LiveBuffer.reset(null)
         if (::liveView.isInitialized) liveView.visibility = View.GONE
-        if (::forwardView.isInitialized) forwardView.visibility = View.GONE
         stopLiveRetry()
         pendingZap?.let { handler.removeCallbacks(it) }
         pendingZap = null
@@ -1873,13 +1892,13 @@ class PlayerActivity : ComponentActivity() {
         val item = items.getOrNull(index) ?: return
         loadSkipParts(index, item)
         titleView.text = localizedEpisodeCodes(item.title, this)
-        replayView.visibility = if (item.isLive) View.VISIBLE else View.GONE
         recordView.visibility = if (item.isLive) View.VISIBLE else View.GONE
         pauseRecordView.visibility = if (item.isLive && !LiveBuffer.recording) View.VISIBLE else View.GONE
         if (item.isLive) keepLive(index, item) else if (LiveBuffer.channel != null) {
             saveRecording()
             LiveBuffer.reset(null)
         }
+        updateLiveView()
         if (item.isLive) {
             record(item, 0, 0)
             loadEpg(item)
@@ -2059,8 +2078,8 @@ class PlayerActivity : ComponentActivity() {
         p.replaceMediaItem(index, mediaItem(item, LiveBuffer.uriAt(offset).toString()))
         p.prepare()
         p.playWhenReady = play
-        liveView.visibility = View.VISIBLE
-        forwardView.visibility = View.VISIBLE
+        updateLiveView()
+        Log.i(TAG, "live: playing kept stream from $offset of ${LiveBuffer.written} (rate ${LiveBuffer.byteRate().toLong()} B/s), play=$play")
     }
 
     /** Back (or, behind live, forward) [seconds] in the channel; forward past live is live. */
@@ -2092,8 +2111,7 @@ class PlayerActivity : ComponentActivity() {
         if (index < 0) return
         bufferedIndex = -1
         LiveBuffer.stopReading()
-        liveView.visibility = View.GONE
-        forwardView.visibility = View.GONE
+        updateLiveView()
         val item = items.getOrNull(index) ?: return
         LiveBuffer.copyLive(true)
         p.replaceMediaItem(index, mediaItem(item, item.url))
@@ -2114,6 +2132,7 @@ class PlayerActivity : ComponentActivity() {
         val from = (currentOffset() - LiveBuffer.byteRate().toLong()).coerceAtLeast(0)
         recordGap = (LiveBuffer.written - from).coerceAtLeast(0)
         LiveBuffer.startRecording(from)
+        Log.i(TAG, "live: recording from $from of ${LiveBuffer.written} (rate ${LiveBuffer.byteRate().toLong()} B/s, kept=${bufferedIndex >= 0})")
         pauseRecordView.visibility = View.GONE
         recordingTitle = item.title
         recordingImage = item.image
@@ -2130,6 +2149,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private var recordGap = 0L
+    private val TAG = "ShashaTV"
     private var recordingTitle = ""
     private var recordingImage: String? = null
     private var recordingAccount = ""
@@ -2138,6 +2158,7 @@ class PlayerActivity : ComponentActivity() {
     private fun saveRecording() {
         if (!LiveBuffer.recording) return
         val part = LiveBuffer.takeRecording(LiveBuffer.written - recordGap)
+        Log.i(TAG, "live: recording ends at ${LiveBuffer.written - recordGap} of ${LiveBuffer.written} → ${if (part == null) "nothing" else "saving"}")
         if (::recordView.isInitialized) setRoundLabel(recordView, getString(R.string.record), active = false)
         if (::pauseRecordView.isInitialized && player?.let { items.getOrNull(it.currentMediaItemIndex)?.isLive } == true) {
             pauseRecordView.visibility = View.VISIBLE
@@ -2155,6 +2176,7 @@ class PlayerActivity : ComponentActivity() {
             val file = Downloads.recordingFile()
             val ok = file != null && part.copyTo(file)
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                Log.i(TAG, "live: recording copied=$ok to ${file?.path}")
                 if (ok && file != null) Downloads.addRecording(file, title, image, account)
                 else file?.delete()
                 Toast.makeText(app, if (ok) app.getString(R.string.recording_saved) else app.getString(R.string.recording_failed), Toast.LENGTH_SHORT).show()

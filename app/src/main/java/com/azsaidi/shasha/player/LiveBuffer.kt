@@ -142,8 +142,10 @@ object LiveBuffer {
     fun takeRecording(end: Long = written): Part? {
         val from = recordFrom
         recordFrom = -1
-        val until = alignedDown(end.coerceIn(0, written))
+        var until = alignedDown(end.coerceIn(0, written))
         val f = file ?: return null
+        // Less than expected came in meanwhile (the channel dropped): everything from the start.
+        if (until - from < 188 * 1000) until = alignedDown(written)
         if (from < 0 || until - from < 188 * 1000) return null
         return runCatching {
             synchronized(lock) { out?.fd?.sync() }
@@ -188,7 +190,9 @@ object LiveBuffer {
         val streamUrl = if (url.endsWith(".m3u8", ignoreCase = true)) url.dropLast(5) + ".ts" else url
         val thread = Thread {
             var failures = 0
-            while (reader === Thread.currentThread() && failures < 8) {
+            // On one-connection plans the provider can take a while to let go of the player's own
+            // connection: up to about a minute of tries.
+            while (reader === Thread.currentThread() && failures < 30) {
                 var conn: HttpURLConnection? = null
                 try {
                     conn = (URL(streamUrl).openConnection() as HttpURLConnection).apply {
@@ -206,8 +210,9 @@ object LiveBuffer {
                             if (n > 0) { append(buf, 0, n); failures = 0 }
                         }
                     }
-                } catch (_: Exception) {
+                } catch (e: Exception) {
                     failures++
+                    android.util.Log.i("ShashaTV", "live: kept stream couldn't connect ($failures): ${e.message}")
                     // The connection the player just let go may not be closed yet (one-connection plans).
                     runCatching { Thread.sleep(1_500L) }
                 } finally {
@@ -215,7 +220,10 @@ object LiveBuffer {
                     conn?.disconnect()
                 }
             }
-            if (reader === Thread.currentThread()) reader = null
+            if (reader === Thread.currentThread()) {
+                reader = null
+                android.util.Log.i("ShashaTV", "live: kept stream stopped at $written bytes")
+            }
         }
         thread.name = "live-buffer"
         thread.isDaemon = true
@@ -274,7 +282,7 @@ object LiveBuffer {
                             return n
                         }
                     }
-                    if (!reading || waited > 20_000) return C.RESULT_END_OF_INPUT
+                    if (!reading || waited > 60_000) return C.RESULT_END_OF_INPUT
                     if (Thread.currentThread().isInterrupted) throw IOException("interrupted")
                     try { Thread.sleep(40) } catch (_: InterruptedException) { throw IOException("interrupted") }
                     waited += 40

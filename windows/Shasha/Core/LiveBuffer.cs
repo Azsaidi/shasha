@@ -239,6 +239,8 @@ public static class LiveBuffer
             from = _recordFrom;
             _recordFrom = -1;
             until = Math.Clamp(end, 0, Written) / 188 * 188;
+            // Less than expected came in meanwhile (the channel dropped): everything from the start.
+            if (until - from < 188 * 1000) until = Written / 188 * 188;
             path = _path;
             if (from < 0 || until - from < 188 * 1000) return null;
             try { _out?.Flush(true); } catch { }
