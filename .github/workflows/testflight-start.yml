@@ -1,0 +1,57 @@
+name: iOS → TestFlight
+
+# Starts the TestFlight build when build/ios names a new commit of the app (or by hand: Actions → this
+# workflow → "Run workflow"). GitHub's Macs run short at times, one kind more than another, and a build
+# that waited 15 minutes is dropped. So it's asked for on every kind there is, and the first Mac that's
+# free builds the app and calls the others off (ios-testflight.yml).
+on:
+  push:
+    branches: [main]
+    paths: ["build/ios"]
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: write
+
+concurrency:
+  group: testflight-start
+  cancel-in-progress: true
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      # Whichever Mac they're on: waiting, building or stuck. (One that doesn't stop when asked is forced to.)
+      - name: Call off the older builds
+        run: |
+          older() {
+            gh api "repos/$REPO/actions/workflows/ios-testflight.yml/runs?per_page=40" \
+              --jq '.workflow_runs[] | select(.status != "completed") | .id'
+          }
+          for id in $(older); do gh api -X POST "repos/$REPO/actions/runs/$id/cancel" || true; done
+          for wait in 1 2 3 4; do [ -z "$(older)" ] && exit 0; sleep 8; done
+          for id in $(older); do gh api -X POST "repos/$REPO/actions/runs/$id/force-cancel" || true; done
+
+      - name: Ask every kind of Mac
+        run: |
+          commit=$(gh api "repos/$REPO/contents/build/ios?ref=$GITHUB_SHA" --jq .content | base64 --decode | head -c 40)
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::build/ios doesn't name a commit"; exit 1; }
+          # The claims of earlier builds aren't needed any more.
+          gh api "repos/$REPO/git/matching-refs/testflight/" --jq '.[].ref' | while read -r ref; do
+            gh api -X DELETE "repos/$REPO/git/$ref" || true
+          done
+          asked=0
+          for mac in macos-26-intel macos-15-intel macos-26 macos-15; do
+            for attempt in 1 2 3 4; do
+              if gh api -X POST "repos/$REPO/actions/workflows/ios-testflight.yml/dispatches" \
+                -f ref=main -f "inputs[mac]=$mac" -f "inputs[batch]=$GITHUB_RUN_ID" -f "inputs[commit]=$commit"; then asked=$((asked + 1)); break; fi
+              sleep $((attempt * 5))
+            done
+          done
+          echo "::notice::Asked $asked kinds of Macs"
+          [ "$asked" -gt 0 ]

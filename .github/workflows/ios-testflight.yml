@@ -1,0 +1,208 @@
+name: TestFlight build
+run-name: TestFlight ${{ inputs.batch }} on ${{ inputs.mac }}
+
+# Builds the iPhone app and uploads it to TestFlight: the same steps as codemagic.yaml, on GitHub's
+# Macs (free for a public repo, so no build minutes run out). testflight-start.yml asks for it on every
+# kind of Mac at once; the first that's free builds, the others are called off. Dropped after 15 minutes
+# without a Mac, it's asked for again by testflight-again.yml. A newer push takes its place.
+#
+# The app's code is in a private repository (Azsaidi/shasha-app), read with a read-only key.
+#
+# Needs five repository secrets (Settings → Secrets and variables → Actions):
+#   APP_STORE_CONNECT_ISSUER_ID       App Store Connect → Users and Access → Integrations → Issuer ID
+#   APP_STORE_CONNECT_KEY_IDENTIFIER  the API key's Key ID
+#   APP_STORE_CONNECT_PRIVATE_KEY     the whole .p8 file of that key (BEGIN … END lines included)
+#   CERTIFICATE_PRIVATE_KEY           the signing key Codemagic uses (its "ios_signing" group)
+#   CODE_KEY                          the private half of the deploy key in shasha-app
+on:
+  workflow_dispatch:
+    inputs:
+      mac:
+        description: Which of GitHub's Macs
+        default: macos-26-intel
+      batch:
+        description: The run that asked (leave it empty by hand)
+        default: ""
+      commit:
+        description: Which commit of the app to build (empty for the newest)
+        default: ""
+
+permissions:
+  actions: write
+  contents: write
+
+concurrency:
+  group: ios-testflight-${{ inputs.mac }}
+  cancel-in-progress: true
+
+jobs:
+  testflight:
+    # All of them have an Xcode 26, enough for Apple's current rule (iOS 26 SDK). From April 2027 Apple
+    # wants Xcode 27: leave out the Macs without it then (testflight-start.yml).
+    runs-on: ${{ inputs.mac }}
+    timeout-minutes: 100
+    env:
+      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.APP_STORE_CONNECT_KEY_IDENTIFIER }}
+      APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+      CERTIFICATE_PRIVATE_KEY: ${{ secrets.CERTIFICATE_PRIVATE_KEY }}
+      BUNDLE_ID: com.azsaidi.shasha
+    steps:
+      # Only one Mac can make this mark, so only one builds.
+      - name: First Mac takes it
+        if: inputs.batch != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BATCH: ${{ inputs.batch }}
+          COMMIT: ${{ github.sha }}
+          MAC: ${{ inputs.mac }}
+        run: |
+          if gh api -X POST "repos/$REPO/git/refs" -f "ref=refs/testflight/$BATCH" -f "sha=$COMMIT" > claim.txt 2>&1; then
+            echo "::notice::$MAC was free first: it builds"
+          elif grep -q "already exists" claim.txt; then
+            echo "::notice::Another Mac was first"
+            gh api -X POST "repos/$REPO/actions/runs/$GITHUB_RUN_ID/cancel" || true
+            sleep 120
+            exit 1
+          else
+            echo "::warning::Couldn't mark it as taken: $(tail -c 300 claim.txt)"
+          fi
+          rm -f claim.txt
+          gh api "repos/$REPO/actions/workflows/ios-testflight.yml/runs?per_page=30" \
+            --jq ".workflow_runs[] | select(.status != \"completed\" and .id != $GITHUB_RUN_ID and (.display_title | startswith(\"TestFlight $BATCH \"))) | .id" |
+            while read -r id; do gh api -X POST "repos/$REPO/actions/runs/$id/cancel" || true; done
+
+      - uses: actions/checkout@v4
+        with:
+          repository: Azsaidi/shasha-app
+          ref: ${{ inputs.commit || 'main' }}
+          ssh-key: ${{ secrets.CODE_KEY }}
+          persist-credentials: false
+          fetch-depth: 0 # the build number is the commit count, as for the Android app
+
+      - name: Check the secrets are set
+        run: |
+          missing=""
+          for name in APP_STORE_CONNECT_ISSUER_ID APP_STORE_CONNECT_KEY_IDENTIFIER APP_STORE_CONNECT_PRIVATE_KEY CERTIFICATE_PRIVATE_KEY; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then echo "::error::Missing repository secrets:$missing"; exit 1; fi
+
+      # Apple: from April 2027 uploads must be built with the iOS 27 SDK (Xcode 27 or later).
+      # The newest Xcode on the machine (release before beta): Xcode 27 as soon as GitHub adds it.
+      - name: Newest Xcode
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          pick=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
+          if [ -z "$pick" ]; then echo "::error::No Xcode found"; exit 1; fi
+          case "$pick" in */Xcode_2[0-6]*) echo "::warning::$(basename "$pick"): no Xcode 27 here yet (Apple requires it from April 2027)";; esac
+          sudo xcode-select -s "$pick/Contents/Developer"
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos
+
+      # (A download that stands still would hold the build up until its 90 minutes are over: each gets a few
+      # minutes and another try. Broken off here, testflight-again.yml starts it again.)
+      - name: Tools
+        timeout-minutes: 18
+        run: |
+          limit() { # seconds, then what to run
+            local after=$1; shift; "$@" & local it=$!
+            (sleep "$after"; kill -9 "$it") >/dev/null 2>&1 & local watch=$!
+            local result=0; wait "$it" || result=$?
+            kill "$watch" 2>/dev/null || true; return "$result"
+          }
+          # (Homebrew has nothing ready-made for Intel Macs any more; this one is for both.)
+          if curl -fsSL --retry 4 --retry-all-errors --connect-timeout 20 --max-time 90 -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip; then
+            unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+            chmod +x "$RUNNER_TEMP/xcodegen/bin/xcodegen"
+            echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          else
+            brew install xcodegen
+          fi
+          # (The same goes for the newest "cryptography": an older one that needs no compiling will do.)
+          ready="--prefer-binary --only-binary=cryptography,cffi --timeout 30 --retries 5"
+          for attempt in 1 2 3; do
+            limit 180 pip3 install $ready --break-system-packages codemagic-cli-tools && break
+            echo "::notice::Tools: try $attempt didn't get through"
+            sleep 5
+          done
+          command -v app-store-connect || pip3 install --prefer-binary codemagic-cli-tools
+          command -v app-store-connect
+
+      - name: Generate project and install VLC (CocoaPods)
+        timeout-minutes: 32
+        run: |
+          limit() { # seconds, then what to run
+            local after=$1; shift; "$@" & local it=$!
+            (sleep "$after"; kill -9 "$it") >/dev/null 2>&1 & local watch=$!
+            local result=0; wait "$it" || result=$?
+            kill "$watch" 2>/dev/null || true; return "$result"
+          }
+          cd ios
+          xcodegen generate
+          for attempt in 1 2 3; do limit 600 pod install --repo-update && break; sleep $((attempt * 5)); done
+          [ -d Shasha.xcworkspace ]
+
+      - name: Version
+        run: |
+          N=$(git rev-list --count HEAD)
+          echo "Build number $N"
+          cd ios && agvtool new-version -all "$N"
+
+      - name: Code signing
+        timeout-minutes: 10
+        run: |
+          keychain initialize
+          app-store-connect fetch-signing-files "$BUNDLE_ID" \
+            --type IOS_APP_STORE \
+            --certificate-key=@env:CERTIFICATE_PRIVATE_KEY \
+            --create
+          keychain add-certificates
+          xcode-project use-profiles --project ios/Shasha.xcodeproj
+
+      - name: Build IPA
+        run: |
+          xcode-project build-ipa --workspace ios/Shasha.xcworkspace --scheme Shasha
+
+      # Settings can only choose an icon that made it into the app.
+      - name: Icons in the app
+        run: |
+          rm -rf "$RUNNER_TEMP/ipa" && unzip -q "$(ls build/ios/ipa/*.ipa | head -1)" -d "$RUNNER_TEMP/ipa"
+          icons=$(plutil -extract CFBundleIcons.CFBundleAlternateIcons json -o - "$RUNNER_TEMP"/ipa/Payload/*.app/Info.plist || true)
+          for name in AppIconBlack AppIconLight AppIconAuto; do
+            case "$icons" in *"\"$name\""*) echo "::notice::$name is in";; *) echo "::warning::$name is missing";; esac
+          done
+
+      # The run's page shows them without signing in; the whole log is only for those who are.
+      - name: What stopped it
+        if: failure()
+        run: |
+          grep -hE "error:" /tmp/xcodebuild_logs/*.log | sed "s#$GITHUB_WORKSPACE/##" | sort -u | head -9 | while read -r line; do echo "::error::$line"; done || true
+
+      - name: Upload to TestFlight
+        run: |
+          app-store-connect publish --path "$(ls build/ios/ipa/*.ipa | head -1)"
+
+      # (Not the compiler's log: it quotes lines of the code, and this page is public.)
+      - name: Keep the IPA
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shasha-ios
+          path: build/ios/ipa/*.ipa
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Remove the signing keychain
+        if: always()
+        run: keychain use-login || true
+
+      # So it can be started again from the Actions page.
+      - name: Give it back if it failed
+        if: (failure() || cancelled()) && inputs.batch != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f "$GITHUB_WORKSPACE/ios/project.yml" ] || exit 0   # it was another Mac's
+          gh api -X DELETE "repos/${{ github.repository }}/git/refs/testflight/${{ inputs.batch }}" || true

@@ -1,0 +1,76 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+    # Android and Windows are always released together, with the same number.
+    paths: ["build/android"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# A newer push calls off the build before it.
+concurrency:
+  group: android-release
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      # The app's code is in a private repository, read with a read-only key (secret CODE_KEY).
+      # build/android says which commit of it to build.
+      - name: Which code
+        id: code
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/contents/build/android?ref=$GITHUB_SHA" --jq .content | base64 --decode | head -c 40)
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::build/android doesn't name a commit"; exit 1; }
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          repository: Azsaidi/shasha-app
+          ref: ${{ steps.code.outputs.commit }}
+          ssh-key: ${{ secrets.CODE_KEY }}
+          persist-credentials: false
+          fetch-depth: 0 # the build number is the commit count
+
+      - name: Version
+        run: |
+          BUILD=$(git rev-list --count HEAD)
+          echo "BUILD=$BUILD" >> $GITHUB_ENV
+          # The app's own version (versionName "x.y.z.$buildNumber"): the update check compares them.
+          BASE=$(sed -n 's/.*versionName = "\([0-9.]*\)\.\$buildNumber".*/\1/p' app/build.gradle.kts | head -1)
+          echo "VERSION=$BASE.$BUILD" >> $GITHUB_ENV
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+
+      - name: Build release APK
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Rename APK
+        run: cp app/build/outputs/apk/release/app-release.apk "Shasha-${{ env.VERSION }}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Shasha-apk
+          path: Shasha-*.apk
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          name: Shasha ${{ env.VERSION }}
+          files: Shasha-*.apk
+          make_latest: true
