@@ -1,0 +1,108 @@
+name: Store pictures
+
+# Takes the pictures for the App Store from the real app, in the simulator (iPhone and iPad, English and
+# Arabic), with a demo list of free films. When build/pictures names a new commit of the branch ios-shots.
+# They go to the branches store-pictures-iphone and store-pictures-ipad.
+on:
+  push:
+    branches: [main]
+    paths: ["build/pictures"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: store-pictures
+  cancel-in-progress: true
+
+jobs:
+  pictures:
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [iphone, ipad]
+    runs-on: macos-26
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: build
+          path: asked
+
+      - name: Which commit
+        run: |
+          commit=$(head -c 40 asked/build/pictures)
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::build/pictures doesn't name a commit"; exit 1; }
+          echo "COMMIT=$commit" >> "$GITHUB_ENV"
+          rm -rf asked
+
+      - uses: actions/checkout@v4
+        with:
+          repository: Azsaidi/shasha-app
+          ref: ${{ env.COMMIT }}
+          ssh-key: ${{ secrets.CODE_KEY }}
+          persist-credentials: false
+
+      - name: Newest Xcode
+        run: |
+          pick=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
+          sudo xcode-select -s "$pick/Contents/Developer"
+          xcodebuild -version
+
+      - name: Tools
+        timeout-minutes: 12
+        run: brew install xcodegen ffmpeg
+
+      - name: The demo list
+        run: |
+          bash store/demo/clips.sh
+          nohup python3 store/demo/serve.py 8097 > /tmp/serve.log 2>&1 &
+          sleep 2
+          curl -s "http://127.0.0.1:8097/player_api.php?username=demo&password=demo&action=get_vod_streams" | head -c 120
+
+      - name: Simulator
+        run: |
+          UDID=$(KIND=${{ matrix.kind }} python3 - <<'P'
+          import json,os,re,subprocess
+          want={'iphone':['iPhone 17 Pro Max','iPhone 16 Pro Max'],'ipad':['iPad Pro 13-inch']}[os.environ['KIND']]
+          d=json.loads(subprocess.check_output(['xcrun','simctl','list','devices','available','-j']))['devices']; best=None
+          for rt,devs in d.items():
+              m=re.search(r'iOS-(\d+)-(\d+)',rt)
+              for x in devs if m else []:
+                  for i,w in enumerate(want):
+                      if x['name'].startswith(w):
+                          key=(int(m[1]),int(m[2]),-i)
+                          if best is None or key>best[0]: best=(key,x['udid'],x['name'])
+          print(best[1] if best else '')
+          P
+          )
+          [ -n "$UDID" ] || { echo "::error::no such simulator"; xcrun simctl list devices available; exit 1; }
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
+
+      - name: Generate project and install VLC (CocoaPods)
+        run: |
+          cd ios && xcodegen generate
+          for attempt in 1 2 3; do pod install --repo-update && break; sleep $((attempt * 10)); done
+
+      - name: Build for the simulator
+        run: |
+          cd ios; set -o pipefail
+          xcodebuild -workspace Shasha.xcworkspace -scheme Shasha -configuration Debug -destination "id=$UDID" \
+            -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || {
+              grep -E "error:" build.log | sed "s#$GITHUB_WORKSPACE/##" | sort -u | head -9 | while read -r line; do echo "::error::$line"; done; exit 1; }
+          APP=build/dd/Build/Products/Debug-iphonesimulator/Shasha.app
+          codesign --force --deep --sign - "$APP" || true
+          xcrun simctl install "$UDID" "$APP"
+
+      - name: Pictures
+        run: bash store/demo/ios.sh "$UDID" ${{ matrix.kind }} "$RUNNER_TEMP/out"
+
+      - name: Put them on the branch store-pictures
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/out" && git init -q -b "store-pictures-${{ matrix.kind }}" && git add -A
+          git -c user.name=Shasha -c user.email=actions@users.noreply.github.com commit -qm "Pictures of ${COMMIT:0:7}"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}.git" "HEAD:store-pictures-${{ matrix.kind }}"
