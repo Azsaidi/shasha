@@ -1,0 +1,153 @@
+name: iPhone beta
+
+# Builds Shasha Beta for the iPhone and uploads it to TestFlight, as an app of its own beside Shasha: when
+# build/ios-beta names a new commit of the branch ios-beta (or by hand). The code is in the private repository
+# (Azsaidi/shasha-app), read with a read-only key. The same secrets as ios-testflight.yml.
+on:
+  push:
+    branches: [main]
+    paths: ["build/ios-beta"]
+  workflow_dispatch:
+    inputs:
+      mac:
+        description: Which of GitHub's Macs
+        default: macos-26
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-beta
+  cancel-in-progress: true
+
+jobs:
+  testflight:
+    runs-on: ${{ inputs.mac || 'macos-26' }}
+    timeout-minutes: 100
+    env:
+      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.APP_STORE_CONNECT_KEY_IDENTIFIER }}
+      APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+      CERTIFICATE_PRIVATE_KEY: ${{ secrets.CERTIFICATE_PRIVATE_KEY }}
+      BUNDLE_ID: com.azsaidi.shasha.beta
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: build
+          path: asked
+
+      - name: Which commit
+        run: |
+          commit=$(head -c 40 asked/build/ios-beta)
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::build/ios-beta doesn't name a commit"; exit 1; }
+          echo "COMMIT=$commit" >> "$GITHUB_ENV"
+          rm -rf asked
+
+      - uses: actions/checkout@v4
+        with:
+          repository: Azsaidi/shasha-app
+          ref: ${{ env.COMMIT }}
+          ssh-key: ${{ secrets.CODE_KEY }}
+          persist-credentials: false
+          fetch-depth: 0 # the build number is the commit count, as for the other apps
+
+      # Apple: from April 2027 uploads must be built with the iOS 27 SDK (Xcode 27 or later).
+      # The newest Xcode on the machine (release before beta): Xcode 27 as soon as GitHub adds it.
+      - name: Newest Xcode
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          pick=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
+          if [ -z "$pick" ]; then echo "::error::No Xcode found"; exit 1; fi
+          case "$pick" in */Xcode_2[0-6]*) echo "::warning::$(basename "$pick"): no Xcode 27 here yet (Apple requires it from April 2027)";; esac
+          sudo xcode-select -s "$pick/Contents/Developer"
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos
+
+      # (A download that stands still would hold the build up until its 90 minutes are over: each gets a few
+      # minutes and another try.)
+      - name: Tools
+        timeout-minutes: 18
+        run: |
+          limit() { # seconds, then what to run
+            local after=$1; shift; "$@" & local it=$!
+            (sleep "$after"; kill -9 "$it") >/dev/null 2>&1 & local watch=$!
+            local result=0; wait "$it" || result=$?
+            kill "$watch" 2>/dev/null || true; return "$result"
+          }
+          # (Homebrew has nothing ready-made for Intel Macs any more; this one is for both.)
+          if curl -fsSL --retry 4 --retry-all-errors --connect-timeout 20 --max-time 90 -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip; then
+            unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+            chmod +x "$RUNNER_TEMP/xcodegen/bin/xcodegen"
+            echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+          else
+            brew install xcodegen
+          fi
+          # (The same goes for the newest "cryptography": an older one that needs no compiling will do.)
+          ready="--prefer-binary --only-binary=cryptography,cffi --timeout 30 --retries 5"
+          for attempt in 1 2 3; do
+            limit 180 pip3 install $ready --break-system-packages codemagic-cli-tools && break
+            echo "::notice::Tools: try $attempt didn't get through"
+            sleep 5
+          done
+          command -v app-store-connect || pip3 install --prefer-binary codemagic-cli-tools
+          command -v app-store-connect
+
+      - name: Generate project and install VLC (CocoaPods)
+        timeout-minutes: 32
+        run: |
+          limit() { # seconds, then what to run
+            local after=$1; shift; "$@" & local it=$!
+            (sleep "$after"; kill -9 "$it") >/dev/null 2>&1 & local watch=$!
+            local result=0; wait "$it" || result=$?
+            kill "$watch" 2>/dev/null || true; return "$result"
+          }
+          cd ios
+          xcodegen generate
+          for attempt in 1 2 3; do limit 600 pod install --repo-update && break; sleep $((attempt * 5)); done
+          [ -d Shasha.xcworkspace ]
+
+      - name: Version
+        run: |
+          N=$(git rev-list --count HEAD)
+          echo "Build number $N"
+          cd ios && agvtool new-version -all "$N"
+
+      - name: Code signing
+        timeout-minutes: 10
+        run: |
+          keychain initialize
+          app-store-connect fetch-signing-files "$BUNDLE_ID" \
+            --type IOS_APP_STORE \
+            --certificate-key=@env:CERTIFICATE_PRIVATE_KEY \
+            --create
+          keychain add-certificates
+          xcode-project use-profiles --project ios/Shasha.xcodeproj
+
+      - name: Build IPA
+        run: |
+          xcode-project build-ipa --workspace ios/Shasha.xcworkspace --scheme Shasha
+
+      # Settings can only choose an icon that made it into the app.
+      - name: Icons in the app
+        run: |
+          rm -rf "$RUNNER_TEMP/ipa" && unzip -q "$(ls build/ios/ipa/*.ipa | head -1)" -d "$RUNNER_TEMP/ipa"
+          icons=$(plutil -extract CFBundleIcons.CFBundleAlternateIcons json -o - "$RUNNER_TEMP"/ipa/Payload/*.app/Info.plist || true)
+          for name in AppIcon AppIconBlack AppIconAuto; do
+            case "$icons" in *"\"$name\""*) echo "::notice::$name is in";; *) echo "::warning::$name is missing";; esac
+          done
+
+      # The run's page shows them without signing in; the whole log is only for those who are.
+      - name: What stopped it
+        if: failure()
+        run: |
+          grep -hE "error:" /tmp/xcodebuild_logs/*.log | sed "s#$GITHUB_WORKSPACE/##" | sort -u > "$RUNNER_TEMP/errors.txt" || true
+          split -l 10 "$RUNNER_TEMP/errors.txt" "$RUNNER_TEMP/errors-"
+          for part in $(ls "$RUNNER_TEMP"/errors-* | head -8); do echo "::error::$(awk '{printf "%s%%0A", $0}' "$part")"; done
+
+      - name: Upload to TestFlight
+        run: |
+          app-store-connect publish --path "$(ls build/ios/ipa/*.ipa | head -1)"
+
+      - name: Remove the signing keychain
+        if: always()
+        run: keychain use-login || true
