@@ -2,7 +2,7 @@
 // Arabic opens the Arabic page.
 (function () {
   var ar = document.documentElement.lang === 'ar';
-  var other = { 'index.html': 'index-ar.html', '': 'index-ar.html', 'privacy.html': 'privacy-ar.html', 'delete-account.html': 'delete-account-ar.html' };
+  var other = { 'index.html': 'index-ar.html', '': 'index-ar.html', 'privacy.html': 'privacy-ar.html', 'delete-account.html': 'delete-account-ar.html', 'terms.html': 'terms-ar.html' };
   var page = location.pathname.split('/').pop();
   var saved = null;
   try { saved = localStorage.getItem('lang'); } catch (e) {}
