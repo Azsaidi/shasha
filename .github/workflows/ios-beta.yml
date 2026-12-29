@@ -1,28 +1,33 @@
-name: iPhone beta
+name: iPhone beta build
+run-name: Beta ${{ inputs.batch }} on ${{ inputs.mac }}
 
-# Builds Shasha Beta for the iPhone and uploads it to TestFlight, as an app of its own beside Shasha: when
-# build/ios-beta names a new commit of the branch ios-beta (or by hand). The code is in the private repository
-# (Azsaidi/shasha-app), read with a read-only key. The same secrets as ios-testflight.yml.
+# Builds Shasha Beta for the iPhone and uploads it to TestFlight, as an app of its own beside Shasha. The code is in
+# the private repository (Azsaidi/shasha-app, branch ios-beta), read with a read-only key. The same secrets and the
+# same way as ios-testflight.yml: ios-beta-start.yml asks every kind of Mac, and testflight-again.yml asks again.
 on:
-  push:
-    branches: [main]
-    paths: ["build/ios-beta"]
   workflow_dispatch:
     inputs:
       mac:
         description: Which of GitHub's Macs
-        default: macos-26
+        default: macos-26-intel
+      batch:
+        description: The run that asked (leave it empty by hand)
+        default: ""
+      commit:
+        description: Which commit of the app to build (empty for the newest)
+        default: ""
 
 permissions:
-  contents: read
+  actions: write
+  contents: write
 
 concurrency:
-  group: ios-beta
+  group: ios-beta-${{ inputs.mac }}
   cancel-in-progress: true
 
 jobs:
   testflight:
-    runs-on: ${{ inputs.mac || 'macos-26' }}
+    runs-on: ${{ inputs.mac }}
     timeout-minutes: 100
     env:
       APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
@@ -31,22 +36,35 @@ jobs:
       CERTIFICATE_PRIVATE_KEY: ${{ secrets.CERTIFICATE_PRIVATE_KEY }}
       BUNDLE_ID: com.azsaidi.shasha.beta
     steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: build
-          path: asked
-
-      - name: Which commit
+      # Only one Mac can make this mark, so only one builds.
+      - name: First Mac takes it
+        if: inputs.batch != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BATCH: ${{ inputs.batch }}
+          COMMIT: ${{ github.sha }}
+          MAC: ${{ inputs.mac }}
         run: |
-          commit=$(head -c 40 asked/build/ios-beta)
-          [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::build/ios-beta doesn't name a commit"; exit 1; }
-          echo "COMMIT=$commit" >> "$GITHUB_ENV"
-          rm -rf asked
+          if gh api -X POST "repos/$REPO/git/refs" -f "ref=refs/testflight-beta/$BATCH" -f "sha=$COMMIT" > claim.txt 2>&1; then
+            echo "::notice::$MAC was free first: it builds"
+          elif grep -q "already exists" claim.txt; then
+            echo "::notice::Another Mac was first"
+            gh api -X POST "repos/$REPO/actions/runs/$GITHUB_RUN_ID/cancel" || true
+            sleep 120
+            exit 1
+          else
+            echo "::warning::Couldn't mark it as taken: $(tail -c 300 claim.txt)"
+          fi
+          rm -f claim.txt
+          gh api "repos/$REPO/actions/workflows/ios-beta.yml/runs?per_page=30" \
+            --jq ".workflow_runs[] | select(.status != \"completed\" and .id != $GITHUB_RUN_ID and (.display_title | startswith(\"Beta $BATCH \"))) | .id" |
+            while read -r id; do gh api -X POST "repos/$REPO/actions/runs/$id/cancel" || true; done
 
       - uses: actions/checkout@v4
         with:
           repository: Azsaidi/shasha-app
-          ref: ${{ env.COMMIT }}
+          ref: ${{ inputs.commit || 'ios-beta' }}
           ssh-key: ${{ secrets.CODE_KEY }}
           persist-credentials: false
           fetch-depth: 0 # the build number is the commit count, as for the other apps
@@ -151,3 +169,12 @@ jobs:
       - name: Remove the signing keychain
         if: always()
         run: keychain use-login || true
+
+      # So it can be started again from the Actions page.
+      - name: Give it back if it failed
+        if: (failure() || cancelled()) && inputs.batch != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f "$GITHUB_WORKSPACE/ios/project.yml" ] || exit 0   # it was another Mac's
+          gh api -X DELETE "repos/${{ github.repository }}/git/refs/testflight-beta/${{ inputs.batch }}" || true

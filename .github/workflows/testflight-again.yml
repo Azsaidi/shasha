@@ -6,7 +6,7 @@ name: TestFlight again
 # that one is left alone.
 on:
   workflow_run:
-    workflows: ["TestFlight build"]
+    workflows: ["TestFlight build", "iPhone beta build"]
     types: [completed]
     branches: [main]
 
@@ -37,7 +37,8 @@ jobs:
             esac
           fi
           batch=$(echo "$TITLE" | cut -d' ' -f2); mac=${TITLE##* }
-          if gh api "repos/$REPO/git/ref/testflight/$batch" >/dev/null 2>&1; then echo "Another Mac has it."; exit 0; fi
+          case "$TITLE" in Beta*) marks=testflight-beta;; *) marks=testflight;; esac
+          if gh api "repos/$REPO/git/ref/$marks/$batch" >/dev/null 2>&1; then echo "Another Mac has it."; exit 0; fi
           newest=$(gh api "repos/$REPO/actions/workflows/$WORKFLOW/runs?per_page=50" --jq "[.workflow_runs[] | select(.display_title | endswith(\" on $mac\"))][0].id")
           if [ "$newest" != "$RUN" ]; then echo "A newer build took over."; exit 0; fi
           gh api -X POST "repos/$REPO/actions/runs/$RUN/rerun"
