@@ -66,6 +66,7 @@ jobs:
         with:
           name: Shasha-apk
           path: Shasha-*.apk
+          retention-days: 1 # the release below keeps it for good
 
       - name: Publish release
         uses: softprops/action-gh-release@v2

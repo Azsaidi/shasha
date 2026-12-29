@@ -192,7 +192,7 @@ jobs:
           name: shasha-ios
           path: build/ios/ipa/*.ipa
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 1
 
       - name: Remove the signing keychain
         if: always()
