@@ -1,0 +1,87 @@
+name: Icon look
+
+# Draws the app's icons with Apple's own tool, to look at a change before it's used. When build/icon-look names a
+# commit of the code; the pictures go to the branch icon-look.
+on:
+  push:
+    branches: [main]
+    paths: ["build/icon-look"]
+
+permissions:
+  contents: write
+
+jobs:
+  look:
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-26, macos-26-intel, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 15
+    steps:
+      - name: First Mac takes it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api -X POST "repos/${{ github.repository }}/git/refs" -f "ref=refs/pictures/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-icon" -f "sha=$GITHUB_SHA" > claim.txt 2>&1; then
+            echo "MINE=1" >> "$GITHUB_ENV"; echo "::notice::${{ matrix.mac }} draws the icons"
+          else cat claim.txt; grep -q "already exists" claim.txt; fi
+          rm -f claim.txt
+
+      - uses: actions/checkout@v4
+        if: env.MINE == '1'
+        with:
+          sparse-checkout: build
+          path: asked
+
+      - name: Which commit
+        if: env.MINE == '1'
+        run: |
+          commit=$(head -c 40 asked/build/icon-look)
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::build/icon-look doesn't name a commit"; exit 1; }
+          echo "COMMIT=$commit" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+        if: env.MINE == '1'
+        with:
+          repository: Azsaidi/shasha-app
+          ref: ${{ env.COMMIT }}
+          ssh-key: ${{ secrets.CODE_KEY }}
+          persist-credentials: false
+          path: code
+          sparse-checkout: ios/Shasha/Resources
+
+      - name: Draw
+        if: env.MINE == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pick=$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)
+          tool="$pick/Contents/Applications/Icon Composer.app/Contents/Executables/ictool"
+          ls -l "$tool"
+          mkdir out icons
+          cp -R code/ios/Shasha/Resources/*.icon icons/
+          # The light one also with less of the glass.
+          cat > less.py <<'P'
+          import json, shutil
+          def make(name, change):
+              shutil.copytree('icons/AppIconLight.icon', f'icons/{name}.icon')
+              path = f'icons/{name}.icon/icon.json'
+              icon = json.load(open(path))
+              for group in icon['groups']: change(group)
+              json.dump(icon, open(path, 'w'))
+          def no_rim(group): group['specular'] = False
+          def flat(group):
+              group['specular'] = False
+              for layer in group['layers']: layer['glass'] = False
+          make('LightNoRim', no_rim)
+          make('LightFlat', flat)
+          P
+          python3 less.py
+          for i in AppIcon AppIconLight LightNoRim LightFlat; do for r in Default Dark; do
+            "$tool" "icons/$i.icon" --export-image --output-file "out/$i-$r.png" --platform iOS --rendition $r --width 512 --height 512 --scale 2 || true
+          done; done
+          ls -l out
+          cd out && git init -q -b icon-look && git add -A
+          git -c user.name=icon -c user.email=icon@localhost commit -qm "Icons of $COMMIT"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}.git" HEAD:icon-look
