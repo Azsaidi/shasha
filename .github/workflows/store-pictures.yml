@@ -22,8 +22,8 @@ jobs:
       fail-fast: false
       matrix:
         kind: [iphone, ipad]
-    runs-on: macos-26
-    timeout-minutes: 80
+    runs-on: macos-26-intel
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
@@ -60,6 +60,14 @@ jobs:
           nohup python3 store/demo/serve.py 8097 > /tmp/serve.log 2>&1 &
           sleep 2
           curl -s "http://127.0.0.1:8097/player_api.php?username=demo&password=demo&action=get_vod_streams" | head -c 120
+
+      # (Looked up by name, a free film gets the cast and the photos of another one.)
+      - name: No film data from the internet
+        run: |
+          for host in www.wikidata.org query.wikidata.org v3-cinemeta.strem.io api.tvmaze.com api.theintrodb.org api.skipdb.tv; do
+            echo "127.0.0.1 $host" | sudo tee -a /etc/hosts >/dev/null
+          done
+          sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder || true
 
       - name: Simulator
         run: |
