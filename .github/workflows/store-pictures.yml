@@ -22,15 +22,28 @@ jobs:
       fail-fast: false
       matrix:
         kind: [iphone, ipad]
-    runs-on: macos-26-intel
+        mac: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 120
     steps:
+      # Two kinds of Mac are asked for each device: the first one makes the pictures, the other has nothing to do.
+      - name: First Mac takes it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api -X POST "repos/${{ github.repository }}/git/refs" -f "ref=refs/pictures/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-${{ matrix.kind }}" -f "sha=$GITHUB_SHA" > claim.txt 2>&1; then
+            echo "MINE=1" >> "$GITHUB_ENV"; echo "::notice::${{ matrix.mac }} makes the ${{ matrix.kind }} pictures"
+          else cat claim.txt; grep -q "already exists" claim.txt; fi
+          rm -f claim.txt
+
       - uses: actions/checkout@v4
+        if: env.MINE == '1'
         with:
           sparse-checkout: build
           path: asked
 
       - name: Which commit
+        if: env.MINE == '1'
         run: |
           commit=$(head -c 40 asked/build/pictures)
           [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::build/pictures doesn't name a commit"; exit 1; }
@@ -38,6 +51,7 @@ jobs:
           rm -rf asked
 
       - uses: actions/checkout@v4
+        if: env.MINE == '1'
         with:
           repository: Azsaidi/shasha-app
           ref: ${{ env.COMMIT }}
@@ -45,16 +59,26 @@ jobs:
           persist-credentials: false
 
       - name: Newest Xcode
+        if: env.MINE == '1'
         run: |
           pick=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
           sudo xcode-select -s "$pick/Contents/Developer"
           xcodebuild -version
 
+      # (Not from Homebrew: it has nothing ready-made for Intel Macs.)
       - name: Tools
+        if: env.MINE == '1'
         timeout-minutes: 12
-        run: brew install xcodegen ffmpeg
+        run: |
+          curl -fsSL --retry 4 --retry-all-errors --connect-timeout 20 --max-time 90 -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"; chmod +x "$RUNNER_TEMP/xcodegen/bin/xcodegen"
+          python3 -m venv "$RUNNER_TEMP/py"; "$RUNNER_TEMP/py/bin/pip" install -q --only-binary=:all: --timeout 30 --retries 5 imageio-ffmpeg
+          mkdir -p "$RUNNER_TEMP/bin"; ln -s "$("$RUNNER_TEMP/py/bin/python" -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" "$RUNNER_TEMP/bin/ffmpeg"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"; echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/ffmpeg" -version | head -1
 
       - name: The demo list
+        if: env.MINE == '1'
         run: |
           bash store/demo/clips.sh
           nohup python3 store/demo/serve.py 8097 > /tmp/serve.log 2>&1 &
@@ -63,6 +87,7 @@ jobs:
 
       # (Looked up by name, a free film gets the cast and the photos of another one.)
       - name: No film data from the internet
+        if: env.MINE == '1'
         run: |
           for host in www.wikidata.org query.wikidata.org v3-cinemeta.strem.io api.tvmaze.com api.theintrodb.org api.skipdb.tv; do
             echo "127.0.0.1 $host" | sudo tee -a /etc/hosts >/dev/null
@@ -70,6 +95,7 @@ jobs:
           sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder || true
 
       - name: Simulator
+        if: env.MINE == '1'
         run: |
           UDID=$(KIND=${{ matrix.kind }} python3 - <<'P'
           import json,os,re,subprocess
@@ -90,11 +116,13 @@ jobs:
           xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
 
       - name: Generate project and install VLC (CocoaPods)
+        if: env.MINE == '1'
         run: |
           cd ios && xcodegen generate
           for attempt in 1 2 3; do pod install --repo-update && break; sleep $((attempt * 10)); done
 
       - name: Build for the simulator
+        if: env.MINE == '1'
         run: |
           cd ios; set -o pipefail
           xcodebuild -workspace Shasha.xcworkspace -scheme Shasha -configuration Debug -destination "id=$UDID" \
@@ -105,9 +133,11 @@ jobs:
           xcrun simctl install "$UDID" "$APP"
 
       - name: Pictures
+        if: env.MINE == '1'
         run: bash store/demo/ios.sh "$UDID" ${{ matrix.kind }} "$RUNNER_TEMP/out"
 
       - name: Put them on the branch store-pictures
+        if: env.MINE == '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
