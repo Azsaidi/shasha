@@ -141,6 +141,17 @@ jobs:
           keychain add-certificates
           xcode-project use-profiles --project ios/Shasha.xcodeproj
 
+      # (A download that didn't get through stopped a whole build.)
+      - name: Swift packages
+        timeout-minutes: 15
+        continue-on-error: true
+        run: |
+          for attempt in 1 2 3; do
+            xcodebuild -resolvePackageDependencies -workspace ios/Shasha.xcworkspace -scheme Shasha && break
+            echo "::notice::Swift packages: try $attempt didn't get through"
+            sleep $((attempt * 10))
+          done
+
       - name: Build IPA
         run: |
           xcode-project build-ipa --workspace ios/Shasha.xcworkspace --scheme Shasha
